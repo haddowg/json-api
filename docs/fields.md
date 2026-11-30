@@ -477,6 +477,16 @@ Field "status" allows no value on create and update: in([]) allows none.
 
 An `in()` inside `when()` is left out, since it applies only when its condition holds.
 
+Bounds are checked the same way. A lower bound above the upper bound of its kind on one
+write, such as `min(10)` with `max(5)`, `minLength(4)` with `maxLength(3)`, `minItems()`
+above `maxItems()` or `minProperties()` above `maxProperties()`, fails as the field is
+built. The strictest bound of each side is compared, and an exclusive bound equal to the
+other side leaves no value either:
+
+```text
+Field "rank" allows no value on create and update: min(10) and max(5) leave none.
+```
+
 Filters are not affected: a filter on an enum field still compares the backing value, which
 Doctrine and Eloquent both bind against an enum column. The reference in-memory filter and
 sort handlers read a stored case by its backing value too.

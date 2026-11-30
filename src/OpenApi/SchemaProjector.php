@@ -346,7 +346,7 @@ final class SchemaProjector
         $applies = $this->narrowingScope($object, $creating);
         foreach ($object->constraints() as $constraint) {
             if (($constraint instanceof MinProperties || $constraint instanceof MaxProperties) && $applies($constraint->context())) {
-                $schema = $constraint->contribute($schema);
+                $schema = $constraint->contribute($schema)->keepingEarlier($schema);
             }
         }
 
@@ -977,7 +977,7 @@ final class SchemaProjector
             // A Pattern carrying an OpenAPI-only `documentsAs` type overrides its own
             // `pattern` keyword (a `pattern` is meaningless on a non-string schema);
             // otherwise it self-describes like any other leaf constraint.
-            case $constraint instanceof Pattern: return $constraint->documentsAs !== null ? $schema->withType($constraint->documentsAs) : $constraint->contribute($schema);
+            case $constraint instanceof Pattern: return $constraint->documentsAs !== null ? $schema->withType($constraint->documentsAs) : $constraint->contribute($schema)->keepingEarlier($schema);
                 // In carries enum var-names / descriptions and can hoist a backed enum into
                 // a reusable component — projector-only concerns, so it is not a plain leaf.
             case $constraint instanceof In: return $this->applyEnum($schema, $constraint, $notes, $collector);
@@ -1000,7 +1000,7 @@ final class SchemaProjector
                 return $schema;
                 // Every self-contained leaf constraint (length/size/numeric bounds, the
                 // format/pattern/enum keywords) describes its own JSON Schema keyword.
-            case $constraint instanceof ProvidesJsonSchema: return $constraint->contribute($schema);
+            case $constraint instanceof ProvidesJsonSchema: return $constraint->contribute($schema)->keepingEarlier($schema);
             default: return $schema;
         }
     }
@@ -1501,6 +1501,10 @@ final class SchemaProjector
         // of the `type` keyword (a nullable Shape'd field would otherwise
         // document a schema that rejects the null it accepts at runtime).
         $combinators = \array_intersect_key($schema->keywords(), ['oneOf' => true, 'anyOf' => true, 'allOf' => true, 'discriminator' => true]);
+        if (self::onlyTypeSpecific($schema->get('allOf'))) {
+            // A repeated bound, pattern or format in the `allOf` never rejects `null`.
+            unset($combinators['allOf']);
+        }
         if (\count(\array_diff_key($combinators, ['discriminator' => true])) > 1) {
             // Several combinators all hold, so none of them can gain the null branch alone.
             foreach (\array_keys($combinators) as $keyword) {
@@ -1521,7 +1525,7 @@ final class SchemaProjector
             return $schema->withAnyOf([...$anyOf, Schema::ofType('null')]);
         }
         $allOf = $schema->get('allOf');
-        if (\is_array($allOf)) {
+        if (\is_array($allOf) && isset($combinators['allOf'])) {
             /** @var list<Schema> $allOf */
             // A conjunction cannot gain a null branch — hoist it into a
             // disjunction with the null type instead.
@@ -1530,6 +1534,30 @@ final class SchemaProjector
         }
 
         return $schema;
+    }
+
+    /**
+     * Whether `$allOf` is a list of conditions holding only keywords that apply to one JSON
+     * type, such as a `pattern` or a bound, which every `null` passes.
+     */
+    private static function onlyTypeSpecific(mixed $allOf): bool
+    {
+        if (!\is_array($allOf) || $allOf === []) {
+            return false;
+        }
+        $typeSpecific = [
+            'pattern' => true, 'format' => true, 'multipleOf' => true,
+            'minimum' => true, 'maximum' => true, 'exclusiveMinimum' => true, 'exclusiveMaximum' => true,
+            'minLength' => true, 'maxLength' => true, 'minItems' => true, 'maxItems' => true,
+            'minProperties' => true, 'maxProperties' => true,
+        ];
+        foreach ($allOf as $condition) {
+            if (!$condition instanceof Schema || $condition->extensions() !== [] || \array_diff_key($condition->keywords(), $typeSpecific) !== []) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

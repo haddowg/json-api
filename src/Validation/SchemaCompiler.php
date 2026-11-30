@@ -30,6 +30,7 @@ use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\Map;
 use haddowg\JsonApi\Resource\Field\ProvidesFieldSchema;
 use haddowg\JsonApi\Resource\Internal\MergedConstraints;
+use haddowg\JsonApi\Resource\Internal\RepeatedKeywords;
 
 /**
  * Compiles a {@see AbstractResource}'s field + constraint metadata into a decoded
@@ -307,6 +308,12 @@ final class SchemaCompiler
     private function applyProvided(array $schema, ProvidesJsonSchema $constraint): array
     {
         $fragment = $constraint->contribute(Schema::create())->toArray();
+        // A bound, multipleOf, pattern or format set again keeps the earlier one holding.
+        [$keep, $conditions] = RepeatedKeywords::meet($schema, $fragment);
+        $fragment = [...$fragment, ...$keep];
+        foreach ($conditions as $condition) {
+            $schema = self::conjoin($schema, ['allOf' => [$condition]]);
+        }
         $earlier = $schema['not'] ?? null;
         $later = $fragment['not'] ?? null;
         if (\is_array($earlier) && \is_array($later) && \array_keys($fragment) === ['not']
@@ -327,7 +334,7 @@ final class SchemaCompiler
      * Adds `$fragment`'s keywords as a further condition. A combinator or `not` the schema
      * already holds keeps holding: the fragment then joins its `allOf`, as
      * {@see Schema::withAlso()} does for the OpenAPI projection. Any other keyword replaces
-     * the earlier one.
+     * the earlier one, which {@see applyProvided()} has already merged with it.
      *
      * @param array<string, mixed> $schema
      * @param array<string, mixed> $fragment

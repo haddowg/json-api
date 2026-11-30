@@ -21,7 +21,7 @@ use haddowg\JsonApi\Resource\Field\StrBuilder;
 use haddowg\JsonApi\Resource\Field\Union;
 use haddowg\JsonApi\Resource\Filter\Where;
 use haddowg\JsonApi\Resource\Filter\WhereIn;
-use haddowg\JsonApi\Resource\Internal\DisjointInGuard;
+use haddowg\JsonApi\Resource\Internal\NoValueGuard;
 use haddowg\JsonApi\Resource\MetaShape;
 use haddowg\JsonApi\Tests\Double\EnumCapableFilter;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Priority;
@@ -34,7 +34,7 @@ use PHPUnit\Framework\TestCase;
  * Two `In` constraints that apply to the same write and share no value fail when the
  * field or filter is built, so a server fails at boot rather than refusing every write.
  */
-#[CoversClass(DisjointInGuard::class)]
+#[CoversClass(NoValueGuard::class)]
 #[CoversClass(AbstractFieldBuilder::class)]
 final class DisjointInTest extends TestCase
 {
