@@ -98,19 +98,23 @@ final readonly class Shape implements ProvidesJsonSchema
         return $this->context;
     }
 
+    /**
+     * A combinator the schema already holds, from another `Shape` or an `atLeastOneOf()`, keeps
+     * holding: this one then joins the schema's `allOf`.
+     */
     public function contribute(Schema $schema): Schema
     {
-        $schema = match ($this->combinator) {
-            'oneOf' => $schema->withOneOf($this->members),
-            'anyOf' => $schema->withAnyOf($this->members),
-            'allOf' => $schema->withAllOf($this->members),
-            default => $schema,
+        $fragment = match ($this->combinator) {
+            'oneOf' => Schema::create()->withOneOf($this->members),
+            'anyOf' => Schema::create()->withAnyOf($this->members),
+            'allOf' => Schema::create()->withAllOf($this->members),
+            default => Schema::create(),
         };
 
         if ($this->discriminator !== null) {
-            $schema = $schema->withDiscriminator($this->discriminator);
+            $fragment = $fragment->withDiscriminator($this->discriminator);
         }
 
-        return $schema;
+        return $schema->withAlso($fragment);
     }
 }

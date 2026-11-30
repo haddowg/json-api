@@ -128,7 +128,7 @@ type carries which method); construct the VO directly only inside `each()`,
 | `UniqueItems` | `ArrayList` | `->uniqueItems()` | no duplicate items |
 | `MinProperties` / `MaxProperties` | `ArrayHash` | `->minProperties($n)` / `->maxProperties($n)` | object key-count bounds |
 | `In` / `NotIn` | any field | `->in($values)` / `->notIn($values)` | `list<mixed>` allow/deny set |
-| `Each` | `ArrayList` | `->each(...$constraints)` | applies the wrapped constraints to every item |
+| `Each` | `ArrayList` | `->each(...$constraints)` | applies the wrapped constraints to every item; repeated calls all apply |
 | `Before` / `After` | `Date`, `DateTime`, `Time` | `->before($bound)` / `->after($bound)` | `\DateTimeInterface` or `\Closure(): \DateTimeInterface` |
 | `Between` | `Date`, `DateTime`, `Time` | `->between($min, $max)` | inclusive range; each bound fixed or closure |
 | `Sequentially` | any field | `->sequentially(...$constraints)` | apply in order, stop at first failure |

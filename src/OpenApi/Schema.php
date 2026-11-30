@@ -457,6 +457,34 @@ final class Schema implements \JsonSerializable
     }
 
     /**
+     * Adds every keyword of `$schema` as a further condition the value must meet. They merge
+     * into this node when it holds none of them already, else `$schema` joins its `allOf`,
+     * so a combinator or a `not` set earlier keeps holding beside a later one. An `allOf`
+     * alone extends this node's own.
+     */
+    public function withAlso(self $schema): self
+    {
+        $clash = \array_intersect_key($schema->keywords, $this->keywords);
+        if ($clash === []) {
+            $self = clone $this;
+            $self->keywords = [...$this->keywords, ...$schema->keywords];
+
+            return $self;
+        }
+
+        $allOf = $this->keywords['allOf'] ?? [];
+        /** @var list<self> $allOf */
+        $allOf = \is_array($allOf) ? \array_values($allOf) : [];
+        $added = $schema->keywords['allOf'] ?? null;
+        if (\array_keys($schema->keywords) === ['allOf'] && \is_array($added)) {
+            /** @var list<self> $added */
+            return $this->withAllOf([...$allOf, ...\array_values($added)]);
+        }
+
+        return $this->withAllOf([...$allOf, $schema]);
+    }
+
+    /**
      * @param list<self> $schemas
      */
     public function withOneOf(array $schemas): self

@@ -38,6 +38,7 @@ use haddowg\JsonApi\Resource\Field\OneOf;
 use haddowg\JsonApi\Resource\Field\ProvidesFieldSchema;
 use haddowg\JsonApi\Resource\Field\RelationInterface;
 use haddowg\JsonApi\Resource\Field\Union;
+use haddowg\JsonApi\Resource\Internal\MergedConstraints;
 use haddowg\JsonApi\Resource\ValueTypes;
 
 /**
@@ -204,10 +205,8 @@ final class SchemaProjector
             : static fn(Context $context): bool => $context->onCreate && $context->onUpdate;
         $itemType = $field instanceof ArrayList ? $field->elementType() : 'string';
         $notes = [];
-        foreach ($field->constraints() as $constraint) {
-            if ($applies($constraint->context())) {
-                $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
-            }
+        foreach (MergedConstraints::of($field->constraints(), $applies) as $constraint) {
+            $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
         }
 
         return $this->withNotes($schema, $notes);
@@ -253,10 +252,8 @@ final class SchemaProjector
         $itemType = $member instanceof ArrayList ? $member->elementType() : 'string';
         $applies = $this->narrowingScope($member, $creating);
         $notes = $this->temporalShapeNotes($member);
-        foreach ($member->constraints() as $constraint) {
-            if ($applies($constraint->context())) {
-                $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
-            }
+        foreach (MergedConstraints::of($member->constraints(), $applies) as $constraint) {
+            $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
         }
 
         return $this->applyExample($this->applyDescription($schema, $member, $notes), $member);
@@ -289,10 +286,8 @@ final class SchemaProjector
         $schema = $union->projectFieldSchema($this, $creating, $collector);
         $applies = $this->narrowingScope($union, $creating);
         $notes = [];
-        foreach ($union->constraints() as $constraint) {
-            if ($applies($constraint->context())) {
-                $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector);
-            }
+        foreach (MergedConstraints::of($union->constraints(), $applies) as $constraint) {
+            $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector);
         }
 
         return $this->applyExample($this->applyDescription($schema, $union, $notes), $union);
@@ -536,10 +531,7 @@ final class SchemaProjector
 
         $applies = $this->narrowingScope($field, $creating);
         $notes = $this->temporalShapeNotes($field);
-        foreach ($field->constraints() as $constraint) {
-            if (!$applies($constraint->context())) {
-                continue;
-            }
+        foreach (MergedConstraints::of($field->constraints(), $applies) as $constraint) {
             $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
         }
 
@@ -578,7 +570,7 @@ final class SchemaProjector
         $schema = Schema::create();
         $notes = [];
         $always = static fn(Context $context): bool => true;
-        foreach ($constraints as $constraint) {
+        foreach (MergedConstraints::of($constraints, $always) as $constraint) {
             $schema = $this->applyConstraint($schema, $constraint, $always, $notes, $collector);
         }
 
@@ -990,7 +982,7 @@ final class SchemaProjector
                 // a reusable component — projector-only concerns, so it is not a plain leaf.
             case $constraint instanceof In: return $this->applyEnum($schema, $constraint, $notes, $collector);
             case $constraint instanceof Each: return $schema->withItems($this->eachSchema($constraint, $applies, $itemType, $collector));
-            case $constraint instanceof AtLeastOneOf: return $schema->withAnyOf($this->atLeastOneOfSchema($constraint, $collector));
+            case $constraint instanceof AtLeastOneOf: return $schema->withAlso(Schema::create()->withAnyOf($this->atLeastOneOfSchema($constraint, $collector)));
             case $constraint instanceof Sequentially: return $this->applySequentially($schema, $constraint, $applies, $notes, $collector);
             case $constraint instanceof Before: return $this->applyDateBound($schema, $constraint->bound, 'must be before', $notes);
             case $constraint instanceof After: return $this->applyDateBound($schema, $constraint->bound, 'must be after', $notes);
@@ -1303,10 +1295,8 @@ final class SchemaProjector
         // an untyped `unknown[]`); the per-item constraints narrow it from there.
         $items = Schema::ofType($itemType);
         $notes = [];
-        foreach ($each->constraints as $constraint) {
-            if ($applies($constraint->context())) {
-                $items = $this->applyConstraint($items, $constraint, $applies, $notes, $collector);
-            }
+        foreach (MergedConstraints::of($each->constraints, $applies) as $constraint) {
+            $items = $this->applyConstraint($items, $constraint, $applies, $notes, $collector);
         }
 
         return $this->withNotes($items, $notes);
@@ -1339,10 +1329,8 @@ final class SchemaProjector
      */
     private function applySequentially(Schema $schema, Sequentially $constraint, \Closure $applies, array &$notes, ?EnumComponentCollector $collector = null): Schema
     {
-        foreach ($constraint->constraints as $inner) {
-            if ($applies($inner->context())) {
-                $schema = $this->applyConstraint($schema, $inner, $applies, $notes, $collector);
-            }
+        foreach (MergedConstraints::of($constraint->constraints, $applies) as $inner) {
+            $schema = $this->applyConstraint($schema, $inner, $applies, $notes, $collector);
         }
 
         return $schema;
@@ -1512,6 +1500,16 @@ final class SchemaProjector
         // union is not enough, because `oneOf`/`anyOf`/`allOf` apply regardless
         // of the `type` keyword (a nullable Shape'd field would otherwise
         // document a schema that rejects the null it accepts at runtime).
+        $combinators = \array_intersect_key($schema->keywords(), ['oneOf' => true, 'anyOf' => true, 'allOf' => true, 'discriminator' => true]);
+        if (\count(\array_diff_key($combinators, ['discriminator' => true])) > 1) {
+            // Several combinators all hold, so none of them can gain the null branch alone.
+            foreach (\array_keys($combinators) as $keyword) {
+                $schema = $schema->without($keyword);
+            }
+
+            return $schema->withAnyOf([Schema::ofType('null'), Schema::fromArray($combinators)]);
+        }
+
         $oneOf = $schema->get('oneOf');
         if (\is_array($oneOf)) {
             /** @var list<Schema> $oneOf */
