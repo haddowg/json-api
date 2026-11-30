@@ -541,8 +541,14 @@ abstract readonly class AbstractFieldValue implements FieldInterface, Conditiona
     }
 
     /**
-     * The backed enum this field declares with `enum()`, or `in()` over that enum's
-     * cases, or `null`.
+     * The first backed enum this field declares with `enum()`, or `in()` over that enum's
+     * cases, on any write, or `null`.
+     *
+     * Reading it counts every write, unlike the read schema, which documents only a
+     * constraint applying to both. {@see backingValue()} only asks whether there is one, and
+     * renders a case of any enum as its own backing value, so the enum it names never
+     * changes what a read sends. Counting every write keeps a case an `onUpdate()` enum
+     * hydrated rendering as its value even where no enum applies to both writes.
      *
      * @return class-string<\BackedEnum>|null
      */

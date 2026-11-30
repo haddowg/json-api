@@ -335,8 +335,9 @@ final readonly class ArrayList extends AbstractFieldValue implements NamedSchema
     }
 
     /**
-     * The backed enum an `In` in this list's `each()` was sourced from, for a list of
-     * scalars, or `null`.
+     * The first backed enum an `In` in this list's `each()` was sourced from, on any write,
+     * for a list of scalars, or `null`. As on a scalar field, {@see backingValue()} only asks
+     * whether there is one, so it counts every write.
      */
     protected function declaredEnum(): ?string
     {
