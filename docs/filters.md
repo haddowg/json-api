@@ -650,6 +650,11 @@ An empty `constrain(new In([]))` throws the same way on the call that adds it, a
 `Filter "state" allows no value: in([]) allows none.`
 So does a lower bound above the upper one, as
 `Filter "rank" allows no value: min(3) and max(1) leave none.`
+A filter declaring `integer()` also fails when its bounds leave no whole number, as
+`Filter "n" allows no value: exclusiveMin(1) and exclusiveMax(2) leave no integer.`
+Fixed `After`, `Before` and `Between` bounds that leave no instant fail the same way, as
+`Filter "at" allows no value: after(2026-01-01) and before(2025-01-01) leave none.`
+A closure bound is left out.
 
 The filter still compares the backing value, never the case, which Doctrine and
 Eloquent both bind against an enum column, so `enum()` only validates and documents. In

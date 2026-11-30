@@ -31,6 +31,11 @@ final class IntegerBuilder extends AbstractFieldBuilder
         return new Integer($this->fieldState());
     }
 
+    protected function wholeNumberValue(): bool
+    {
+        return true;
+    }
+
     /**
      * @return static
      */

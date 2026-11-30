@@ -754,13 +754,34 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
     }
 
     /**
+     * Whether the value is a whole number, so bounds leaving no integer between them allow
+     * no value.
+     *
+     * @internal
+     */
+    protected function wholeNumberValue(): bool
+    {
+        return false;
+    }
+
+    /**
+     * Whether each item of the value is a whole number, as for {@see wholeNumberValue()}.
+     *
+     * @internal
+     */
+    protected function wholeNumberItems(): bool
+    {
+        return false;
+    }
+
+    /**
      * Snapshots the accumulated shared authoring state into the immutable
      * {@see FieldState} a value object carries. Concrete {@see build()}
      * implementations pass this to their value-object constructor.
      */
     protected function fieldState(): FieldState
     {
-        NoValueGuard::field($this->name, $this->constraints);
+        NoValueGuard::field($this->name, $this->constraints, $this->wholeNumberValue(), $this->wholeNumberItems());
 
         return new FieldState(
             name: $this->name,
