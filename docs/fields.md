@@ -463,8 +463,14 @@ and an `onCreate()` `in()` never meets an `onUpdate()` one, so those two may lis
 values. The check covers plain values and two different enums alike, the values a
 `sequentially()` wraps, each item of an `each()`, each `atLeastOneOf()` alternative on its
 own, and every nested field: `Obj` and `OneOf` children, structured list elements, `Union`
-members, pivot fields and meta fields. An `in()` inside `when()` is left out, since it applies
-only when its condition holds, and so is an empty `in([])`.
+members, pivot fields and meta fields. An empty `in([])` allows no value on its own, so it
+fails the same way on the writes it applies to:
+
+```text
+Field "status" allows no value on create and update: in([]) allows none.
+```
+
+An `in()` inside `when()` is left out, since it applies only when its condition holds.
 
 Filters are not affected: a filter on an enum field still compares the backing value, which
 Doctrine and Eloquent both bind against an enum column. The reference in-memory filter and

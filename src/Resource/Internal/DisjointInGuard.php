@@ -12,13 +12,12 @@ use haddowg\JsonApi\Resource\Constraint\In;
 use haddowg\JsonApi\Resource\Constraint\Sequentially;
 
 /**
- * Refuses a field or filter whose {@see In} constraints leave no value in common, since
- * a write must pass every `In` that applies to it. A field is checked per write: a
+ * Refuses a field or filter whose {@see In} constraints leave no value in common, or one of
+ * which lists no value at all, since a write must pass every `In` that applies to it. A field is checked per write: a
  * whole-write `In` meets each scoped one, while an `onCreate()` and an `onUpdate()` `In`
  * never meet. A filter's constraints all apply together. The checked sets are the
  * top-level and {@see Sequentially} constraints, each {@see Each}'s items, and each
- * {@see AtLeastOneOf} alternative on its own. A `When` stays out, and so does an `In`
- * with no values.
+ * {@see AtLeastOneOf} alternative on its own. A `When` stays out.
  *
  * @internal
  */
@@ -27,7 +26,7 @@ final class DisjointInGuard
     /**
      * @param list<ConstraintInterface> $constraints
      *
-     * @throws \LogicException when the `In` constraints applying to one write share no value
+     * @throws \LogicException when the `In` constraints applying to one write allow no value
      */
     public static function field(string $name, array $constraints): void
     {
@@ -35,24 +34,24 @@ final class DisjointInGuard
         $writes = [];
         foreach (['create' => true, 'update' => false] as $label => $creating) {
             $applies = static fn(Context $context): bool => $context->appliesTo($creating);
-            foreach (self::conflicts($constraints, $applies, 'value') as $subject => $ins) {
-                $writes[$subject][$label] = $ins;
+            foreach (self::conflicts($constraints, $applies, 'value') as $subject => $reason) {
+                $writes[$subject][$label] = $reason;
             }
         }
 
         foreach ($writes as $subject => $byWrite) {
             if (isset($byWrite['create'], $byWrite['update']) && $byWrite['create'] === $byWrite['update']) {
-                $failures[] = \sprintf('no %s on create and update: %s', $subject, self::describe($byWrite['create']));
+                $failures[] = \sprintf('no %s on create and update: %s', $subject, $byWrite['create']);
 
                 continue;
             }
-            foreach ($byWrite as $label => $ins) {
-                $failures[] = \sprintf('no %s on %s: %s', $subject, $label, self::describe($ins));
+            foreach ($byWrite as $label => $reason) {
+                $failures[] = \sprintf('no %s on %s: %s', $subject, $label, $reason);
             }
         }
 
-        foreach (self::alternatives($constraints) as $ins) {
-            $failures[] = \sprintf('no value through an atLeastOneOf() alternative: %s', self::describe($ins));
+        foreach (self::alternatives($constraints) as $reason) {
+            $failures[] = \sprintf('no value through an atLeastOneOf() alternative: %s', $reason);
         }
 
         if ($failures !== []) {
@@ -65,14 +64,14 @@ final class DisjointInGuard
     /**
      * @param list<ConstraintInterface> $constraints
      *
-     * @throws \LogicException when the filter's `In` constraints share no value
+     * @throws \LogicException when the filter's `In` constraints allow no value
      */
     public static function filter(string $key, array $constraints): void
     {
         $always = static fn(Context $context): bool => true;
         $failures = [];
-        foreach (self::conflicts($constraints, $always, 'value') as $subject => $ins) {
-            $failures[] = \sprintf('no %s: %s', $subject, self::describe($ins));
+        foreach (self::conflicts($constraints, $always, 'value') as $subject => $reason) {
+            $failures[] = \sprintf('no %s: %s', $subject, $reason);
         }
 
         if ($failures !== []) {
@@ -81,13 +80,13 @@ final class DisjointInGuard
     }
 
     /**
-     * The values of the `In` constraints sharing no value, keyed by what they constrain: the value
+     * Why the `In` constraints allow no value, keyed by what they constrain: the value
      * itself, or an item of it through {@see Each}.
      *
      * @param list<ConstraintInterface>  $constraints
      * @param \Closure(Context): bool     $applies
      *
-     * @return array<string, list<list<mixed>>>
+     * @return array<string, string>
      */
     private static function conflicts(array $constraints, \Closure $applies, string $subject): array
     {
@@ -96,9 +95,9 @@ final class DisjointInGuard
         self::collect($constraints, $applies, $ins, $items);
 
         $conflicts = [];
-        $disjoint = self::disjoint($ins);
-        if ($disjoint !== null) {
-            $conflicts[$subject] = $disjoint;
+        $reason = self::reason($ins);
+        if ($reason !== null) {
+            $conflicts[$subject] = $reason;
         }
         if ($items !== []) {
             $conflicts += self::conflicts($items, $applies, 'item');
@@ -122,7 +121,7 @@ final class DisjointInGuard
             if (!$applies($constraint->context())) {
                 continue;
             }
-            if ($constraint instanceof In && $constraint->values !== []) {
+            if ($constraint instanceof In) {
                 $ins[] = $constraint->values;
             } elseif ($constraint instanceof Sequentially) {
                 self::collect($constraint->constraints, $applies, $ins, $items);
@@ -133,12 +132,13 @@ final class DisjointInGuard
     }
 
     /**
-     * Each {@see AtLeastOneOf} alternative whose own `In` constraints share no value,
-     * whatever their contexts, since the OpenAPI projector documents an alternative whole.
+     * Why each {@see AtLeastOneOf} alternative whose own `In` constraints allow no value
+     * allows none, whatever their contexts, since the OpenAPI projector documents an
+     * alternative whole.
      *
      * @param list<ConstraintInterface> $constraints
      *
-     * @return list<list<list<mixed>>>
+     * @return list<string>
      */
     private static function alternatives(array $constraints): array
     {
@@ -155,14 +155,30 @@ final class DisjointInGuard
                 $ins = [];
                 $items = [];
                 self::collect([$alternative], $always, $ins, $items);
-                $disjoint = self::disjoint($ins);
-                if ($disjoint !== null) {
-                    $found[] = $disjoint;
+                $reason = self::reason($ins);
+                if ($reason !== null) {
+                    $found[] = $reason;
                 }
             }
         }
 
         return $found;
+    }
+
+    /**
+     * Why the `In` constraints allow no value: one listing none, or several sharing none.
+     * `null` when some value passes them all.
+     *
+     * @param list<list<mixed>> $ins
+     */
+    private static function reason(array $ins): ?string
+    {
+        if (\in_array([], $ins, true)) {
+            return 'in([]) allows none';
+        }
+        $disjoint = self::disjoint($ins);
+
+        return $disjoint === null ? null : self::describe($disjoint);
     }
 
     /**
