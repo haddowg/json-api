@@ -1150,7 +1150,8 @@ final class SchemaProjector
 
     /**
      * The values both an earlier `In` and this one allow, in the earlier one's order. With
-     * no earlier one, one allowing every case, or none in common, this one's values.
+     * no earlier one, or one allowing every case, this one's values. Two `In` constraints
+     * sharing no value fail when the field or filter is built, so the result is never empty.
      *
      * @template T
      *
@@ -1167,7 +1168,7 @@ final class SchemaProjector
         /** @var list<T> $both */
         $both = \array_values(\array_filter($prior, static fn(mixed $value): bool => \in_array($value, $values, true)));
 
-        return $both === [] ? $values : $both;
+        return $both;
     }
 
     /**
