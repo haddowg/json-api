@@ -26,6 +26,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Priority;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Status;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Visibility;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -294,6 +295,130 @@ final class NarrowedEnumProjectionTest extends TestCase
         self::assertSame(['type' => 'string', 'enum' => ['running', 'done']], $this->project($wideFirst, RepresentationContext::Update));
         self::assertSame(['type' => 'string', 'enum' => ['done', 'running']], $this->project($narrowFirst, RepresentationContext::Update));
         self::assertSame(['type' => 'string', 'enum' => ['queued', 'running', 'done']], $this->project($narrowFirst, RepresentationContext::Create));
+    }
+
+    /**
+     * Two `In` constraints that overlap without sharing one enum, with the value both allow.
+     *
+     * @return iterable<string, array{FieldInterface, string}>
+     */
+    public static function overlapsAcrossEnums(): iterable
+    {
+        yield 'two enums' => [Str::make('stage')->enum(Status::class)->enum(Visibility::class)->build(), 'published'];
+        yield 'plain values then an enum' => [Str::make('stage')->in(['draft', 'zzz'])->enum(Status::class)->build(), 'draft'];
+        yield 'an enum then plain values' => [Str::make('stage')->enum(Status::class)->in(['archived', 'zzz'])->build(), 'archived'];
+    }
+
+    #[Test]
+    #[DataProvider('overlapsAcrossEnums')]
+    public function anOverlapAcrossEnumsNarrowsTheWrittenEnumsReferenceToTheIntersection(FieldInterface $field, string $value): void
+    {
+        foreach (RepresentationContext::cases() as $context) {
+            $collector = new EnumComponentCollector();
+            $schema = $this->project($field, $context, $collector);
+
+            $narrowed = ['$ref' => self::STATUS, 'enum' => [$value]];
+            self::assertSame(
+                $context === RepresentationContext::Read
+                    ? ['type' => ['string', 'null'], 'anyOf' => [$narrowed, ['type' => 'null']]]
+                    : ['type' => 'string', 'enum' => [$value], 'allOf' => [['$ref' => self::STATUS]]],
+                $schema,
+                $context->name,
+            );
+            self::assertSame(['Status' => self::WHOLE_STATUS], $this->components($collector), $context->name);
+            self::assertTrue($collector->narrowsEnums(), $context->name);
+        }
+    }
+
+    #[Test]
+    #[DataProvider('overlapsAcrossEnums')]
+    public function anOverlapAcrossEnumsListsTheIntersectionInline(FieldInterface $field, string $value): void
+    {
+        $index = \array_search($value, self::WHOLE_STATUS['enum'], true);
+        \assert(\is_int($index));
+        $description = self::WHOLE_STATUS['x-enum-descriptions'][$index];
+        $varname = self::WHOLE_STATUS['x-enum-varnames'][$index];
+
+        foreach ([RepresentationContext::Create, RepresentationContext::Update] as $context) {
+            $schema = $this->project($field, $context, null);
+
+            self::assertSame([$value], $schema['enum'] ?? null, $context->name);
+            self::assertSame([$varname], $schema['x-enum-varnames'] ?? null, $context->name);
+            if ($description === '') {
+                self::assertArrayNotHasKey('x-enum-descriptions', $schema, $context->name);
+                self::assertArrayNotHasKey('description', $schema, $context->name);
+            } else {
+                self::assertSame([$description], $schema['x-enum-descriptions'] ?? null, $context->name);
+                self::assertSame(\sprintf("| Value | Description |\n| --- | --- |\n| `%s` | %s |", $value, $description), $schema['description'] ?? null, $context->name);
+            }
+        }
+
+        self::assertSame([$value, null], $this->project($field, RepresentationContext::Read, null)['enum'] ?? null);
+    }
+
+    #[Test]
+    public function theFirstEnumOwnsTheReferenceAsItIsTheOneAWriteHydratesTo(): void
+    {
+        $statusFirst = Str::make('status')->enum(Status::class)->enum(Visibility::class)->required()->build();
+        $visibilityFirst = Str::make('status')->enum(Visibility::class)->enum(Status::class)->required()->build();
+
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => self::STATUS]]], $this->project($statusFirst, RepresentationContext::Create));
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($visibilityFirst, RepresentationContext::Create));
+
+        self::assertSame(['status' => Status::Published], $this->hydrate($statusFirst, 'published', true));
+        self::assertSame(['status' => Visibility::Published], $this->hydrate($visibilityFirst, 'published', true));
+    }
+
+    #[Test]
+    public function aScopedEnumOverAnotherEnumNarrowsOnlyItsWrite(): void
+    {
+        $field = Str::make('status')->required()
+            ->enum(Status::class)
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->enum(Visibility::class))
+            ->build();
+
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Read));
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Create));
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => self::STATUS]]], $this->project($field, RepresentationContext::Update));
+    }
+
+    #[Test]
+    public function plainValuesCoveringTheWholeEnumKeepTheBareReference(): void
+    {
+        $collector = new EnumComponentCollector();
+        $before = Str::make('status')->in(['archived', 'zzz', 'draft', 'published'])->enum(Status::class)->required()->build();
+        $after = Str::make('status')->enum(Status::class)->in(['archived', 'zzz', 'draft', 'published'])->required()->build();
+
+        self::assertSame(self::STATUS_REF, $this->project($before, RepresentationContext::Create, $collector));
+        self::assertSame(self::STATUS_REF, $this->project($after, RepresentationContext::Create, $collector));
+        self::assertFalse($collector->narrowsEnums());
+    }
+
+    #[Test]
+    public function aFiltersOverlapAcrossEnumsNarrowsItsValue(): void
+    {
+        $document = $this->document([Where::make('status')->enum(Status::class)->enum(Visibility::class)->build()]);
+
+        $parameter = null;
+        foreach (self::node($document, 'paths', '/widgets', 'get', 'parameters') as $candidate) {
+            if (\is_array($candidate) && ($candidate['name'] ?? null) === 'filter[status]') {
+                $parameter = $candidate;
+            }
+        }
+        self::assertIsArray($parameter);
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => self::STATUS]]], $parameter['schema'] ?? null);
+        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+    }
+
+    #[Test]
+    #[DataProvider('overlapsAcrossEnums')]
+    public function aDocumentNarrowingAcrossEnumsCarriesTheNarrowedContract(FieldInterface $field, string $value): void
+    {
+        $document = $this->document([], $field);
+
+        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame([$value], self::node($document, 'components', 'schemas', 'WidgetsCreateAttributes', 'properties', 'stage', 'enum'));
+        self::assertArrayNotHasKey('Visibility', self::node($document, 'components', 'schemas'));
     }
 
     #[Test]
