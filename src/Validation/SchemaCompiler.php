@@ -282,7 +282,8 @@ final class SchemaCompiler
 
     /**
      * The values both an earlier `In` and this one allow, since a value must pass both. With
-     * no earlier one, or none in common, this one's values.
+     * no earlier one, this one's values. Two `In` constraints sharing no value fail when the
+     * field is built, so the result is never empty.
      *
      * @param list<mixed> $values
      *
@@ -293,9 +294,7 @@ final class SchemaCompiler
         if (!\is_array($prior)) {
             return $values;
         }
-        $both = \array_values(\array_filter($prior, static fn(mixed $value): bool => \in_array($value, $values, true)));
-
-        return $both === [] ? $values : $both;
+        return \array_values(\array_filter($prior, static fn(mixed $value): bool => \in_array($value, $values, true)));
     }
 
     /**

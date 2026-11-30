@@ -642,6 +642,11 @@ too. A custom filter built on the `HasValueConstraints` trait has it as well, as
 returning a copy with the `In` appended. A list filter checks each member against it. It refuses a pure enum when you
 declare it, since its cases have no value a request could carry.
 
+A value has to pass every `In` a filter declares. When an `enum()` and a `constrain(new In(...))`,
+or two of either, list no value in common, the call that adds the second one throws a
+`LogicException` naming the filter and both lists, such as
+`Filter "state" allows no value: in([running, done]) and in([gone]) share none.`
+
 The filter still compares the backing value, never the case, which Doctrine and
 Eloquent both bind against an enum column, so `enum()` only validates and documents. In
 the OpenAPI document the parameter's value, or each item of a list parameter, is a `$ref`

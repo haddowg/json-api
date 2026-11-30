@@ -449,6 +449,23 @@ Str::make('state')->enum(RunState::class)
 Reads and creates reference the whole `RunState`, an update takes only `cancelled`, and every
 write still hydrates the case.
 
+A write has to pass every `in()` and `enum()` that applies to it, so the values it accepts
+are the ones they all list. When they list none in common the field fails as it is built,
+which is when the resource's fields are first read at boot or cache warm-up, with a
+`LogicException` naming the field, the write and both lists:
+
+```text
+Field "status" allows no value on update: in([draft]) and in([archived]) share none.
+```
+
+A whole-write `in()` meets one scoped with `onCreate()` or `onUpdate()` on that write only,
+and an `onCreate()` `in()` never meets an `onUpdate()` one, so those two may list different
+values. The check covers plain values and two different enums alike, the values a
+`sequentially()` wraps, each item of an `each()`, each `atLeastOneOf()` alternative on its
+own, and every nested field: `Obj` and `OneOf` children, structured list elements, `Union`
+members, pivot fields and meta fields. An `in()` inside `when()` is left out, since it applies
+only when its condition holds, and so is an empty `in([])`.
+
 Filters are not affected: a filter on an enum field still compares the backing value, which
 Doctrine and Eloquent both bind against an enum column. The reference in-memory filter and
 sort handlers read a stored case by its backing value too.
