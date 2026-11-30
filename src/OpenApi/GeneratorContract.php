@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty scoped
+ * is warned only by the documents that contain it. There are thirty-one scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -76,7 +76,8 @@ namespace haddowg\JsonApi\OpenApi;
  * ({@see NAMED_COMPONENTS}), a singleton type ({@see SINGLETONS}), a document
  * declaring its top-level `meta` ({@see TYPED_DOCUMENT_META}), a `fields[<type>]`
  * parameter accepting single keys of an attribute ({@see NESTED_FIELDSETS}) and a declared
- * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META}).
+ * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META})
+ * and an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -91,7 +92,7 @@ final class GeneratorContract
      * per release; see the class docblock for what warrants it and `docs/openapi.md`
      * for the discipline around it.
      */
-    public const CONTRACT = 48;
+    public const CONTRACT = 49;
 
     /**
      * The contract a document carries when it uses none of the scoped structures below:
@@ -407,6 +408,15 @@ final class GeneratorContract
     public const TYPED_REQUEST_META = 43;
 
     /**
+     * The contract that introduced narrowed enum references: a use of a backed enum that
+     * allows only some of its cases references the enum's component, which lists every
+     * case, with an `enum` of the allowed values beside the reference. A generator that
+     * reads only the reference types the value as the whole enum and accepts values the
+     * server refuses. A document carries it only when some use narrows an enum.
+     */
+    public const NARROWED_ENUMS = 49;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -442,6 +452,7 @@ final class GeneratorContract
         bool $typedDocumentMeta = false,
         bool $nestedFieldsets = false,
         bool $typedRequestMeta = false,
+        bool $narrowedEnums = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -475,6 +486,7 @@ final class GeneratorContract
             $typedDocumentMeta ? self::TYPED_DOCUMENT_META : self::BASELINE,
             $nestedFieldsets ? self::NESTED_FIELDSETS : self::BASELINE,
             $typedRequestMeta ? self::TYPED_REQUEST_META : self::BASELINE,
+            $narrowedEnums ? self::NARROWED_ENUMS : self::BASELINE,
         )];
     }
 }

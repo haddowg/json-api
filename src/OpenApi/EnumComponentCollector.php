@@ -76,6 +76,11 @@ final class EnumComponentCollector
     private array $referencedShapes = [];
 
     /**
+     * Whether some use referenced an enum component narrowed to some of its values.
+     */
+    private bool $narrowedEnums = false;
+
+    /**
      * @param list<string> $reservedNames component names already taken in the
      *                                     document (e.g. the shared/generated ones) that
      *                                     a hoisted enum must not overwrite
@@ -87,7 +92,8 @@ final class EnumComponentCollector
 
     /**
      * Registers `$schema` as the component body for `$enumClass` (idempotent — a
-     * repeat call for the same class returns the existing name without overwriting),
+     * repeat call for the same class returns the existing name without overwriting, so
+     * every caller registers the same body, the whole enum),
      * and returns the component name to `$ref`. `$enumClass` is the enum's
      * fully-qualified class-string (the dedup key + short-name source).
      */
@@ -102,6 +108,23 @@ final class EnumComponentCollector
         $this->components[$name] = $schema;
 
         return $name;
+    }
+
+    /**
+     * Records that a use referenced an enum component with an `enum` of some of its values
+     * beside the reference.
+     */
+    public function noteNarrowedEnum(): void
+    {
+        $this->narrowedEnums = true;
+    }
+
+    /**
+     * Whether a use referenced an enum component narrowed to some of its values.
+     */
+    public function narrowsEnums(): bool
+    {
+        return $this->narrowedEnums;
     }
 
     /**

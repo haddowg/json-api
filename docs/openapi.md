@@ -2009,7 +2009,20 @@ filter declared with [`enum()`](filters.md#backed-enums) references the same com
 from its `filter[<key>]` value, or from each item of a list filter's value. Each reference
 carries the enum's backing type, `string` or `integer`, beside the `$ref`, with `null`
 added for a nullable field, so a field reads the same `type` inline and hoisted
-([typed references](#a-reference-carries-its-components-type)). That component carries:
+([typed references](#a-reference-carries-its-components-type)). The component lists every
+case of the enum, whichever use the projector reaches first. A use that allows only some
+cases, `in()` over a subset or an `In` scoped to one write with `onCreate()` or `onUpdate()`,
+references the same component and narrows it with an `enum` of its values, in the order it
+declares them, beside the `$ref`. OAS 3.1 reads the two as an intersection:
+
+```json
+"status": { "type": "string", "enum": ["processing", "applied"], "allOf": [{ "$ref": "#/components/schemas/Status" }] }
+```
+
+A use listing every case, in any order, is the bare typed reference. A nullable use keeps its
+`enum` on the `$ref` inside the `anyOf`. A narrowed reference raises the document's
+[`x-generator`](#the-generator-contract-x-generator) stamp, since a generator reading only
+the `$ref` would accept values the server refuses. That component carries:
 
 - **`x-enum-varnames`** — the enum **case names**, aligned to the `enum` values, so a code
   generator can emit a typed enum with meaningful member names rather than raw values.

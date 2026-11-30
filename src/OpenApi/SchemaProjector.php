@@ -1043,8 +1043,12 @@ final class SchemaProjector
      * With a `$collector` and a backed-enum class-string, the enum schema is instead
      * **hoisted** into a reusable named component (`#/components/schemas/<Enum>`,
      * deduped on the class-string) carrying its own table-in-`description`, and the
-     * field schema becomes a `$ref` to it. A non-backed-enum `In` (no
-     * class-string) is always inline regardless of the collector.
+     * field schema becomes a `$ref` to it. The component always lists every case of the
+     * enum, whichever use reaches it first. A use allowing only some of them narrows the
+     * reference with an `enum` of its values beside it, which OAS 3.1 reads as the
+     * intersection of the two. A second `In` over the same enum, such as one scoped to a
+     * write, narrows what the first allowed. A non-backed-enum `In` (no class-string) is
+     * always inline regardless of the collector.
      *
      * @param In<int|string> $constraint
      * @param list<string>   $notes
@@ -1065,13 +1069,15 @@ final class SchemaProjector
         }
 
         if ($collector === null) {
-            return $this->buildEnumSchema($schema->withEnum($constraint->values), $constraint, $enumClass, $notes);
+            return $this->buildEnumSchema($schema->withEnum($constraint->values), $constraint->values, $enumClass, $notes);
         }
 
         // Hoist a self-contained component (its own description carries the table) and
-        // reference it; the field schema becomes a `$ref`.
+        // reference it; the field schema becomes a `$ref`. The component is the whole
+        // enum, so its content never depends on which use is projected first.
+        $cases = \array_map(static fn(\BackedEnum $case): int|string => $case->value, $enumClass::cases());
         $componentNotes = [];
-        $body = $this->buildEnumSchema(Schema::create()->withEnum($constraint->values), $constraint, $enumClass, $componentNotes);
+        $body = $this->buildEnumSchema(Schema::create()->withEnum($cases), $cases, $enumClass, $componentNotes);
         $body = $this->withNotes($body, $componentNotes);
 
         $name = $collector->register($enumClass, $body);
@@ -1079,8 +1085,43 @@ final class SchemaProjector
         // The backing type the inline form carries, so swapping between the two forms
         // keeps the field's `type`.
         $backing = (string) (new \ReflectionEnum($enumClass))->getBackingType();
+        $reference = $collector->reference($name)->withType($backing === 'int' ? 'integer' : 'string');
 
-        return $collector->reference($name)->withType($backing === 'int' ? 'integer' : 'string');
+        $values = $constraint->values;
+        $prior = $schema->get('enum');
+        if ($schema->get('$ref') === $reference->get('$ref') && \is_array($prior)) {
+            $both = \array_values(\array_filter($prior, static fn(mixed $value): bool => \in_array($value, $values, true)));
+            $values = $both === [] ? $values : $both;
+        }
+
+        if (self::coversEvery($values, $cases)) {
+            return $reference;
+        }
+        $collector->noteNarrowedEnum();
+
+        return $reference->withEnum($values);
+    }
+
+    /**
+     * Whether `$values` holds every one of `$cases` and nothing else, in any order.
+     *
+     * @param list<mixed>      $values
+     * @param list<int|string> $cases
+     */
+    private static function coversEvery(array $values, array $cases): bool
+    {
+        foreach ($values as $value) {
+            if (!\in_array($value, $cases, true)) {
+                return false;
+            }
+        }
+        foreach ($cases as $case) {
+            if (!\in_array($case, $values, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -1089,11 +1130,11 @@ final class SchemaProjector
      * `value → description` table to `$notes` when the mode emits descriptions. The
      * `enum` keyword is assumed already set on `$schema` by the caller.
      *
-     * @param In<int|string> $constraint
+     * @param list<int|string>          $values the enum values `$schema` lists
      * @param class-string<\BackedEnum> $enumClass
-     * @param list<string>   $notes
+     * @param list<string>              $notes
      */
-    private function buildEnumSchema(Schema $schema, In $constraint, string $enumClass, array &$notes): Schema
+    private function buildEnumSchema(Schema $schema, array $values, string $enumClass, array &$notes): Schema
     {
         // Var-names (case names) are free for any backed enum, aligned to `values`.
         $varNames = [];
@@ -1101,7 +1142,7 @@ final class SchemaProjector
         foreach ($enumClass::cases() as $case) {
             $byValue[$case->value] = $case->name;
         }
-        foreach ($constraint->values as $value) {
+        foreach ($values as $value) {
             $varNames[] = $byValue[$value] ?? (string) $value;
         }
 
@@ -1110,7 +1151,7 @@ final class SchemaProjector
         if (\is_subclass_of($enumClass, DescribedEnum::class)) {
             /** @var array<int|string, string> $declared */
             $declared = $enumClass::descriptions();
-            foreach ($constraint->values as $value) {
+            foreach ($values as $value) {
                 $descriptions[] = $declared[$value] ?? '';
             }
         }
@@ -1123,7 +1164,7 @@ final class SchemaProjector
         }
 
         if ($this->enumDescriptionMode->emitsDescription() && $this->hasAnyDescription($descriptions)) {
-            $notes[] = $this->enumTable($constraint->values, $descriptions);
+            $notes[] = $this->enumTable($values, $descriptions);
         }
 
         return $schema;
