@@ -49,6 +49,12 @@ final class Schema implements \JsonSerializable
     private ?string $enumClass = null;
 
     /**
+     * Whether a later condition joined this node's `allOf` because it repeated a keyword the
+     * node already held. Never emitted.
+     */
+    private bool $conjoined = false;
+
+    /**
      * A bare object node (`{}`) — the permissive default. Use the type factories
      * for a concrete type.
      */
@@ -483,7 +489,21 @@ final class Schema implements \JsonSerializable
             return $this->withAllOf([...$allOf, ...\array_values($added)]);
         }
 
-        return $this->withAllOf([...$allOf, $schema]);
+        $self = $this->withAllOf([...$allOf, $schema]);
+        $self->conjoined = true;
+
+        return $self;
+    }
+
+    /**
+     * Whether {@see withAlso()} added a condition to this node's `allOf` beside a keyword it
+     * repeats, rather than merging it into the node.
+     *
+     * @internal
+     */
+    public function conjoinsConditions(): bool
+    {
+        return $this->conjoined;
     }
 
     /**

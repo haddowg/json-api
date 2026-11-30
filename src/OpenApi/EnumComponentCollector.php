@@ -81,6 +81,11 @@ final class EnumComponentCollector
     private bool $narrowedEnums = false;
 
     /**
+     * Whether some use combined repeated constraints into more than one condition.
+     */
+    private bool $combinedConstraints = false;
+
+    /**
      * @param list<string> $reservedNames component names already taken in the
      *                                     document (e.g. the shared/generated ones) that
      *                                     a hoisted enum must not overwrite
@@ -125,6 +130,24 @@ final class EnumComponentCollector
     public function narrowsEnums(): bool
     {
         return $this->narrowedEnums;
+    }
+
+    /**
+     * Records that a use combined repeated constraints into more than one condition: one
+     * joining an `allOf` beside a keyword it repeats, two of `oneOf`, `anyOf` and `allOf`, or
+     * a reference sharing its `allOf` with another condition.
+     */
+    public function noteCombinedConstraints(): void
+    {
+        $this->combinedConstraints = true;
+    }
+
+    /**
+     * Whether a use combined repeated constraints into more than one condition.
+     */
+    public function combinesConstraints(): bool
+    {
+        return $this->combinedConstraints;
     }
 
     /**

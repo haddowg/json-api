@@ -39,6 +39,8 @@ use haddowg\JsonApi\Pagination\MultiPaginator;
 use haddowg\JsonApi\Pagination\PagePaginator;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Constraint\In;
+use haddowg\JsonApi\Resource\Constraint\MaxLength;
+use haddowg\JsonApi\Resource\Constraint\MinLength;
 use haddowg\JsonApi\Resource\Field\ArrayHash;
 use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\BelongsTo;
@@ -196,14 +198,19 @@ final class ContractWitnessServer
      *                            cases, narrowing its reference to the enum's component
      *                            beside a length declared before it, which the baseline
      *                            witness leaves out too
+     * @param bool $combinedConstraints whether articles fields repeat constraints that hold
+     *                                  through more than one condition: two patterns and two
+     *                                  atLeastOneOf on a nullable string, two patterns beside an
+     *                                  enum reference and two fractional multipleOf, which the
+     *                                  baseline witness leaves out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true): ServerMetadataInterface
     {
         $server = new FakeServerMetadata(
             title: 'Contract Witness API',
             version: '3.4.1',
             types: [
-                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums),
+                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints),
                 self::people(),
                 self::tags($deprecations),
                 self::images($declaredLinks),
@@ -333,7 +340,7 @@ final class ContractWitnessServer
         )->component('Reviewer');
     }
 
-    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums): FakeTypeMetadata
+    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints): FakeTypeMetadata
     {
         return FakeTypeMetadata::resource(
             type: 'articles',
@@ -344,6 +351,14 @@ final class ContractWitnessServer
                 Str::make('status')->enum(Status::class)->describedAs('Publication status.')->example('published')->build(),
                 Integer::make('priority')->enum(Priority::class)->build(),
                 ...($narrowedEnums ? [Str::make('reviewStatus')->minLength(5)->in([Status::Published, Status::Draft])->build()] : []),
+                ...($combinedConstraints ? [
+                    Str::make('reference')->nullable()->pattern('^[A-Z]')->pattern('[0-9]$')
+                        ->atLeastOneOf(new MinLength(4), new In(['none']))
+                        ->atLeastOneOf(new MaxLength(8), new In(['unassigned']))
+                        ->build(),
+                    Str::make('stage')->enum(Status::class)->pattern('^[a-z]')->pattern('[a-z]$')->build(),
+                    Decimal::make('weight')->multipleOf(0.5)->multipleOf(0.2)->build(),
+                ] : []),
                 Integer::make('wordCount')->nullable()->min(0)->multipleOf(10)->build(),
                 Decimal::make('rating')->exclusiveMin(0.0)->exclusiveMax(10.0)->build(),
                 Boolean::make('featured')->build(),

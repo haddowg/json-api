@@ -395,7 +395,10 @@ sketch:
   common multiple; any other pair, and a second `pattern()` or `format`, joins the `allOf`
   beside the first. A write narrows only its own schema, so an `onUpdate()` `maxLength()`
   tightens updates and leaves reads and creates alone. The compiled validation schema
-  follows the same rules.
+  follows the same rules. A value holding such a condition in its `allOf`, two of `oneOf`,
+  `anyOf` and `allOf`, or an enum reference sharing its `allOf` with another condition
+  raises the document's [`x-generator`](#the-generator-contract-x-generator) stamp, since a
+  generator reading only the first condition accepts values the server refuses.
 
 ### Nested fieldsets
 

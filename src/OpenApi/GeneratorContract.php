@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty-one scoped
+ * is warned only by the documents that contain it. There are thirty-two scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -75,9 +75,11 @@ namespace haddowg\JsonApi\OpenApi;
  * types ({@see UNIONS}), a field's shape declared as a named component
  * ({@see NAMED_COMPONENTS}), a singleton type ({@see SINGLETONS}), a document
  * declaring its top-level `meta` ({@see TYPED_DOCUMENT_META}), a `fields[<type>]`
- * parameter accepting single keys of an attribute ({@see NESTED_FIELDSETS}) and a declared
- * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META})
- * and an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}).
+ * parameter accepting single keys of an attribute ({@see NESTED_FIELDSETS}), a declared
+ * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META}),
+ * an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}) and a
+ * value whose repeated constraints hold through more than one condition
+ * ({@see COMBINED_CONSTRAINTS}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -417,6 +419,18 @@ final class GeneratorContract
     public const NARROWED_ENUMS = 49;
 
     /**
+     * The contract that introduced combined constraints: a value whose repeated constraints
+     * hold through more than one condition. A later `atLeastOneOf()`, `Shape`, `notIn()`,
+     * `pattern()`, `format` or fractional `multipleOf()` that repeats a keyword joins the
+     * value's `allOf` beside it, a value may carry two of `oneOf`, `anyOf` and `allOf`, which a
+     * nullable one wraps in an `anyOf` with the `null` type, and an enum reference may share
+     * its `allOf` with such a condition. A generator reading only one of them accepts values
+     * the server refuses, or types the reference as its backing scalar. A document carries
+     * it only when some value combines constraints this way.
+     */
+    public const COMBINED_CONSTRAINTS = 49;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -453,6 +467,7 @@ final class GeneratorContract
         bool $nestedFieldsets = false,
         bool $typedRequestMeta = false,
         bool $narrowedEnums = false,
+        bool $combinedConstraints = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -487,6 +502,7 @@ final class GeneratorContract
             $nestedFieldsets ? self::NESTED_FIELDSETS : self::BASELINE,
             $typedRequestMeta ? self::TYPED_REQUEST_META : self::BASELINE,
             $narrowedEnums ? self::NARROWED_ENUMS : self::BASELINE,
+            $combinedConstraints ? self::COMBINED_CONSTRAINTS : self::BASELINE,
         )];
     }
 }
