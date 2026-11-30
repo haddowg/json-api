@@ -8,6 +8,7 @@ use haddowg\JsonApi\Exception\AttributeValueInvalid;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Constraint\ConstraintInterface;
 use haddowg\JsonApi\Resource\Constraint\In;
+use haddowg\JsonApi\Resource\Constraint\Sequentially;
 
 /**
  * The readonly base for a built {@see FieldInterface} value object. It holds the
@@ -490,7 +491,9 @@ abstract readonly class AbstractFieldValue implements FieldInterface, Conditiona
     }
 
     /**
-     * The backed enum a direct {@see In} among `$constraints` was sourced from, or `null`.
+     * The backed enum the first {@see In} among `$constraints` that applies to the write was
+     * sourced from, or `null`. An `In` a {@see Sequentially} wraps counts in its place, as
+     * the OpenAPI projector merges it into the field's schema there.
      *
      * @param list<ConstraintInterface> $constraints
      *
@@ -499,8 +502,14 @@ abstract readonly class AbstractFieldValue implements FieldInterface, Conditiona
     protected static function enumClassIn(array $constraints, ?bool $creating = null, bool $anyWrite = true): ?string
     {
         foreach ($constraints as $constraint) {
-            if ($constraint instanceof In && $constraint->enumClass !== null && self::appliesToWrite($constraint->context(), $creating, $anyWrite)) {
+            if (!self::appliesToWrite($constraint->context(), $creating, $anyWrite)) {
+                continue;
+            }
+            if ($constraint instanceof In && $constraint->enumClass !== null) {
                 return $constraint->enumClass;
+            }
+            if ($constraint instanceof Sequentially && ($enum = self::enumClassIn($constraint->constraints, $creating, $anyWrite)) !== null) {
+                return $enum;
             }
         }
 

@@ -9,12 +9,16 @@ use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\OpenApi\RepresentationContext;
 use haddowg\JsonApi\OpenApi\SchemaProjector;
+use haddowg\JsonApi\Resource\Constraint\Context;
+use haddowg\JsonApi\Resource\Constraint\Each;
 use haddowg\JsonApi\Resource\Constraint\In;
+use haddowg\JsonApi\Resource\Constraint\Sequentially;
 use haddowg\JsonApi\Resource\Field\AbstractFieldValue;
 use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Integer;
+use haddowg\JsonApi\Resource\Field\Map;
 use haddowg\JsonApi\Resource\Field\Obj;
 use haddowg\JsonApi\Resource\Field\OneOf;
 use haddowg\JsonApi\Resource\Field\Str;
@@ -40,6 +44,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(EnumComponentCollector::class)]
 #[CoversClass(OpenApiProjector::class)]
 #[CoversClass(GeneratorContract::class)]
+#[CoversClass(AbstractFieldValue::class)]
+#[CoversClass(ArrayList::class)]
 final class NarrowedEnumProjectionTest extends TestCase
 {
     private const string STATUS = '#/components/schemas/Status';
@@ -369,6 +375,155 @@ final class NarrowedEnumProjectionTest extends TestCase
         self::assertSame(['status' => Visibility::Published], $this->hydrate($visibilityFirst, 'published', true));
     }
 
+    /**
+     * A `sequentially()` holding an enum's `In`, before or after a direct `enum()`, with the
+     * enum that owns the schema and the case a write hydrates.
+     *
+     * @return iterable<string, array{FieldInterface, string, \BackedEnum}>
+     */
+    public static function sequentiallyInEitherOrder(): iterable
+    {
+        yield 'sequentially first' => [
+            Str::make('status')->required()->sequentially(self::visibility())->enum(Status::class)->build(),
+            'Visibility',
+            Visibility::Published,
+        ];
+        yield 'enum first' => [
+            Str::make('status')->required()->enum(Status::class)->sequentially(self::visibility())->build(),
+            'Status',
+            Status::Published,
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('sequentiallyInEitherOrder')]
+    public function anEnumInsideSequentiallyOwnsTheSchemaOnlyWhenAWriteHydratesToIt(FieldInterface $field, string $owner, \BackedEnum $case): void
+    {
+        foreach (RepresentationContext::cases() as $context) {
+            self::assertSame(
+                ['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/' . $owner]]],
+                $this->project($field, $context),
+                $context->name,
+            );
+            self::assertSame([$owner], \array_keys($this->projectAll([$field], $context)[1]), $context->name);
+        }
+
+        self::assertSame(['status' => $case], $this->hydrate($field, 'published', true));
+        self::assertSame(['status' => $case], $this->hydrate($field, 'published', false));
+    }
+
+    #[Test]
+    public function anEnumOnlyInsideSequentiallyHydratesItsCase(): void
+    {
+        $field = Str::make('status')->required()->sequentially(self::visibility())->build();
+
+        self::assertSame(['type' => 'string', 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Create));
+        self::assertSame(['status' => Visibility::Hidden], $this->hydrate($field, 'hidden', true));
+    }
+
+    #[Test]
+    public function aCreateOnlySequentiallyEnumOwnsOnlyTheCreate(): void
+    {
+        $field = Str::make('status')->required()
+            ->onCreate(static fn(StrBuilder $field): StrBuilder => $field->sequentially(self::visibility()))
+            ->enum(Status::class)
+            ->build();
+
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Read));
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Create));
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Update));
+
+        self::assertSame(['status' => Visibility::Published], $this->hydrate($field, 'published', true));
+        self::assertSame(['status' => Status::Published], $this->hydrate($field, 'published', false));
+    }
+
+    #[Test]
+    public function anUpdateOnlySequentiallyEnumOwnsOnlyTheUpdate(): void
+    {
+        $field = Str::make('status')->required()
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->sequentially(self::visibility()))
+            ->enum(Status::class)
+            ->build();
+
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Read));
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Create));
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Update));
+
+        self::assertSame(['status' => Status::Published], $this->hydrate($field, 'published', true));
+        self::assertSame(['status' => Visibility::Published], $this->hydrate($field, 'published', false));
+    }
+
+    #[Test]
+    public function anInScopedInsideSequentiallyOwnsOnlyItsWrite(): void
+    {
+        $field = Str::make('status')->required()
+            ->sequentially(new In(['published', 'hidden'], Context::onlyUpdate(), Visibility::class))
+            ->enum(Status::class)
+            ->build();
+
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Create));
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Update));
+
+        self::assertSame(['status' => Status::Published], $this->hydrate($field, 'published', true));
+        self::assertSame(['status' => Visibility::Published], $this->hydrate($field, 'published', false));
+    }
+
+    #[Test]
+    public function aFieldOnlyCreateSetsReadsTheEnumItsCreateHydratesTo(): void
+    {
+        $field = Str::make('status')->required()->readOnlyOnUpdate()
+            ->onCreate(static fn(StrBuilder $field): StrBuilder => $field->sequentially(self::visibility()))
+            ->enum(Status::class)
+            ->build();
+
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Read));
+        self::assertSame(['status' => Visibility::Published], $this->hydrate($field, 'published', true));
+    }
+
+    #[Test]
+    public function aNestedChildsSequentiallyEnumOwnsItsSchemaAndHydration(): void
+    {
+        $field = Map::make('review')->fields(
+            Str::make('status')->required()->sequentially(self::visibility())->enum(Status::class),
+        )->build();
+
+        foreach ([RepresentationContext::Create, RepresentationContext::Update] as $context) {
+            self::assertSame(
+                ['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]],
+                self::node($this->project($field, $context), 'properties', 'status'),
+                $context->name,
+            );
+        }
+
+        self::assertSame(['status' => Visibility::Published], $field->hydrate([], ['status' => 'published'], [], new StubJsonApiRequest(), true));
+    }
+
+    #[Test]
+    public function aListsSequentiallyEnumInsideEachOwnsItsItems(): void
+    {
+        $field = ArrayList::make('statuses')
+            ->each(new Sequentially([self::visibility()]), new In(['draft', 'published', 'archived'], enumClass: Status::class))
+            ->build();
+
+        self::assertSame(
+            ['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]],
+            $this->project($field, RepresentationContext::Create)['items'] ?? null,
+        );
+        self::assertSame(['statuses' => [Visibility::Published]], $this->hydrate($field, ['published'], true));
+    }
+
+    #[Test]
+    public function aListsEachInsideSequentiallyHydratesItsCase(): void
+    {
+        $field = ArrayList::make('statuses')->sequentially(new Each([self::visibility()]))->build();
+
+        self::assertSame(
+            ['type' => 'string', 'allOf' => [['$ref' => '#/components/schemas/Visibility']]],
+            $this->project($field, RepresentationContext::Create)['items'] ?? null,
+        );
+        self::assertSame(['statuses' => [Visibility::Hidden]], $this->hydrate($field, ['hidden'], true));
+    }
+
     #[Test]
     public function aScopedEnumOverAnotherEnumNarrowsOnlyItsWrite(): void
     {
@@ -579,6 +734,14 @@ final class NarrowedEnumProjectionTest extends TestCase
         self::assertIsArray($decoded);
 
         return $decoded;
+    }
+
+    /**
+     * @return In<string>
+     */
+    private static function visibility(): In
+    {
+        return new In(['published', 'hidden'], enumClass: Visibility::class);
     }
 
     private function hydrate(FieldInterface $field, mixed $value, bool $creating): mixed
