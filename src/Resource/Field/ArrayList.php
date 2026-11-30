@@ -6,7 +6,9 @@ namespace haddowg\JsonApi\Resource\Field;
 
 use haddowg\JsonApi\Exception\AttributeValueInvalid;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Constraint\ConstraintInterface;
 use haddowg\JsonApi\Resource\Constraint\Each;
+use haddowg\JsonApi\Resource\Constraint\Sequentially;
 use haddowg\JsonApi\Resource\Field\Internal\JsonObject;
 use haddowg\JsonApi\Resource\Field\Internal\KeyTrim;
 use haddowg\JsonApi\Resource\ValueTypes;
@@ -359,9 +361,29 @@ final readonly class ArrayList extends AbstractFieldValue implements NamedSchema
             return null;
         }
 
-        foreach ($this->state->constraints as $constraint) {
-            if ($constraint instanceof Each && self::appliesToWrite($constraint->context(), $creating, $anyWrite)
-                && ($enum = self::enumClassIn($constraint->constraints, $creating, $anyWrite)) !== null) {
+        return self::eachEnumIn($this->state->constraints, $creating, $anyWrite);
+    }
+
+    /**
+     * The enum of the first `Each` that declares one, looking inside a `Sequentially` in
+     * its place as {@see enumClassIn()} does.
+     *
+     * @param list<ConstraintInterface> $constraints
+     *
+     * @return class-string<\BackedEnum>|null
+     */
+    private static function eachEnumIn(array $constraints, ?bool $creating, bool $anyWrite): ?string
+    {
+        foreach ($constraints as $constraint) {
+            if (!self::appliesToWrite($constraint->context(), $creating, $anyWrite)) {
+                continue;
+            }
+            $enum = match (true) {
+                $constraint instanceof Each => self::enumClassIn($constraint->constraints, $creating, $anyWrite),
+                $constraint instanceof Sequentially => self::eachEnumIn($constraint->constraints, $creating, $anyWrite),
+                default => null,
+            };
+            if ($enum !== null) {
                 return $enum;
             }
         }

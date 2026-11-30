@@ -417,7 +417,10 @@ Str::make('state')->enum(RunState::class),
 ### Backed enums
 
 A field declared with `enum(RunState::class)`, or with `in()` over cases of one backed
-enum, converts between the wire's backing value and the enum's case:
+enum, converts between the wire's backing value and the enum's case. An `In` over the enum
+inside `sequentially()` declares it too. When a write meets more than one enum, it hydrates
+to the first one that applies to it in declaration order, an `In` inside `sequentially()`
+taking the place of the `sequentially()`:
 
 - A write hydrates the value as `RunState::from($value)` after validation, so a setter
   `setState(RunState $state)` or a property typed `RunState` takes it as it is, as does a
