@@ -388,8 +388,14 @@ sketch:
   list's `items`, whether declared directly or inside `sequentially()`: their `in()` values
   intersect, the first backed enum among them owns the reference, and their other keywords
   merge. A second `notIn()` adds its values to the first one's `not`, and a second
-  `atLeastOneOf()` or `Shape` joins an `allOf` beside the first one's combinator. The
-  compiled validation schema follows the same rules.
+  `atLeastOneOf()` or `Shape` joins an `allOf` beside the first one's combinator. A bound
+  declared twice keeps the stricter one, so `minLength(5)->minLength(2)` documents
+  `minLength: 5`, and the same goes for `min()`, `max()`, the exclusive bounds and the
+  length, item and property counts. Two integer `multipleOf()` values become their least
+  common multiple; any other pair, and a second `pattern()` or `format`, joins the `allOf`
+  beside the first. A write narrows only its own schema, so an `onUpdate()` `maxLength()`
+  tightens updates and leaves reads and creates alone. The compiled validation schema
+  follows the same rules.
 
 ### Nested fieldsets
 

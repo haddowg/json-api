@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\OpenApi;
 
+use haddowg\JsonApi\Resource\Internal\RepeatedKeywords;
+
 /**
  * An immutable JSON Schema 2020-12 node — the dialect an OpenAPI 3.1 Schema
  * Object speaks. Built fluently from typed withers and serialized to a canonical
@@ -482,6 +484,26 @@ final class Schema implements \JsonSerializable
         }
 
         return $this->withAllOf([...$allOf, $schema]);
+    }
+
+    /**
+     * This node as a constraint left it, with `$earlier`'s bounds, `multipleOf`, `pattern` and
+     * `format` still holding where the constraint set the same keyword again: the strictest
+     * bound, the least common multiple of two integer `multipleOf`s, and otherwise the earlier
+     * value in place with the later one joining the `allOf`.
+     */
+    public function keepingEarlier(self $earlier): self
+    {
+        [$keep, $conditions] = RepeatedKeywords::meet($earlier->keywords, $this->keywords);
+        $self = clone $this;
+        foreach ($keep as $keyword => $value) {
+            $self->keywords[$keyword] = $value;
+        }
+        foreach ($conditions as $condition) {
+            $self = $self->withAlso(self::fromArray($condition));
+        }
+
+        return $self;
     }
 
     /**

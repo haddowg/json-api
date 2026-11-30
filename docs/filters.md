@@ -648,6 +648,8 @@ or two of either, list no value in common, the call that adds the second one thr
 `Filter "state" allows no value: in([running, done]) and in([gone]) share none.`
 An empty `constrain(new In([]))` throws the same way on the call that adds it, as
 `Filter "state" allows no value: in([]) allows none.`
+So does a lower bound above the upper one, as
+`Filter "rank" allows no value: min(3) and max(1) leave none.`
 
 The filter still compares the backing value, never the case, which Doctrine and
 Eloquent both bind against an enum column, so `enum()` only validates and documents. In

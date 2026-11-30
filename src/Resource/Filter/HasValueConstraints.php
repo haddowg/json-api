@@ -7,7 +7,7 @@ namespace haddowg\JsonApi\Resource\Filter;
 use haddowg\JsonApi\Resource\Constraint\ConstraintInterface;
 use haddowg\JsonApi\Resource\Constraint\Pattern;
 use haddowg\JsonApi\Resource\Constraint\UuidFormat;
-use haddowg\JsonApi\Resource\Internal\DisjointInGuard;
+use haddowg\JsonApi\Resource\Internal\NoValueGuard;
 
 /**
  * Declares **value constraints** on a value-carrying, **self-contained readonly**
@@ -104,7 +104,7 @@ trait HasValueConstraints
     public function constrain(ConstraintInterface ...$constraints): static
     {
         $merged = \array_values(\array_merge($this->constraints, $constraints));
-        DisjointInGuard::filter($this->key(), $merged);
+        NoValueGuard::filter($this->key(), $merged);
 
         return $this->withConstraints($merged);
     }

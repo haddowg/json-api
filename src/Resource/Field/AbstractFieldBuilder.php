@@ -15,7 +15,7 @@ use haddowg\JsonApi\Resource\Constraint\Nullable;
 use haddowg\JsonApi\Resource\Constraint\Required;
 use haddowg\JsonApi\Resource\Constraint\Sequentially;
 use haddowg\JsonApi\Resource\Constraint\When;
-use haddowg\JsonApi\Resource\Internal\DisjointInGuard;
+use haddowg\JsonApi\Resource\Internal\NoValueGuard;
 
 /**
  * The mutable base for a **field builder**: the common fluent authoring surface an
@@ -760,7 +760,7 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
      */
     protected function fieldState(): FieldState
     {
-        DisjointInGuard::field($this->name, $this->constraints);
+        NoValueGuard::field($this->name, $this->constraints);
 
         return new FieldState(
             name: $this->name,
