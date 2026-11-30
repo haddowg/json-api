@@ -973,6 +973,34 @@ final class SchemaProjector
      */
     private function applyConstraint(Schema $schema, ConstraintInterface $constraint, \Closure $applies, array &$notes, ?EnumComponentCollector $collector = null, string $itemType = 'string'): Schema
     {
+        $schema = $this->constrain($schema, $constraint, $applies, $notes, $collector, $itemType);
+        if ($collector !== null && self::combinesConstraints($schema)) {
+            $collector->noteCombinedConstraints();
+        }
+
+        return $schema;
+    }
+
+    /**
+     * Whether repeated constraints left `$schema` holding more than one condition a generator
+     * has to combine: a condition joined to its `allOf` beside a keyword it repeats, two of
+     * `oneOf`, `anyOf` and `allOf`, or a reference sharing its `allOf` with another condition.
+     */
+    private static function combinesConstraints(Schema $schema): bool
+    {
+        $combinators = \array_intersect_key($schema->keywords(), ['oneOf' => true, 'anyOf' => true, 'allOf' => true]);
+
+        return $schema->conjoinsConditions()
+            || \count($combinators) > 1
+            || (\is_string($schema->get('$ref')) && isset($combinators['allOf']));
+    }
+
+    /**
+     * @param \Closure(Context): bool $applies
+     * @param list<string>             $notes
+     */
+    private function constrain(Schema $schema, ConstraintInterface $constraint, \Closure $applies, array &$notes, ?EnumComponentCollector $collector, string $itemType): Schema
+    {
         switch (true) {
             // A Pattern carrying an OpenAPI-only `documentsAs` type overrides its own
             // `pattern` keyword (a `pattern` is meaningless on a non-string schema);
