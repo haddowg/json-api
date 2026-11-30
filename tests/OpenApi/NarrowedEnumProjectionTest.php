@@ -27,6 +27,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Priority;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Status;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -175,6 +176,124 @@ final class NarrowedEnumProjectionTest extends TestCase
         self::assertSame(['published', 'draft'], $schema['enum'] ?? null);
         self::assertSame(['Published', 'Draft'], $schema['x-enum-varnames'] ?? null);
         self::assertArrayNotHasKey('allOf', $schema);
+    }
+
+    /**
+     * @return iterable<string, array{FieldInterface}>
+     */
+    public static function updateSubsetInEitherOrder(): iterable
+    {
+        yield 'enum first' => [Str::make('status')->required()
+            ->enum(Status::class)
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived, Status::Draft]))
+            ->build()];
+        yield 'subset first' => [Str::make('status')->required()
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived, Status::Draft]))
+            ->enum(Status::class)
+            ->build()];
+    }
+
+    #[Test]
+    #[DataProvider('updateSubsetInEitherOrder')]
+    public function anUpdateSubsetNarrowsTheHoistedUpdateInEitherOrder(FieldInterface $field): void
+    {
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Create));
+        self::assertSame(['type' => 'string', 'enum' => ['archived', 'draft'], 'allOf' => [['$ref' => self::STATUS]]], $this->project($field, RepresentationContext::Update));
+    }
+
+    #[Test]
+    #[DataProvider('updateSubsetInEitherOrder')]
+    public function anUpdateSubsetNarrowsTheInlineUpdateInEitherOrder(FieldInterface $field): void
+    {
+        $whole = self::WHOLE_STATUS;
+        self::assertSame([
+            'type' => 'string',
+            'description' => $whole['description'],
+            'enum' => $whole['enum'],
+            'minLength' => 1,
+            'x-enum-varnames' => $whole['x-enum-varnames'],
+            'x-enum-descriptions' => $whole['x-enum-descriptions'],
+        ], $this->project($field, RepresentationContext::Create, null));
+        self::assertSame([
+            'type' => 'string',
+            'description' => "| Value | Description |\n| --- | --- |\n| `archived` |  |\n| `draft` | Not yet visible to readers |",
+            'enum' => ['archived', 'draft'],
+            'minLength' => 1,
+            'x-enum-varnames' => ['Archived', 'Draft'],
+            'x-enum-descriptions' => ['', 'Not yet visible to readers'],
+        ], $this->project($field, RepresentationContext::Update, null));
+    }
+
+    /**
+     * @return iterable<string, array{FieldInterface}>
+     */
+    public static function twoSubsetsInEitherOrder(): iterable
+    {
+        yield 'wider first' => [Str::make('status')->required()
+            ->in([Status::Published, Status::Draft])
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Draft, Status::Archived]))
+            ->build()];
+        yield 'update first' => [Str::make('status')->required()
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Draft, Status::Archived]))
+            ->in([Status::Published, Status::Draft])
+            ->build()];
+    }
+
+    #[Test]
+    #[DataProvider('twoSubsetsInEitherOrder')]
+    public function twoSubsetsAgreeInlineAndHoistedInEitherOrder(FieldInterface $field): void
+    {
+        self::assertSame(['type' => 'string', 'enum' => ['draft'], 'allOf' => [['$ref' => self::STATUS]]], $this->project($field, RepresentationContext::Update));
+
+        $inline = $this->project($field, RepresentationContext::Update, null);
+        self::assertSame(['draft'], $inline['enum'] ?? null);
+        self::assertSame(['Draft'], $inline['x-enum-varnames'] ?? null);
+        self::assertSame(['Not yet visible to readers'], $inline['x-enum-descriptions'] ?? null);
+        self::assertSame("| Value | Description |\n| --- | --- |\n| `draft` | Not yet visible to readers |", $inline['description'] ?? null);
+    }
+
+    #[Test]
+    public function anInlineIntersectionDropsDescriptionsItNoLongerCarries(): void
+    {
+        $field = Str::make('status')->required()
+            ->in([Status::Draft, Status::Archived])
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived]))
+            ->build();
+
+        self::assertSame(
+            ['type' => 'string', 'enum' => ['archived'], 'minLength' => 1, 'x-enum-varnames' => ['Archived']],
+            $this->project($field, RepresentationContext::Update, null),
+        );
+    }
+
+    #[Test]
+    public function aPlainInAfterAnEnumNarrowsTheReferenceAndCountsAsNarrowing(): void
+    {
+        $collector = new EnumComponentCollector();
+        $field = Str::make('status')->required()
+            ->enum(Status::class)
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in(['archived', 'draft']))
+            ->build();
+
+        self::assertSame(['type' => 'string', 'enum' => ['archived', 'draft'], 'allOf' => [['$ref' => self::STATUS]]], $this->project($field, RepresentationContext::Update, $collector));
+        self::assertTrue($collector->narrowsEnums());
+    }
+
+    #[Test]
+    public function twoPlainInsAllowOnlyTheValuesBothAllowInEitherOrder(): void
+    {
+        $wideFirst = Str::make('state')
+            ->in(['queued', 'running', 'done'])
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in(['done', 'running', 'failed']))
+            ->build();
+        $narrowFirst = Str::make('state')
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in(['done', 'running', 'failed']))
+            ->in(['queued', 'running', 'done'])
+            ->build();
+
+        self::assertSame(['type' => 'string', 'enum' => ['running', 'done']], $this->project($wideFirst, RepresentationContext::Update));
+        self::assertSame(['type' => 'string', 'enum' => ['done', 'running']], $this->project($narrowFirst, RepresentationContext::Update));
+        self::assertSame(['type' => 'string', 'enum' => ['queued', 'running', 'done']], $this->project($narrowFirst, RepresentationContext::Create));
     }
 
     #[Test]

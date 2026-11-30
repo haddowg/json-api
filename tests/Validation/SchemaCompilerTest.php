@@ -18,6 +18,7 @@ use haddowg\JsonApi\Resource\Field\Email;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\Str;
+use haddowg\JsonApi\Resource\Field\StrBuilder;
 use haddowg\JsonApi\Resource\Field\Time;
 use haddowg\JsonApi\Validation\DocumentValidator;
 use haddowg\JsonApi\Validation\SchemaCompiler;
@@ -113,6 +114,36 @@ final class SchemaCompilerTest extends TestCase
         self::assertIsArray($value);
 
         return \array_values($value);
+    }
+
+    #[Test]
+    public function twoInConstraintsAllowOnlyTheValuesBothAllowInEitherOrder(): void
+    {
+        $resource = new class extends AbstractResource {
+            public static string $type = 'runs';
+
+            public function fields(): array
+            {
+                return [
+                    Id::make(),
+                    Str::make('wideFirst')
+                        ->in(['queued', 'running', 'done'])
+                        ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in(['done', 'failed'])),
+                    Str::make('narrowFirst')
+                        ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in(['done', 'failed']))
+                        ->in(['queued', 'running', 'done']),
+                ];
+            }
+        };
+
+        foreach ([true => ['queued', 'running', 'done'], false => ['done']] as $creating => $expected) {
+            $json = \json_encode($this->compiler()->compile($resource, (bool) $creating), \JSON_THROW_ON_ERROR);
+            /** @var array<string, mixed> $schema */
+            $schema = \json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
+            foreach (['wideFirst', 'narrowFirst'] as $name) {
+                self::assertSame($expected, $this->at($schema, 'properties', 'data', 'properties', 'attributes', 'properties', $name, 'enum'), $name);
+            }
+        }
     }
 
     #[Test]

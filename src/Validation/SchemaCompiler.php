@@ -245,7 +245,7 @@ final class SchemaCompiler
         switch (true) {
             // In owns the enum value set; the composites recurse over their wrapped
             // constraints — none reduces to the plain keyword-merge below.
-            case $constraint instanceof In: $schema['enum'] = $constraint->values;
+            case $constraint instanceof In: $schema['enum'] = self::bothAllow($schema['enum'] ?? null, $constraint->values);
                 break;
             case $constraint instanceof Each: $schema['items'] = $this->eachSchema($constraint, $creating);
                 break;
@@ -278,6 +278,24 @@ final class SchemaCompiler
         }
 
         return $schema;
+    }
+
+    /**
+     * The values both an earlier `In` and this one allow, since a value must pass both. With
+     * no earlier one, or none in common, this one's values.
+     *
+     * @param list<mixed> $values
+     *
+     * @return list<mixed>
+     */
+    private static function bothAllow(mixed $prior, array $values): array
+    {
+        if (!\is_array($prior)) {
+            return $values;
+        }
+        $both = \array_values(\array_filter($prior, static fn(mixed $value): bool => \in_array($value, $values, true)));
+
+        return $both === [] ? $values : $both;
     }
 
     /**
