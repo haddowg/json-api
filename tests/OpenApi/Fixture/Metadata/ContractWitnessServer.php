@@ -193,8 +193,9 @@ final class ContractWitnessServer
      *                               and jobs types it needs, which the baseline witness
      *                               leaves out too
      * @param bool $narrowedEnums whether an articles field allows only some of an enum's
-     *                            cases, narrowing its reference to the enum's component,
-     *                            which the baseline witness leaves out too
+     *                            cases, narrowing its reference to the enum's component
+     *                            beside a length declared before it, which the baseline
+     *                            witness leaves out too
      */
     public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true): ServerMetadataInterface
     {
@@ -342,7 +343,7 @@ final class ContractWitnessServer
                 Slug::make('slug')->build(),
                 Str::make('status')->enum(Status::class)->describedAs('Publication status.')->example('published')->build(),
                 Integer::make('priority')->enum(Priority::class)->build(),
-                ...($narrowedEnums ? [Str::make('reviewStatus')->in([Status::Published, Status::Draft])->build()] : []),
+                ...($narrowedEnums ? [Str::make('reviewStatus')->minLength(5)->in([Status::Published, Status::Draft])->build()] : []),
                 Integer::make('wordCount')->nullable()->min(0)->multipleOf(10)->build(),
                 Decimal::make('rating')->exclusiveMin(0.0)->exclusiveMax(10.0)->build(),
                 Boolean::make('featured')->build(),

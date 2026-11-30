@@ -89,8 +89,8 @@ final class FilterEnumProjectionTest extends TestCase
             WhereIn::make('ranks', 'priority')->enum(Priority::class)->acceptsList()->build(),
         ]);
 
-        self::assertSame(self::STATUS_REF, $this->schemaOf($document, 'filter[status]'));
-        // A pattern declared after the enum stays beside the reference, whose type is the enum's.
+        // A pattern stays beside the reference whichever was declared first, and the type is the enum's.
+        self::assertSame(['type' => 'string', 'pattern' => '^[a-z]+$', 'allOf' => [['$ref' => self::STATUS]]], $this->schemaOf($document, 'filter[status]'));
         self::assertSame(['type' => 'array', 'items' => ['type' => 'string', 'pattern' => '^[a-z]+$', 'allOf' => [['$ref' => self::STATUS]]]], $this->schemaOf($document, 'filter[statuses][]'));
         self::assertSame(['type' => 'array', 'items' => ['type' => 'integer', 'allOf' => [['$ref' => '#/components/schemas/Priority']]]], $this->schemaOf($document, 'filter[ranks][]'));
     }

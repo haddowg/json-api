@@ -2023,8 +2023,11 @@ A use listing every case, in any order, is the bare typed reference. A nullable 
 `enum` on the `$ref` inside the `anyOf`. When a field declares two `In` constraints, say an
 `in()` and one scoped to a write, that write's `enum` lists the values both allow, in the
 order of the first one listing only some of them. Declaring them the other way round gives
-the same schema, hoisted or inline, and the compiled validation schema allows the same values. A narrowed reference raises the document's
-[`x-generator`](#the-generator-contract-x-generator) stamp, since a generator reading only
+the same schema, hoisted or inline, and the compiled validation schema allows the same values.
+Every other keyword the field's constraints set, such as a length, a `pattern`, a `format` or
+a numeric bound, sits beside the `$ref` the same way, whether it was declared before or after
+the `in()` or `enum()`, and the component holds only the enum. A narrowed reference raises
+the document's [`x-generator`](#the-generator-contract-x-generator) stamp, since a generator reading only
 the `$ref` would accept values the server refuses. That component carries:
 
 - **`x-enum-varnames`** — the enum **case names**, aligned to the `enum` values, so a code

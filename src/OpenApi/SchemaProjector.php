@@ -1043,7 +1043,8 @@ final class SchemaProjector
      * With a `$collector` and a backed-enum class-string, the enum schema is instead
      * **hoisted** into a reusable named component (`#/components/schemas/<Enum>`,
      * deduped on the class-string) carrying its own table-in-`description`, and the
-     * field schema becomes a `$ref` to it. The component always lists every case of the
+     * field schema becomes a `$ref` to it, keeping beside it every keyword a constraint
+     * declared before the `In` set. The component always lists every case of the
      * enum, whichever use reaches it first. A use allowing only some of them narrows the
      * reference with an `enum` of its values beside it, which OAS 3.1 reads as the
      * intersection of the two. On either path, a second `In` over the same enum, such as
@@ -1104,6 +1105,14 @@ final class SchemaProjector
         // keeps the field's `type`.
         $backing = (string) (new \ReflectionEnum($enumClass))->getBackingType();
         $reference = $collector->reference($name)->withType($backing === 'int' ? 'integer' : 'string');
+
+        // A keyword an earlier constraint set, such as a length or a bound, stays beside
+        // the reference, as one declared after the `In` does. The reference replaces the
+        // type, and the `enum` is the narrowing below.
+        $kept = \array_diff_key($schema->keywords(), ['$ref' => true, 'type' => true, 'enum' => true]);
+        if ($kept !== [] || $schema->extensions() !== []) {
+            $reference = Schema::fromArray([...$kept, ...$schema->extensions(), ...$reference->keywords()]);
+        }
 
         if (self::coversEvery($values, $cases)) {
             return $reference;
