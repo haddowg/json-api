@@ -487,6 +487,24 @@ other side leaves no value either:
 Field "rank" allows no value on create and update: min(10) and max(5) leave none.
 ```
 
+On an `Integer`, and on each item of a list declared `of('integer')`, bounds that leave no
+whole number between them fail too, such as `exclusiveMin(1)` with `exclusiveMax(2)`. A
+`Decimal` or a list of numbers keeps the rule above, since a real number falls between:
+
+```text
+Field "n" allows no value on create and update: exclusiveMin(1) and exclusiveMax(2) leave no integer.
+```
+
+Fixed date bounds on a `Date`, `DateTime` or `Time` are checked the same way. `after()` and
+`before()` exclude their bound and `between()` includes both of its own, so `after()` at or
+past `before()`, a `between()` whose start follows its end, or any mix of them that leaves no
+instant fails. A bound given as a closure is left out, since it moves with each request. A
+bound at midnight shows as its date, any other in RFC 3339:
+
+```text
+Field "at" allows no value on create and update: after(2026-01-01) and before(2025-01-01) leave none.
+```
+
 Filters are not affected: a filter on an enum field still compares the backing value, which
 Doctrine and Eloquent both bind against an enum column. The reference in-memory filter and
 sort handlers read a stored case by its backing value too.

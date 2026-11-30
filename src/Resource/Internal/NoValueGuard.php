@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Resource\Internal;
 
+use haddowg\JsonApi\Resource\Constraint\After;
 use haddowg\JsonApi\Resource\Constraint\AtLeastOneOf;
+use haddowg\JsonApi\Resource\Constraint\Before;
+use haddowg\JsonApi\Resource\Constraint\Between;
 use haddowg\JsonApi\Resource\Constraint\ConstraintInterface;
 use haddowg\JsonApi\Resource\Constraint\Context;
 use haddowg\JsonApi\Resource\Constraint\Each;
@@ -19,13 +22,17 @@ use haddowg\JsonApi\Resource\Constraint\Min;
 use haddowg\JsonApi\Resource\Constraint\MinItems;
 use haddowg\JsonApi\Resource\Constraint\MinLength;
 use haddowg\JsonApi\Resource\Constraint\MinProperties;
+use haddowg\JsonApi\Resource\Constraint\Pattern;
 use haddowg\JsonApi\Resource\Constraint\Sequentially;
 
 /**
  * Refuses a field or filter whose constraints allow no value: {@see In} constraints that
  * leave no value in common, one of which lists no value at all, or a lower bound above the
  * upper bound of the same kind, such as a `min()` above a `max()` or a `minLength()` above a
- * `maxLength()`, since a write must pass every constraint that applies to it. A field is
+ * `maxLength()`, since a write must pass every constraint that applies to it. On a whole-number
+ * value, bounds that leave no integer between them fail too, such as `exclusiveMin(1)` with
+ * `exclusiveMax(2)`. Fixed date bounds (`after()`, `before()`, `between()`) are compared the
+ * same way, and a closure bound is skipped, since it moves. A field is
  * checked per write: a whole-write constraint meets each scoped one, while an `onCreate()`
  * and an `onUpdate()` one never meet. A filter's constraints all apply together. The checked sets are the
  * top-level and {@see Sequentially} constraints, each {@see Each}'s items, and each
@@ -37,16 +44,18 @@ final class NoValueGuard
 {
     /**
      * @param list<ConstraintInterface> $constraints
+     * @param bool                      $integer      whether the value is a whole number
+     * @param bool                      $integerItems whether each item of the value is a whole number
      *
      * @throws \LogicException when the constraints applying to one write allow no value
      */
-    public static function field(string $name, array $constraints): void
+    public static function field(string $name, array $constraints, bool $integer = false, bool $integerItems = false): void
     {
         $failures = [];
         $writes = [];
         foreach (['create' => true, 'update' => false] as $label => $creating) {
             $applies = static fn(Context $context): bool => $context->appliesTo($creating);
-            foreach (self::conflicts($constraints, $applies, 'value') as $subject => $reason) {
+            foreach (self::conflicts($constraints, $applies, 'value', $integer, $integerItems) as $subject => $reason) {
                 $writes[$subject][$label] = $reason;
             }
         }
@@ -62,7 +71,7 @@ final class NoValueGuard
             }
         }
 
-        foreach (self::alternatives($constraints) as $reason) {
+        foreach (self::alternatives($constraints, $integer, $integerItems) as $reason) {
             $failures[] = \sprintf('no value through an atLeastOneOf() alternative: %s', $reason);
         }
 
@@ -74,6 +83,8 @@ final class NoValueGuard
     }
 
     /**
+     * A filter's value is a whole number when it declares `integer()`.
+     *
      * @param list<ConstraintInterface> $constraints
      *
      * @throws \LogicException when the filter's constraints allow no value
@@ -82,7 +93,7 @@ final class NoValueGuard
     {
         $always = static fn(Context $context): bool => true;
         $failures = [];
-        foreach (self::conflicts($constraints, $always, 'value') as $subject => $reason) {
+        foreach (self::conflicts($constraints, $always, 'value', self::declaresInteger($constraints), false) as $subject => $reason) {
             $failures[] = \sprintf('no %s: %s', $subject, $reason);
         }
 
@@ -100,7 +111,7 @@ final class NoValueGuard
      *
      * @return array<string, string>
      */
-    private static function conflicts(array $constraints, \Closure $applies, string $subject): array
+    private static function conflicts(array $constraints, \Closure $applies, string $subject, bool $integer, bool $integerItems): array
     {
         $ins = [];
         $bounds = [];
@@ -108,12 +119,12 @@ final class NoValueGuard
         self::collect($constraints, $applies, $ins, $bounds, $items);
 
         $conflicts = [];
-        $reason = self::reason($ins, $bounds);
+        $reason = self::reason($ins, $bounds, $integer);
         if ($reason !== null) {
             $conflicts[$subject] = $reason;
         }
         if ($items !== []) {
-            $conflicts += self::conflicts($items, $applies, 'item');
+            $conflicts += self::conflicts($items, $applies, 'item', $integerItems, false);
         }
 
         return $conflicts;
@@ -138,7 +149,7 @@ final class NoValueGuard
             }
             if ($constraint instanceof In) {
                 $ins[] = $constraint->values;
-            } elseif (self::bound($constraint) !== null) {
+            } elseif (self::bounds($constraint) !== []) {
                 $bounds[] = $constraint;
             } elseif ($constraint instanceof Sequentially) {
                 self::collect($constraint->constraints, $applies, $ins, $bounds, $items);
@@ -157,13 +168,16 @@ final class NoValueGuard
      *
      * @return list<string>
      */
-    private static function alternatives(array $constraints): array
+    private static function alternatives(array $constraints, bool $integer, bool $integerItems): array
     {
         $always = static fn(Context $context): bool => true;
         $found = [];
         foreach ($constraints as $constraint) {
-            if ($constraint instanceof Sequentially || $constraint instanceof Each) {
-                \array_push($found, ...self::alternatives($constraint->constraints));
+            if ($constraint instanceof Sequentially) {
+                \array_push($found, ...self::alternatives($constraint->constraints, $integer, $integerItems));
+            }
+            if ($constraint instanceof Each) {
+                \array_push($found, ...self::alternatives($constraint->constraints, $integerItems, false));
             }
             if (!$constraint instanceof AtLeastOneOf) {
                 continue;
@@ -173,7 +187,7 @@ final class NoValueGuard
                 $bounds = [];
                 $items = [];
                 self::collect([$alternative], $always, $ins, $bounds, $items);
-                $reason = self::reason($ins, $bounds);
+                $reason = self::reason($ins, $bounds, $integer);
                 if ($reason !== null) {
                     $found[] = $reason;
                 }
@@ -190,7 +204,7 @@ final class NoValueGuard
      * @param list<list<mixed>>         $ins
      * @param list<ConstraintInterface> $bounds
      */
-    private static function reason(array $ins, array $bounds): ?string
+    private static function reason(array $ins, array $bounds, bool $integer): ?string
     {
         if (\in_array([], $ins, true)) {
             return 'in([]) allows none';
@@ -200,43 +214,50 @@ final class NoValueGuard
             return self::describe($disjoint);
         }
 
-        return self::emptyRange($bounds);
+        return self::emptyRange($bounds, $integer);
     }
 
     /**
      * Why the bounds of one kind leave no value: the strictest lower bound above the
-     * strictest upper one, or equal to it when either excludes it. `null` when every kind
-     * leaves some value.
+     * strictest upper one, or equal to it when either excludes it. On a whole-number value,
+     * also the strictest bounds with no integer between them. `null` when every kind leaves
+     * some value.
      *
      * @param list<ConstraintInterface> $bounds
      */
-    private static function emptyRange(array $bounds): ?string
+    private static function emptyRange(array $bounds, bool $integer): ?string
     {
-        /** @var array<string, array{lower?: array{int|float, bool, string}, upper?: array{int|float, bool, string}}> $kinds */
+        /** @var array<string, array{lower?: array{int|float|\DateTimeInterface, bool, string}, upper?: array{int|float|\DateTimeInterface, bool, string}}> $kinds */
         $kinds = [];
         foreach ($bounds as $constraint) {
-            $bound = self::bound($constraint);
-            if ($bound === null) {
-                continue;
-            }
-            [$kind, $side, $value, $exclusive, $label] = $bound;
-            $current = $kinds[$kind][$side] ?? null;
-            $stricter = $current === null
-                || ($side === 'lower' ? $value > $current[0] : $value < $current[0])
-                || ($value == $current[0] && $exclusive && !$current[1]);
-            if ($stricter) {
-                $kinds[$kind][$side] = [$value, $exclusive, $label];
+            foreach (self::bounds($constraint) as [$kind, $side, $value, $exclusive, $label]) {
+                $current = $kinds[$kind][$side] ?? null;
+                $stricter = $current === null
+                    || ($side === 'lower' ? $value > $current[0] : $value < $current[0])
+                    || ($value == $current[0] && $exclusive && !$current[1]);
+                if ($stricter) {
+                    $kinds[$kind][$side] = [$value, $exclusive, $label];
+                }
             }
         }
 
-        foreach ($kinds as $sides) {
+        foreach ($kinds as $kind => $sides) {
             if (!isset($sides['lower'], $sides['upper'])) {
                 continue;
             }
             [$low, $lowExclusive, $lowLabel] = $sides['lower'];
             [$high, $highExclusive, $highLabel] = $sides['upper'];
             if ($low > $high || ($low == $high && ($lowExclusive || $highExclusive))) {
-                return \sprintf('%s and %s leave none', $lowLabel, $highLabel);
+                return $lowLabel === $highLabel
+                    ? \sprintf('%s leaves none', $lowLabel)
+                    : \sprintf('%s and %s leave none', $lowLabel, $highLabel);
+            }
+            if ($integer && $kind === 'value' && !$low instanceof \DateTimeInterface && !$high instanceof \DateTimeInterface) {
+                $lowest = $lowExclusive ? \floor($low) + 1 : \ceil($low);
+                $highest = $highExclusive ? \ceil($high) - 1 : \floor($high);
+                if ($lowest > $highest) {
+                    return \sprintf('%s and %s leave no integer', $lowLabel, $highLabel);
+                }
             }
         }
 
@@ -244,26 +265,74 @@ final class NoValueGuard
     }
 
     /**
-     * The kind, side, value, exclusivity and builder call of a bound constraint, or `null`
-     * for any other constraint.
+     * The kind, side, value, exclusivity and builder call of each bound a constraint sets:
+     * none for any other constraint or a closure date bound, and two for a `between()`.
      *
-     * @return array{string, 'lower'|'upper', int|float, bool, string}|null
+     * @return list<array{string, 'lower'|'upper', int|float|\DateTimeInterface, bool, string}>
      */
-    private static function bound(ConstraintInterface $constraint): ?array
+    private static function bounds(ConstraintInterface $constraint): array
     {
+        if ($constraint instanceof Between) {
+            $label = \sprintf('between(%s, %s)', self::date($constraint->min), self::date($constraint->max));
+            $bounds = [];
+            if ($constraint->min instanceof \DateTimeInterface) {
+                $bounds[] = ['date', 'lower', $constraint->min, false, $label];
+            }
+            if ($constraint->max instanceof \DateTimeInterface) {
+                $bounds[] = ['date', 'upper', $constraint->max, false, $label];
+            }
+
+            return $bounds;
+        }
+
         return match (true) {
-            $constraint instanceof Min => ['value', 'lower', $constraint->value, false, \sprintf('min(%s)', $constraint->value)],
-            $constraint instanceof ExclusiveMin => ['value', 'lower', $constraint->value, true, \sprintf('exclusiveMin(%s)', $constraint->value)],
-            $constraint instanceof Max => ['value', 'upper', $constraint->value, false, \sprintf('max(%s)', $constraint->value)],
-            $constraint instanceof ExclusiveMax => ['value', 'upper', $constraint->value, true, \sprintf('exclusiveMax(%s)', $constraint->value)],
-            $constraint instanceof MinLength => ['length', 'lower', $constraint->value, false, \sprintf('minLength(%d)', $constraint->value)],
-            $constraint instanceof MaxLength => ['length', 'upper', $constraint->value, false, \sprintf('maxLength(%d)', $constraint->value)],
-            $constraint instanceof MinItems => ['items', 'lower', $constraint->value, false, \sprintf('minItems(%d)', $constraint->value)],
-            $constraint instanceof MaxItems => ['items', 'upper', $constraint->value, false, \sprintf('maxItems(%d)', $constraint->value)],
-            $constraint instanceof MinProperties => ['properties', 'lower', $constraint->value, false, \sprintf('minProperties(%d)', $constraint->value)],
-            $constraint instanceof MaxProperties => ['properties', 'upper', $constraint->value, false, \sprintf('maxProperties(%d)', $constraint->value)],
-            default => null,
+            $constraint instanceof Min => [['value', 'lower', $constraint->value, false, \sprintf('min(%s)', $constraint->value)]],
+            $constraint instanceof ExclusiveMin => [['value', 'lower', $constraint->value, true, \sprintf('exclusiveMin(%s)', $constraint->value)]],
+            $constraint instanceof Max => [['value', 'upper', $constraint->value, false, \sprintf('max(%s)', $constraint->value)]],
+            $constraint instanceof ExclusiveMax => [['value', 'upper', $constraint->value, true, \sprintf('exclusiveMax(%s)', $constraint->value)]],
+            $constraint instanceof MinLength => [['length', 'lower', $constraint->value, false, \sprintf('minLength(%d)', $constraint->value)]],
+            $constraint instanceof MaxLength => [['length', 'upper', $constraint->value, false, \sprintf('maxLength(%d)', $constraint->value)]],
+            $constraint instanceof MinItems => [['items', 'lower', $constraint->value, false, \sprintf('minItems(%d)', $constraint->value)]],
+            $constraint instanceof MaxItems => [['items', 'upper', $constraint->value, false, \sprintf('maxItems(%d)', $constraint->value)]],
+            $constraint instanceof MinProperties => [['properties', 'lower', $constraint->value, false, \sprintf('minProperties(%d)', $constraint->value)]],
+            $constraint instanceof MaxProperties => [['properties', 'upper', $constraint->value, false, \sprintf('maxProperties(%d)', $constraint->value)]],
+            $constraint instanceof After && $constraint->bound instanceof \DateTimeInterface => [['date', 'lower', $constraint->bound, true, \sprintf('after(%s)', self::date($constraint->bound))]],
+            $constraint instanceof Before && $constraint->bound instanceof \DateTimeInterface => [['date', 'upper', $constraint->bound, true, \sprintf('before(%s)', self::date($constraint->bound))]],
+            default => [],
         };
+    }
+
+    /**
+     * A fixed date bound as its date alone at midnight, else in RFC 3339.
+     */
+    private static function date(\DateTimeInterface|\Closure $bound): string
+    {
+        if ($bound instanceof \Closure) {
+            return 'closure';
+        }
+
+        return $bound->format('H:i:s.u') === '00:00:00.000000'
+            ? $bound->format('Y-m-d')
+            : $bound->format(\DateTimeInterface::ATOM);
+    }
+
+    /**
+     * Whether a filter's constraints declare its value an integer, as `integer()` does.
+     *
+     * @param list<ConstraintInterface> $constraints
+     */
+    private static function declaresInteger(array $constraints): bool
+    {
+        foreach ($constraints as $constraint) {
+            if ($constraint instanceof Pattern && $constraint->documentsAs === 'integer') {
+                return true;
+            }
+            if ($constraint instanceof Sequentially && self::declaresInteger($constraint->constraints)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

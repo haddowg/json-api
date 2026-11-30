@@ -60,6 +60,11 @@ final class ArrayListBuilder extends AbstractFieldBuilder
         return new ArrayList($this->fieldState(), $union?->valueType() ?? $this->elementType, $this->sorted, $element, $union);
     }
 
+    protected function wholeNumberItems(): bool
+    {
+        return $this->element === null && $this->union === null && $this->elementType === 'integer';
+    }
+
     /**
      * Declares what each list element is. A JSON scalar type — `string` (the default),
      * `integer`, `number` or `boolean` — narrows only the projected `items` schema; it
