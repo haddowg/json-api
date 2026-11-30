@@ -10,6 +10,7 @@ use haddowg\JsonApi\Resource\Constraint\MaxItems;
 use haddowg\JsonApi\Resource\Constraint\MinItems;
 use haddowg\JsonApi\Resource\Constraint\Nullable;
 use haddowg\JsonApi\Resource\Constraint\Required;
+use haddowg\JsonApi\Resource\Constraint\Sequentially;
 use haddowg\JsonApi\Resource\Constraint\UniqueItems;
 
 /**
@@ -174,7 +175,7 @@ final class ArrayListBuilder extends AbstractFieldBuilder
     {
         $problem = match (true) {
             $this->sorted => 'cannot be sorted(), since values of different types have no shared order',
-            \array_filter($this->fieldState()->constraints, static fn(ConstraintInterface $constraint): bool => $constraint instanceof Each) !== [] => 'cannot take each() item constraints; constrain the union\'s members instead',
+            self::declaresEach($this->fieldState()->constraints) => 'cannot take each() item constraints; constrain the union\'s members instead',
             $union->rendersThroughHook() || $union->hydratesThroughHook() => 'cannot use an element with its own serialize, extract, deserialize or fill hook; put the hook on the list',
             \array_filter($union->constraints(), static fn(ConstraintInterface $constraint): bool => $constraint instanceof Nullable || $constraint instanceof Required) !== [] => 'cannot take a required() or nullable() element, since a list never holds null in place of an element',
             default => null,
@@ -184,11 +185,27 @@ final class ArrayListBuilder extends AbstractFieldBuilder
         }
     }
 
+    /**
+     * Whether an {@see Each} is among `$constraints`, directly or inside a {@see Sequentially}.
+     *
+     * @param list<ConstraintInterface> $constraints
+     */
+    private static function declaresEach(array $constraints): bool
+    {
+        foreach ($constraints as $constraint) {
+            if ($constraint instanceof Each || ($constraint instanceof Sequentially && self::declaresEach($constraint->constraints))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private function assertStructurable(Obj|OneOf $element): void
     {
         $problem = match (true) {
             $this->sorted => 'cannot be sorted(), since its elements have no natural order',
-            \array_filter($this->fieldState()->constraints, static fn(ConstraintInterface $constraint): bool => $constraint instanceof Each) !== [] => 'cannot take each() item constraints; constrain the element\'s children instead',
+            self::declaresEach($this->fieldState()->constraints) => 'cannot take each() item constraints; constrain the element\'s children instead',
             $element->rendersThroughHook() || $element->hydratesThroughHook() => 'cannot use an element with its own serialize, extract, deserialize or fill hook; put the hook on the list or on the element\'s children',
             default => null,
         };

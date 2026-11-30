@@ -384,6 +384,12 @@ sketch:
   `format`, because `ipv4` alone would reject its IPv6 addresses. An `anyOf` from
   `atLeastOneOf()` keeps every alternative whatever its context, since dropping one would
   reject values the server accepts.
+- **Repeated constraints all hold.** Every `each()` that applies to a write adds to the
+  list's `items`, whether declared directly or inside `sequentially()`: their `in()` values
+  intersect, the first backed enum among them owns the reference, and their other keywords
+  merge. A second `notIn()` adds its values to the first one's `not`, and a second
+  `atLeastOneOf()` or `Shape` joins an `allOf` beside the first one's combinator. The
+  compiled validation schema follows the same rules.
 
 ### Nested fieldsets
 

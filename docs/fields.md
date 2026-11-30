@@ -430,8 +430,10 @@ taking the place of the `sequentially()`:
   model that stores the scalar keeps reading.
 - A list of scalars carrying the enum in `each()`, as
   `ArrayList::make('states')->each(new In(['running', 'done'], enumClass: RunState::class))`,
-  hydrates each element as its case. A `Union` member declared with `enum()` hydrates the
-  case, and a `Map` child writes the case onto its own column.
+  hydrates each element as its case. A list declaring several `each()` calls hydrates to the
+  first enum among all their items, which is the enum its `items` schema references. A
+  `Union` member declared with `enum()` hydrates the case, and a `Map` child writes the case
+  onto its own column.
 - A value nested in a JSON column keeps the backing value: a child of an `Obj`, a `OneOf`
   variant or a structured `ArrayList` element, and each element of a list of unions, as a
   [nested date stays a string](field-types.md#nested-dates-are-stored-as-strings). A

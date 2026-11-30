@@ -11,6 +11,7 @@ use haddowg\JsonApi\Resource\Constraint\After;
 use haddowg\JsonApi\Resource\Constraint\AtLeastOneOf;
 use haddowg\JsonApi\Resource\Constraint\Before;
 use haddowg\JsonApi\Resource\Constraint\Between;
+use haddowg\JsonApi\Resource\Constraint\Context;
 use haddowg\JsonApi\Resource\Constraint\Each;
 use haddowg\JsonApi\Resource\Constraint\In;
 use haddowg\JsonApi\Resource\Constraint\MaxItems;
@@ -28,6 +29,7 @@ use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\Map;
 use haddowg\JsonApi\Resource\Field\ProvidesFieldSchema;
+use haddowg\JsonApi\Resource\Internal\MergedConstraints;
 
 /**
  * Compiles a {@see AbstractResource}'s field + constraint metadata into a decoded
@@ -163,10 +165,7 @@ final class SchemaCompiler
             $schema['additionalProperties'] = false;
         }
 
-        foreach ($field->constraints() as $constraint) {
-            if (!$constraint->context()->appliesTo($creating)) {
-                continue;
-            }
+        foreach (MergedConstraints::of($field->constraints(), self::applies($creating)) as $constraint) {
             $schema = $this->applyConstraint($schema, $constraint, $creating);
         }
 
@@ -260,13 +259,11 @@ final class SchemaCompiler
             case $constraint instanceof Sequentially:
                 // All wrapped constraints ultimately hold, so merge them into the
                 // field's own schema (ordering is an execution-only concern).
-                foreach ($constraint->constraints as $inner) {
-                    if ($inner->context()->appliesTo($creating)) {
-                        $schema = $this->applyConstraint($schema, $inner, $creating);
-                    }
+                foreach (MergedConstraints::of($constraint->constraints, self::applies($creating)) as $inner) {
+                    $schema = $this->applyConstraint($schema, $inner, $creating);
                 }
                 break;
-            case $constraint instanceof AtLeastOneOf: $schema['anyOf'] = $this->atLeastOneOfSchema($constraint, $creating);
+            case $constraint instanceof AtLeastOneOf: $schema = self::conjoin($schema, ['anyOf' => $this->atLeastOneOfSchema($constraint, $creating)]);
                 break;
                 // Every self-describing leaf constraint (length/size/numeric bounds, the
                 // format/pattern keywords, `not`) folds its own keyword(s) in through the
@@ -309,11 +306,58 @@ final class SchemaCompiler
      */
     private function applyProvided(array $schema, ProvidesJsonSchema $constraint): array
     {
-        foreach ($constraint->contribute(Schema::create())->toArray() as $keyword => $value) {
-            $schema[$keyword] = $value;
+        $fragment = $constraint->contribute(Schema::create())->toArray();
+        $earlier = $schema['not'] ?? null;
+        $later = $fragment['not'] ?? null;
+        if (\is_array($earlier) && \is_array($later) && \array_keys($fragment) === ['not']
+            && \array_keys($earlier) === ['enum'] && \array_keys($later) === ['enum']
+            && \is_array($earlier['enum']) && \is_array($later['enum'])) {
+            // A value must avoid both lists, so the second `NotIn` adds to the first's.
+            $excluded = \array_values($earlier['enum']);
+            $added = \array_filter($later['enum'], static fn(mixed $value): bool => !\in_array($value, $excluded, true));
+            $schema['not'] = ['enum' => [...$excluded, ...\array_values($added)]];
+
+            return $schema;
         }
 
+        return self::conjoin($schema, $fragment);
+    }
+
+    /**
+     * Adds `$fragment`'s keywords as a further condition. A combinator or `not` the schema
+     * already holds keeps holding: the fragment then joins its `allOf`, as
+     * {@see Schema::withAlso()} does for the OpenAPI projection. Any other keyword replaces
+     * the earlier one.
+     *
+     * @param array<string, mixed> $schema
+     * @param array<string, mixed> $fragment
+     *
+     * @return array<string, mixed>
+     */
+    private static function conjoin(array $schema, array $fragment): array
+    {
+        $composite = ['not' => true, 'anyOf' => true, 'oneOf' => true, 'allOf' => true, 'discriminator' => true];
+        if (\array_intersect_key($fragment, $composite, $schema) === []) {
+            foreach ($fragment as $keyword => $value) {
+                $schema[$keyword] = $value;
+            }
+
+            return $schema;
+        }
+
+        $allOf = \is_array($schema['allOf'] ?? null) ? \array_values($schema['allOf']) : [];
+        $added = \array_keys($fragment) === ['allOf'] && \is_array($fragment['allOf']) ? \array_values($fragment['allOf']) : [$fragment];
+        $schema['allOf'] = [...$allOf, ...$added];
+
         return $schema;
+    }
+
+    /**
+     * @return \Closure(Context): bool
+     */
+    private static function applies(bool $creating): \Closure
+    {
+        return static fn(Context $context): bool => $context->appliesTo($creating);
     }
 
     /**
@@ -322,10 +366,8 @@ final class SchemaCompiler
     private function eachSchema(Each $each, bool $creating): array
     {
         $items = [];
-        foreach ($each->constraints as $constraint) {
-            if ($constraint->context()->appliesTo($creating)) {
-                $items = $this->applyConstraint($items, $constraint, $creating);
-            }
+        foreach (MergedConstraints::of($each->constraints, self::applies($creating)) as $constraint) {
+            $items = $this->applyConstraint($items, $constraint, $creating);
         }
 
         return $items;

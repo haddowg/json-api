@@ -33,8 +33,19 @@ final readonly class NotIn implements ProvidesJsonSchema
         return $this->context;
     }
 
+    /**
+     * A `not` an earlier `NotIn` set takes these values too, since a value must avoid both lists.
+     */
     public function contribute(Schema $schema): Schema
     {
-        return $schema->withNot(Schema::create()->withEnum($this->values));
+        $not = $schema->get('not');
+        $excluded = $not instanceof Schema && \array_keys($not->keywords()) === ['enum'] ? $not->get('enum') : null;
+        if (\is_array($excluded)) {
+            $added = \array_filter($this->values, static fn(mixed $value): bool => !\in_array($value, $excluded, true));
+
+            return $schema->withNot(Schema::create()->withEnum([...\array_values($excluded), ...\array_values($added)]));
+        }
+
+        return $schema->withAlso(Schema::create()->withNot(Schema::create()->withEnum($this->values)));
     }
 }
