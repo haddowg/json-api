@@ -497,8 +497,9 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
      * Restricts the value to an enumerated set. Members may be plain scalars or
      * **backed-enum cases**; cases are normalized to their backing scalar value.
      * When every member is a case of one backed enum, that enum's class-string is
-     * retained on the {@see In} for richer OpenAPI enum metadata, and a write hydrates
-     * the value as the case, as {@see enum()} does.
+     * retained on the {@see In}, and a write hydrates the value as the case, as
+     * {@see enum()} does. The OpenAPI document then references the enum's component, which
+     * lists every case, narrowed to `$values` when they are only some of them.
      *
      * A list of backed-enum cases adds the enum to `TValue`, since a write then
      * receives the case.
@@ -524,7 +525,9 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
      * a value nested in an {@see Obj}, a {@see OneOf} or a structured {@see ArrayList}
      * stays the backing value, since a JSON column holds it. Declared inside `onCreate()`
      * or `onUpdate()`, it converts that write's value only. A read renders a case as its
-     * backing value. A `deserializeUsing()` hook replaces the conversion.
+     * backing value. A `deserializeUsing()` hook replaces the conversion. The OpenAPI
+     * document references the enum's component, which lists every case; an {@see in()}
+     * over some of them narrows that reference.
      *
      * `TValue` takes the enum too: a top-level field's `fillUsing()` receives the case,
      * and a nested one's the backing value.

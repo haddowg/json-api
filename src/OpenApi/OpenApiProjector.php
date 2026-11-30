@@ -290,7 +290,7 @@ final class OpenApiProjector
         $scopes = OperationScopes::of($server);
 
         $document = new OpenApi(
-            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server)),
+            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums()),
             components: $components,
             servers: $server->servers(),
             security: $server->defaultSecurity(),
@@ -537,7 +537,7 @@ final class OpenApiProjector
      *
      * @param array{filterFamilies: bool, listFilters: bool} $filters
      */
-    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta): Info
+    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums): Info
     {
         $actions = $this->actionStructures($server);
 
@@ -578,6 +578,7 @@ final class OpenApiProjector
             typedDocumentMeta: $typedDocumentMeta,
             nestedFieldsets: $nestedFieldsets,
             typedRequestMeta: $typedRequestMeta,
+            narrowedEnums: $narrowedEnums,
         ));
     }
 

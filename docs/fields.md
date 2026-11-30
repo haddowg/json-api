@@ -435,6 +435,20 @@ enum, converts between the wire's backing value and the enum's case:
   `Union` stored in a JSON column stores the backing value through `toStoredForm()` and
   reads the case back through `fromStoredForm()`.
 
+In the OpenAPI document, `in()` over some of an enum's cases references the enum's
+[component](openapi.md#backed-enums-x-enum-varnames--x-enum-descriptions), which always lists
+every case, and narrows it with an `enum` of the listed values beside the reference. `in()`
+over every case, in any order, is the same bare reference `enum()` gives. Scoped to one write
+with `onCreate()` or `onUpdate()`, the narrowing reaches only that write's schema:
+
+```php
+Str::make('state')->enum(RunState::class)
+    ->onUpdate(static fn (StrBuilder $field): StrBuilder => $field->in([RunState::Cancelled])),
+```
+
+Reads and creates reference the whole `RunState`, an update takes only `cancelled`, and every
+write still hydrates the case.
+
 Filters are not affected: a filter on an enum field still compares the backing value, which
 Doctrine and Eloquent both bind against an enum column. The reference in-memory filter and
 sort handlers read a stored case by its backing value too.
