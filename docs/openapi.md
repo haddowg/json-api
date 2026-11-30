@@ -2020,7 +2020,10 @@ declares them, beside the `$ref`. OAS 3.1 reads the two as an intersection:
 ```
 
 A use listing every case, in any order, is the bare typed reference. A nullable use keeps its
-`enum` on the `$ref` inside the `anyOf`. A narrowed reference raises the document's
+`enum` on the `$ref` inside the `anyOf`. When a field declares two `In` constraints, say an
+`in()` and one scoped to a write, that write's `enum` lists the values both allow, in the
+order of the first one listing only some of them. Declaring them the other way round gives
+the same schema, hoisted or inline, and the compiled validation schema allows the same values. A narrowed reference raises the document's
 [`x-generator`](#the-generator-contract-x-generator) stamp, since a generator reading only
 the `$ref` would accept values the server refuses. That component carries:
 
