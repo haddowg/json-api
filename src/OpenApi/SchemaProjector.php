@@ -1047,10 +1047,13 @@ final class SchemaProjector
      * declared before the `In` set. The component always lists every case of the
      * enum, whichever use reaches it first. A use allowing only some of them narrows the
      * reference with an `enum` of its values beside it, which OAS 3.1 reads as the
-     * intersection of the two. On either path, a second `In` over the same enum, such as
-     * one scoped to a write, narrows what the first allowed, in the order of the first
-     * one listing only some cases. A non-backed-enum `In` (no class-string) is
-     * always inline regardless of the collector, narrowing an earlier `enum` the same way.
+     * intersection of the two.
+     *
+     * A write must pass every `In` that applies to it, so a second one, whether over the
+     * same enum, another enum or plain values, narrows what the earlier ones allowed. The
+     * first backed enum among them owns the schema, as it is the one a write hydrates to,
+     * and the narrowing lists only its values. A non-backed-enum `In` with no enum before
+     * it stays inline regardless of the collector.
      *
      * @param In<int|string> $constraint
      * @param list<string>   $notes
@@ -1063,47 +1066,48 @@ final class SchemaProjector
             return $schema;
         }
 
-        $enumClass = $constraint->enumClass;
-
-        // A non-backed-enum `In` stays inline on the field schema, or beside a reference an
-        // earlier backed `In` left, which it then narrows.
-        if ($enumClass === null) {
-            $prior = $schema->get('enum');
-            if ($collector !== null && \is_string($schema->get('$ref'))) {
-                $collector->noteNarrowedEnum();
-            }
-
-            return $schema->withEnum(self::bothAllow(\is_array($prior) ? \array_values($prior) : null, $constraint->values));
+        $earlier = $schema->enumClass();
+        $listed = $schema->get('enum');
+        $prior = \is_array($listed) && $listed !== [] ? \array_values($listed) : null;
+        if ($prior === null && $earlier !== null) {
+            // A bare reference allows every case of its enum.
+            $prior = self::casesOf($earlier);
         }
 
-        $cases = \array_map(static fn(\BackedEnum $case): int|string => $case->value, $enumClass::cases());
-        $prior = self::priorEnumValues($schema, $cases);
-        $values = self::bothAllow($prior === null || self::coversEvery($prior, $cases) ? null : $prior, $constraint->values);
+        $owner = $earlier ?? $constraint->enumClass;
+        $values = self::bothAllow($prior, $constraint->values, $owner === null ? null : self::casesOf($owner));
+
+        if ($owner === null) {
+            return $schema->withEnum($values);
+        }
 
         if ($collector === null) {
-            if ($prior !== null) {
+            if ($earlier !== null && $prior !== null) {
                 // The earlier `In` already noted its own table; the narrowed one replaces it.
                 $priorNotes = [];
-                $this->buildEnumSchema(Schema::create(), $prior, $enumClass, $priorNotes);
+                /** @var list<int|string> $prior */
+                $this->buildEnumSchema(Schema::create(), $prior, $earlier, $priorNotes);
                 $notes = \array_values(\array_filter($notes, static fn(string $note): bool => !\in_array($note, $priorNotes, true)));
                 $schema = $schema->withoutExtension('enum-varnames')->withoutExtension('enum-descriptions');
             }
 
-            return $this->buildEnumSchema($schema->withEnum($values), $values, $enumClass, $notes);
+            /** @var list<int|string> $values */
+            return $this->buildEnumSchema($schema->withEnum($values), $values, $owner, $notes)->withEnumClass($owner);
         }
 
         // Hoist a self-contained component (its own description carries the table) and
         // reference it; the field schema becomes a `$ref`. The component is the whole
         // enum, so its content never depends on which use is projected first.
+        $cases = self::casesOf($owner);
         $componentNotes = [];
-        $body = $this->buildEnumSchema(Schema::create()->withEnum($cases), $cases, $enumClass, $componentNotes);
+        $body = $this->buildEnumSchema(Schema::create()->withEnum($cases), $cases, $owner, $componentNotes);
         $body = $this->withNotes($body, $componentNotes);
 
-        $name = $collector->register($enumClass, $body);
+        $name = $collector->register($owner, $body);
 
         // The backing type the inline form carries, so swapping between the two forms
         // keeps the field's `type`.
-        $backing = (string) (new \ReflectionEnum($enumClass))->getBackingType();
+        $backing = (string) (new \ReflectionEnum($owner))->getBackingType();
         $reference = $collector->reference($name)->withType($backing === 'int' ? 'integer' : 'string');
 
         // A keyword an earlier constraint set, such as a length or a bound, stays beside
@@ -1113,6 +1117,7 @@ final class SchemaProjector
         if ($kept !== [] || $schema->extensions() !== []) {
             $reference = Schema::fromArray([...$kept, ...$schema->extensions(), ...$reference->keywords()]);
         }
+        $reference = $reference->withEnumClass($owner);
 
         if (self::coversEvery($values, $cases)) {
             return $reference;
@@ -1123,47 +1128,36 @@ final class SchemaProjector
     }
 
     /**
-     * The `enum` an earlier {@see In} left on `$schema`, when every value of it is one of
-     * `$cases`, so the two constrain the same enum.
+     * @param class-string<\BackedEnum> $enumClass
      *
-     * @param list<int|string> $cases
-     *
-     * @return list<int|string>|null
+     * @return list<int|string>
      */
-    private static function priorEnumValues(Schema $schema, array $cases): ?array
+    private static function casesOf(string $enumClass): array
     {
-        $prior = $schema->get('enum');
-        if (!\is_array($prior) || $prior === []) {
-            return null;
-        }
-
-        $values = [];
-        foreach ($prior as $value) {
-            if (!\in_array($value, $cases, true)) {
-                return null;
-            }
-            $values[] = $value;
-        }
-
-        return $values;
+        return \array_map(static fn(\BackedEnum $case): int|string => $case->value, $enumClass::cases());
     }
 
     /**
-     * The values both an earlier `In` and this one allow, in the earlier one's order. With
-     * no earlier one, or one allowing every case, this one's values. Two `In` constraints
+     * The values both the earlier `In` constraints and this one allow. They keep the earlier
+     * order, unless the earlier ones allowed every case of the owning enum, which sets no
+     * order of its own. With no earlier one, this one's values. Two `In` constraints
      * sharing no value fail when the field or filter is built, so the result is never empty.
      *
      * @template T
      *
-     * @param list<mixed>|null $prior
-     * @param list<T>          $values
+     * @param list<mixed>|null      $prior
+     * @param list<T>               $values
+     * @param list<int|string>|null $cases  the owning enum's backing values, when one owns the schema
      *
      * @return list<T>
      */
-    private static function bothAllow(?array $prior, array $values): array
+    private static function bothAllow(?array $prior, array $values, ?array $cases): array
     {
         if ($prior === null) {
             return $values;
+        }
+        if ($cases !== null && self::coversEvery($prior, $cases)) {
+            return \array_values(\array_filter($values, static fn(mixed $value): bool => \in_array($value, $prior, true)));
         }
         /** @var list<T> $both */
         $both = \array_values(\array_filter($prior, static fn(mixed $value): bool => \in_array($value, $values, true)));

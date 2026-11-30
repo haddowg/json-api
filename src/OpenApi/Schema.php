@@ -40,6 +40,13 @@ final class Schema implements \JsonSerializable
     private bool $isNever = false;
 
     /**
+     * The backed enum an earlier `In` drew this node's `enum` or reference from. Never emitted.
+     *
+     * @var class-string<\BackedEnum>|null
+     */
+    private ?string $enumClass = null;
+
+    /**
      * A bare object node (`{}`) — the permissive default. Use the type factories
      * for a concrete type.
      */
@@ -333,6 +340,32 @@ final class Schema implements \JsonSerializable
     public function withEnum(array $values): self
     {
         return $this->with('enum', \array_values($values));
+    }
+
+    /**
+     * Records the backed enum this node's `enum` or reference was drawn from, which a later
+     * `In` keeps.
+     *
+     * @internal
+     *
+     * @param class-string<\BackedEnum> $enumClass
+     */
+    public function withEnumClass(string $enumClass): self
+    {
+        $self = clone $this;
+        $self->enumClass = $enumClass;
+
+        return $self;
+    }
+
+    /**
+     * @internal
+     *
+     * @return class-string<\BackedEnum>|null
+     */
+    public function enumClass(): ?string
+    {
+        return $this->enumClass;
     }
 
     /**

@@ -2024,6 +2024,11 @@ A use listing every case, in any order, is the bare typed reference. A nullable 
 `in()` and one scoped to a write, that write's `enum` lists the values both allow, in the
 order of the first one listing only some of them. Declaring them the other way round gives
 the same schema, hoisted or inline, and the compiled validation schema allows the same values.
+The same holds when the two don't share an enum: two enums, or an enum and plain values,
+reference the component of the first enum declared, which is the one a write hydrates to,
+narrowed to the values both allow. A field declaring `enum(Status::class)` and then
+`enum(Visibility::class)` references `Status` with an `enum` of the values the two have in
+common.
 Every other keyword the field's constraints set, such as a length, a `pattern`, a `format` or
 a numeric bound, sits beside the `$ref` the same way, whether it was declared before or after
 the `in()` or `enum()`, and the component holds only the enum. A narrowed reference raises

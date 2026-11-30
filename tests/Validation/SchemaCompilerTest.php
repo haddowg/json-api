@@ -20,6 +20,8 @@ use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Resource\Field\StrBuilder;
 use haddowg\JsonApi\Resource\Field\Time;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Status;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Visibility;
 use haddowg\JsonApi\Validation\DocumentValidator;
 use haddowg\JsonApi\Validation\SchemaCompiler;
 use haddowg\JsonApi\Validation\VendoredSchemaProvider;
@@ -142,6 +144,34 @@ final class SchemaCompilerTest extends TestCase
             $schema = \json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
             foreach (['wideFirst', 'narrowFirst'] as $name) {
                 self::assertSame($expected, $this->at($schema, 'properties', 'data', 'properties', 'attributes', 'properties', $name, 'enum'), $name);
+            }
+        }
+    }
+
+    #[Test]
+    public function inConstraintsOverlappingAcrossEnumsAllowOnlyTheirIntersection(): void
+    {
+        $resource = new class extends AbstractResource {
+            public static string $type = 'posts';
+
+            public function fields(): array
+            {
+                return [
+                    Id::make(),
+                    Str::make('twoEnums')->enum(Status::class)->enum(Visibility::class),
+                    Str::make('plainThenEnum')->in(['draft', 'zzz'])->enum(Status::class),
+                    Str::make('enumThenPlain')->enum(Status::class)->in(['archived', 'zzz']),
+                ];
+            }
+        };
+
+        $expected = ['twoEnums' => ['published'], 'plainThenEnum' => ['draft'], 'enumThenPlain' => ['archived']];
+        foreach ([true, false] as $creating) {
+            $json = \json_encode($this->compiler()->compile($resource, $creating), \JSON_THROW_ON_ERROR);
+            /** @var array<string, mixed> $schema */
+            $schema = \json_decode($json, true, 512, \JSON_THROW_ON_ERROR);
+            foreach ($expected as $name => $values) {
+                self::assertSame($values, $this->at($schema, 'properties', 'data', 'properties', 'attributes', 'properties', $name, 'enum'), $name);
             }
         }
     }
