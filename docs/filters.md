@@ -646,6 +646,8 @@ A value has to pass every `In` a filter declares. When an `enum()` and a `constr
 or two of either, list no value in common, the call that adds the second one throws a
 `LogicException` naming the filter and both lists, such as
 `Filter "state" allows no value: in([running, done]) and in([gone]) share none.`
+An empty `constrain(new In([]))` throws the same way on the call that adds it, as
+`Filter "state" allows no value: in([]) allows none.`
 
 The filter still compares the backing value, never the case, which Doctrine and
 Eloquent both bind against an enum column, so `enum()` only validates and documents. In

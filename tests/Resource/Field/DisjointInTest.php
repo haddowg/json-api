@@ -119,9 +119,101 @@ final class DisjointInTest extends TestCase
     }
 
     #[Test]
-    public function anInWithNoValuesIsLeftToItself(): void
+    public function anEmptyInFailsOnBothWrites(): void
     {
-        self::assertCount(2, Str::make('status')->in([])->in(['a'])->build()->constraints());
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "status" allows no value on create and update: in([]) allows none.');
+
+        Str::make('status')->in([])->build();
+    }
+
+    #[Test]
+    public function anEmptyInFailsBesideAnotherIn(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "status" allows no value on create and update: in([]) allows none.');
+
+        Str::make('status')->in([])->in(['a'])->build();
+    }
+
+    #[Test]
+    public function anEmptyUpdateInFailsOnlyTheUpdate(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "status" allows no value on update: in([]) allows none.');
+
+        Str::make('status')->in(['a'])
+            ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([]))
+            ->build();
+    }
+
+    #[Test]
+    public function anEmptyCreateInFailsOnlyTheCreate(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "status" allows no value on create: in([]) allows none.');
+
+        Str::make('status')
+            ->onCreate(static fn(StrBuilder $field): StrBuilder => $field->in([]))
+            ->build();
+    }
+
+    #[Test]
+    public function anEmptyInInsideWhenIsLeftOut(): void
+    {
+        $field = Str::make('status')
+            ->when(static fn(mixed $value): bool => true, static fn(StrBuilder $field): StrBuilder => $field->in([]))
+            ->build();
+
+        self::assertCount(1, $field->constraints());
+    }
+
+    #[Test]
+    public function anEmptyEachInFailsItsItems(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "tags" allows no item on create and update: in([]) allows none.');
+
+        ArrayList::make('tags')->each(new In([]))->build();
+    }
+
+    #[Test]
+    public function anEmptyUpdateEachInFailsOnlyTheUpdate(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "tags" allows no item on update: in([]) allows none.');
+
+        ArrayList::make('tags')
+            ->each(new In(['a']))
+            ->onUpdate(static fn(ArrayListBuilder $field): ArrayListBuilder => $field->each(new In([])))
+            ->build();
+    }
+
+    #[Test]
+    public function anEmptyAtLeastOneOfAlternativeFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Field "status" allows no value through an atLeastOneOf() alternative: in([]) allows none.');
+
+        Str::make('status')->atLeastOneOf(new In([]), new In(['published']))->build();
+    }
+
+    #[Test]
+    public function anEmptyInOnAFilterFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Filter "status" allows no value: in([]) allows none.');
+
+        Where::make('status')->constrain(new In([]));
+    }
+
+    #[Test]
+    public function anEmptyInOnASelfContainedFilterFails(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Filter "status" allows no value: in([]) allows none.');
+
+        (new EnumCapableFilter('status'))->constrain(new In([]));
     }
 
     #[Test]

@@ -9,6 +9,7 @@ use haddowg\JsonApi\OpenApi\RepresentationContext;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\OpenApi\SchemaProjector;
 use haddowg\JsonApi\Resource\Constraint\Comparison;
+use haddowg\JsonApi\Resource\Constraint\In;
 use haddowg\JsonApi\Resource\Constraint\MaxLength;
 use haddowg\JsonApi\Resource\Constraint\MinLength;
 use haddowg\JsonApi\Resource\Constraint\Shape;
@@ -667,11 +668,11 @@ final class SchemaProjectorTest extends TestCase
     public function emptyEnumIsOmittedRatherThanProjectedAsInvalidEnum(): void
     {
         // `enum: []` is an invalid 2020-12 schema (the keyword requires a non-empty
-        // array), so a degenerate empty value set emits no `enum` at all.
-        $schema = $this->project(Str::make('x')->in([])->build());
+        // array), so a degenerate empty value set emits no `enum` at all. A field or a
+        // built filter refuses one, so only a directly constructed filter reaches this.
+        $schema = $this->projector()->projectConstraints([new In([])])->toArray();
 
         $this->missing($schema, 'enum');
-        self::assertSame('string', $this->at($schema, 'type'));
     }
 
     #[Test]
