@@ -416,25 +416,94 @@ final class SchemaCompiler
     }
 
     /**
-     * Widens the field's `type` to allow an explicit `null` when the field
-     * declares {@see Nullable} in this context.
+     * Admits an explicit `null` when the field declares {@see Nullable} in this context.
+     *
+     * The `type` widens and an `enum` gains `null`. A keyword that applies whatever the type,
+     * and so could still refuse `null`, moves into one branch of an `anyOf` whose other branch
+     * is the `null` type, as the OpenAPI projection does for several combinators: a `oneOf`,
+     * `anyOf` or `allOf`, a `not`, a non-null `const` and a `$ref`. An `allOf` of repeated
+     * bounds, patterns or formats stays, since none of them refuses `null`, and so does a
+     * `not` over an `enum` without `null`.
      *
      * @param array<string, mixed> $schema
      * @return array<string, mixed>
      */
     private function allowNull(array $schema, \haddowg\JsonApi\Resource\Field\FieldInterface $field, bool $creating): array
     {
+        $nullable = false;
         foreach ($field->constraints() as $constraint) {
             if ($constraint instanceof Nullable && $constraint->context()->appliesTo($creating)) {
-                if (isset($schema['type']) && \is_string($schema['type'])) {
-                    $schema['type'] = [$schema['type'], 'null'];
-                }
+                $nullable = true;
 
                 break;
             }
         }
+        if (!$nullable) {
+            return $schema;
+        }
+
+        $type = $schema['type'] ?? null;
+        if (\is_string($type)) {
+            $schema['type'] = [$type, 'null'];
+        } elseif (\is_array($type) && !\in_array('null', $type, true)) {
+            $schema['type'] = [...\array_values($type), 'null'];
+        }
+        if (\is_array($schema['enum'] ?? null) && !\in_array(null, $schema['enum'], true)) {
+            $schema['enum'] = [...\array_values($schema['enum']), null];
+        }
+
+        $refusing = [];
+        foreach (['$ref', 'const', 'allOf', 'anyOf', 'oneOf', 'not', 'discriminator'] as $keyword) {
+            if (\array_key_exists($keyword, $schema) && self::mayRefuseNull($keyword, $schema[$keyword])) {
+                $refusing[$keyword] = $schema[$keyword];
+            }
+        }
+        if (\array_diff_key($refusing, ['discriminator' => true]) === []) {
+            return $schema;
+        }
+
+        $schema = \array_diff_key($schema, $refusing);
+        $schema['anyOf'] = [['type' => 'null'], $refusing];
 
         return $schema;
+    }
+
+    /**
+     * Whether a keyword beside a widened `type` may still refuse `null`.
+     */
+    private static function mayRefuseNull(string $keyword, mixed $value): bool
+    {
+        return match ($keyword) {
+            'const' => $value !== null,
+            'allOf' => !self::onlyTypeSpecific($value),
+            'not' => !(\is_array($value) && \array_keys($value) === ['enum'] && \is_array($value['enum']) && !\in_array(null, $value['enum'], true)),
+            default => true,
+        };
+    }
+
+    /**
+     * Whether `$allOf` lists only conditions on keywords that apply to one JSON type, such as
+     * a `pattern` or a bound, which every `null` passes.
+     */
+    private static function onlyTypeSpecific(mixed $allOf): bool
+    {
+        if (!\is_array($allOf) || $allOf === []) {
+            return false;
+        }
+        $typeSpecific = [
+            'pattern' => true, 'format' => true, 'multipleOf' => true,
+            'minimum' => true, 'maximum' => true, 'exclusiveMinimum' => true, 'exclusiveMaximum' => true,
+            'minLength' => true, 'maxLength' => true, 'minItems' => true, 'maxItems' => true,
+            'minProperties' => true, 'maxProperties' => true,
+            'formatMinimum' => true, 'formatMaximum' => true,
+        ];
+        foreach ($allOf as $condition) {
+            if (!\is_array($condition) || \array_diff_key($condition, $typeSpecific) !== []) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function isRequired(\haddowg\JsonApi\Resource\Field\FieldInterface $field, bool $creating): bool

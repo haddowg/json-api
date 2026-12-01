@@ -198,7 +198,9 @@ It maps the round-trippable constraint vocabulary directly onto JSON Schema
 keywords — `maxLength`, `minLength`, `minItems`/`maxItems`/`uniqueItems`,
 `minimum`/`maximum`, `pattern`, `enum` (for `In`), the format keywords
 (`email`, `uri`, `uuid`, `ipv4`/`ipv6`, `date`/`time`/`date-time`), `multipleOf`,
-and so on. `Nullable` widens a field's `type` to allow `null`; `Each` compiles to
+and so on. `Nullable` widens a field's `type` to allow `null` and adds `null` to its
+`enum`. A combinator, a `not`, a `const` or a `$ref` beside it would still refuse `null`, so
+those move into one branch of an `anyOf` whose other branch is the `null` type. `Each` compiles to
 `items`; a structured [`Map`](fields.md)'s children compile recursively into nested
 `properties`. Composition constraints map too: `Sequentially` merges its inner
 schemas into the field, and `AtLeastOneOf` becomes an `anyOf`. A relationship field
