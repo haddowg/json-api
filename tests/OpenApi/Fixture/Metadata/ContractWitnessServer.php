@@ -30,6 +30,7 @@ use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\OpenApi\OAuthFlow;
 use haddowg\JsonApi\OpenApi\OAuthFlows;
+use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\OpenApi\SecurityRequirement;
 use haddowg\JsonApi\OpenApi\SecurityScheme;
 use haddowg\JsonApi\OpenApi\Server;
@@ -41,6 +42,7 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Constraint\In;
 use haddowg\JsonApi\Resource\Constraint\MaxLength;
 use haddowg\JsonApi\Resource\Constraint\MinLength;
+use haddowg\JsonApi\Resource\Constraint\Shape;
 use haddowg\JsonApi\Resource\Field\ArrayHash;
 use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\BelongsTo;
@@ -98,6 +100,7 @@ use haddowg\JsonApi\Tests\Exception\Fixture\SubscriptionExpired;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\ArticleImportRow;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\ArticleSummary;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\CommaListFilter;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Keywords;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Priority;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Status;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\TypedRequestMetaTypes;
@@ -201,8 +204,9 @@ final class ContractWitnessServer
      * @param bool $combinedConstraints whether articles fields repeat constraints that hold
      *                                  through more than one condition: two patterns and two
      *                                  atLeastOneOf on a nullable string, two patterns beside an
-     *                                  enum reference and two fractional multipleOf, which the
-     *                                  baseline witness leaves out too
+     *                                  enum reference and two fractional multipleOf, and a
+     *                                  nullable string whose oneOf members carry no type and one
+     *                                  holding a const, which the baseline witness leaves out too
      */
     public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true): ServerMetadataInterface
     {
@@ -358,6 +362,10 @@ final class ContractWitnessServer
                         ->build(),
                     Str::make('stage')->enum(Status::class)->pattern('^[a-z]')->pattern('[a-z]$')->build(),
                     Decimal::make('weight')->multipleOf(0.5)->multipleOf(0.2)->build(),
+                    // Conditions null could pass or fail on a nullable value: a oneOf whose
+                    // members carry no type, and a const, move beside a null branch.
+                    Str::make('code')->nullable()->constrain(Shape::oneOf(Schema::create()->withMaxLength(2), Schema::create()->withMinLength(5)))->build(),
+                    Str::make('edition')->nullable()->constrain(new Keywords(['const' => 'first']))->build(),
                 ] : []),
                 Integer::make('wordCount')->nullable()->min(0)->multipleOf(10)->build(),
                 Decimal::make('rating')->exclusiveMin(0.0)->exclusiveMax(10.0)->build(),

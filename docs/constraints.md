@@ -350,9 +350,11 @@ combinator (and `discriminator`) to the field's projected OpenAPI schema via
 `ProvidesJsonSchema` — it just doesn't validate.
 
 Value validation skips `null` — nullability is `nullable()`'s concern — and the
-projected schema agrees: on a nullable field a `oneOf`/`anyOf` gains an explicit
-null branch and an `allOf` hoists into `anyOf: [null, {allOf}]`, so the document
-admits the same `null` the runtime accepts.
+projected schema agrees. On a nullable field an `anyOf` gains an explicit null branch, and
+so does a `oneOf` whose members each refuse `null` through their own `type`, `enum` or
+`const`. A `oneOf` whose members carry no type of their own would match `null` more than
+once, so it moves into `anyOf: [null, {oneOf}]` with its `discriminator`, as an `allOf` does.
+The document then admits the same `null` the runtime accepts.
 
 ### Rolling your own composite constraint
 

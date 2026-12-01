@@ -424,9 +424,11 @@ final class GeneratorContract
      * `pattern()`, `format` or fractional `multipleOf()` that repeats a keyword joins the
      * value's `allOf` beside it, a value may carry two of `oneOf`, `anyOf` and `allOf`, which a
      * nullable one wraps in an `anyOf` with the `null` type, and an enum reference may share
-     * its `allOf` with such a condition. A generator reading only one of them accepts values
-     * the server refuses, or types the reference as its backing scalar. A document carries
-     * it only when some value combines constraints this way.
+     * its `allOf` with such a condition. A nullable value whose `oneOf` `null` could match,
+     * `not` or `const` holds it in an `anyOf` beside the `null` type the same way. A
+     * generator reading only one of them accepts values the server refuses, or types the
+     * reference as its backing scalar. A document carries it only when some value combines
+     * constraints this way.
      */
     public const COMBINED_CONSTRAINTS = 49;
 

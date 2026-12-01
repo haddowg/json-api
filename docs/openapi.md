@@ -353,7 +353,11 @@ sketch:
   [`on()`](fields.md#flattened-related-attributes-on) value admit `null` until asserted, and a
   field no write can set admits it whenever it declares `nullable()`, guaranteed or not. A
   nullable enum adds `null` to its `enum` list, or unions its `$ref` with `{"type":
-  "null"}` and adds `null` to the `type` beside it; a nullable `OneOf` gains a `null` branch. `Obj` and `Map` children, list
+  "null"}` and adds `null` to the `type` beside it; a nullable `OneOf` gains a `null` branch.
+  Any other keyword that applies whatever the type and that `null` could fail, a `Shape`
+  `oneOf` whose members carry no type, an `allOf`, a `not` other than `notIn()`'s or a
+  `const`, moves into an `anyOf` beside `{"type": "null"}`, a `discriminator` moving with
+  its `oneOf`, the way the compiled validation schema admits it. `Obj` and `Map` children, list
   elements' members and `OneOf` variants' members follow the same rule, each written only
   by the writes that can set the value around it, and the resource `id` is never null. So a client can trust a read type
   without `null`: that member always carries a value.
@@ -398,7 +402,8 @@ sketch:
   follows the same rules. A value holding such a condition in its `allOf`, two of `oneOf`,
   `anyOf` and `allOf`, or an enum reference sharing its `allOf` with another condition
   raises the document's [`x-generator`](#the-generator-contract-x-generator) stamp, since a
-  generator reading only the first condition accepts values the server refuses.
+  generator reading only the first condition accepts values the server refuses. So does a
+  nullable value whose `oneOf`, `not` or `const` moves beside a `null` branch.
 
 ### Nested fieldsets
 

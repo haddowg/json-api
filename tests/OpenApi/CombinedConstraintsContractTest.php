@@ -24,6 +24,7 @@ use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\Obj;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Resource\Filter\Where;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Keywords;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Status;
@@ -34,7 +35,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A document carries the combined constraints contract only when some value holds its
- * repeated constraints through more than one condition.
+ * repeated constraints through more than one condition, or a nullable value moves a
+ * condition `null` could fail beside a `null` branch.
  */
 #[CoversClass(SchemaProjector::class)]
 #[CoversClass(OpenApiProjector::class)]
@@ -60,6 +62,9 @@ final class CombinedConstraintsContractTest extends TestCase
         yield 'an atLeastOneOf beside an enum reference' => [Str::make('status')->enum(Status::class)->atLeastOneOf(new MinLength(6), new In(['draft']))->atLeastOneOf(new MaxLength(5), new In(['archived']))->build()];
         yield 'list items' => [ArrayList::make('words')->each(new Pattern('^a'))->each(new Pattern('z$'))->build()];
         yield 'a nested child' => [Obj::make('review')->fields(Str::make('code')->pattern('^a')->pattern('z$'))->build()];
+        yield 'a nullable oneOf null could match' => [Str::make('code')->nullable()->constrain(Shape::oneOf(Schema::create()->withMaxLength(2), Schema::create()->withMinLength(5)))->build()];
+        yield 'a nullable not' => [Str::make('code')->nullable()->constrain(new Keywords(['not' => ['minLength' => 3]]))->build()];
+        yield 'a nullable const' => [Str::make('code')->nullable()->constrain(new Keywords(['const' => 'fixed']))->build()];
     }
 
     #[Test]
@@ -81,6 +86,11 @@ final class CombinedConstraintsContractTest extends TestCase
         yield 'two bounds' => [Str::make('code')->minLength(2)->minLength(5)->maxLength(9)->build()];
         yield 'two notIn' => [Str::make('code')->notIn(['a'])->notIn(['b'])->build()];
         yield 'a pattern beside an enum reference' => [Str::make('status')->pattern('^a')->enum(Status::class)->build()];
+        yield 'a nullable oneOf over enums' => [Str::make('code')->nullable()->constrain(Shape::oneOf(Schema::create()->withEnum(['a']), Schema::create()->withEnum(['b'])))->build()];
+        yield 'a nullable atLeastOneOf' => [Str::make('code')->nullable()->atLeastOneOf(new MinLength(5), new In(['x']))->build()];
+        yield 'a nullable allOf' => [Str::make('code')->nullable()->constrain(Shape::allOf(Schema::create()->withEnum(['a', 'b']), Schema::create()->withEnum(['b', 'c'])))->build()];
+        yield 'a nullable notIn' => [Str::make('code')->nullable()->notIn(['x'])->build()];
+        yield 'a nullable null const' => [Str::make('code')->nullable()->constrain(new Keywords(['const' => null]))->build()];
     }
 
     #[Test]
