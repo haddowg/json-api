@@ -39,6 +39,25 @@ final class ToManyRelationship extends AbstractRelationship
     }
 
     /**
+     * {@see setStoredMembers()} with the members read only when the linkage renders, so a
+     * document that leaves the linkage out never reads them.
+     *
+     * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphToMany} for a
+     *           relation declared with `queriedBy()`.
+     *
+     * @param \Closure(): list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>}> $members
+     *
+     * @return $this
+     */
+    public function setStoredMembersAsCallable(\Closure $members, SerializerInterface $resource): static
+    {
+        $this->setData([], $resource);
+        $this->storedMembers = $members;
+
+        return $this;
+    }
+
+    /**
      * @internal
      *
      * @param array<string, mixed> $defaultRelationships
@@ -56,8 +75,9 @@ final class ToManyRelationship extends AbstractRelationship
         }
 
         if ($this->storedMembers !== null) {
+            $members = $this->storedMembers instanceof \Closure ? ($this->storedMembers)() : $this->storedMembers;
             $result = [];
-            foreach ($this->storedMembers as $member) {
+            foreach ($members as $member) {
                 $this->includeStoredTarget($transformation, $resourceTransformer, $data, $member['type'], $member['resource'], $member['target'], $defaultRelationships);
                 $identifier = ['type' => $member['type'], 'id' => $member['id']];
                 if (($member['meta'] ?? []) !== []) {

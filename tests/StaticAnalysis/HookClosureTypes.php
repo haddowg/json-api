@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\StaticAnalysis;
 
+use haddowg\JsonApi\Collection\CollectionResult;
+use haddowg\JsonApi\Collection\LinkRows\LinkRowQuery;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\BelongsTo;
@@ -19,6 +21,7 @@ use haddowg\JsonApi\Resource\Field\OneOf;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Resource\Link\DeclaredLink;
 use haddowg\JsonApi\Resource\Link\DeclaredLinkBuilder;
+use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
 
 /**
  * Never executed. phpstan-hooks.neon analyses it with PHPStan's default settings, as a
@@ -72,6 +75,13 @@ final class HookClosureTypes
                 ->identifiedBy(static fn(array $row): ?array => isset($row['type'], $row['id']) ? [(string) $row['type'], 1] : null),
             MorphToMany::make('subjects', ['albums', 'artists'])
                 ->identifiedBy(static fn(\ArrayObject $model): array => []),
+            MorphToMany::make('queriedSubjects', ['albums', 'artists'])
+                ->queriedBy(static fn(\ArrayObject $model, LinkRowQuery $query, JsonApiRequestInterface $request): CollectionResult => new CollectionResult(
+                    [IdentifiedMember::of(['albums', $model->count()], row: ['label' => $query->filters[0]->value ?? null])],
+                    $query->countable ? 1 : null,
+                    $query->window !== null,
+                ))
+                ->withoutRelatedEndpoint(),
             Obj::make('selected')
                 ->additionalProperties(Integer::make('*'))
                 ->nestedFieldset(static fn(string $key, JsonApiRequestInterface $request): bool => $key !== 'internal')

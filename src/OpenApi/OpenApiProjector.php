@@ -2491,14 +2491,20 @@ final class OpenApiProjector
             ->withProperty('data', $this->linkageData($relation, $relBase, writing: false))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'));
 
-        $example = RelationFacts::hasPivot($relation)
-            ? $examples?->relationshipObject($owner, $relation)
-            : RelationFacts::relationshipExample($relation, $byType);
+        // A queried relation shows no `data` in a parent's document, so no example does.
+        $example = match (true) {
+            RelationFacts::queriesMembers($relation) => null,
+            RelationFacts::hasPivot($relation) => $examples?->relationshipObject($owner, $relation),
+            default => RelationFacts::relationshipExample($relation, $byType),
+        };
         if ($example !== null) {
             $schema = $schema->withExample($example);
         }
 
         $schema = $this->withRelationDescription($schema, $relation);
+        if (RelationFacts::queriesMembers($relation)) {
+            return $schema->withDescription(\trim(($schema->description() ?? '') . ' ' . RelationFacts::ENDPOINT_ONLY_LINKAGE));
+        }
 
         return RelationFacts::pagesLinkageData($relation)
             ? $schema->withDescription(\trim(($schema->description() ?? '') . ' ' . RelationFacts::FIRST_PAGE_LINKAGE))

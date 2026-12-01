@@ -4,19 +4,21 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Resource\Field;
 
+use haddowg\JsonApi\Collection\CollectionResult;
 use haddowg\JsonApi\Collection\LinkRows\LinkRowQuery;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Filter\FilterBuilderInterface;
 use haddowg\JsonApi\Resource\Filter\TargetsColumn;
 use haddowg\JsonApi\Resource\Sort\RelationSorts;
 use haddowg\JsonApi\Resource\Sort\SortMatcher;
+use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
 
 /**
  * The mutable **relation builder** for a polymorphic {@see MorphToMany} to-many
  * relationship: the collection's members may each be one of several declared types,
- * passed as the mandatory list to {@see make()}. Declared with {@see identifiedByRows()}
- * or {@see identifiedBy()}, it may also declare pivot fields on the link rows
- * ({@see fields()}).
+ * passed as the mandatory list to {@see make()}. Declared with {@see identifiedByRows()},
+ * {@see identifiedBy()} or {@see queriedBy()}, it may also declare pivot fields on the
+ * link rows ({@see fields()}).
  * {@see build()} freezes it into a readonly {@see MorphToMany} value object.
  */
 final class MorphToManyBuilder extends AbstractRelationBuilder
@@ -33,6 +35,11 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
      * @var array{owner: string, type: string, id: string, typeMap: array<array-key, string>}|null
      */
     private ?array $identifiedByRows = null;
+
+    /**
+     * @var (\Closure(mixed, LinkRowQuery, JsonApiRequestInterface): mixed)|null
+     */
+    private ?\Closure $queriedBy = null;
 
     /**
      * Reads the members off the parent's link rows, each row naming one member by a stored
@@ -126,6 +133,46 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
         return $this;
     }
 
+    /**
+     * Reads each page of the members through a closure that runs the query itself, such
+     * as a query the application already filters and pages in SQL. The closure receives
+     * the parent model, the {@see LinkRowQuery} and the request, and returns a
+     * {@see CollectionResult} of {@see IdentifiedMember} values:
+     *
+     *     MorphToMany::make('options', ['publishers', 'countries'])
+     *         ->queriedBy(static fn(Target $target, LinkRowQuery $query): CollectionResult => $options->page($target, $query))
+     *         ->fields(Str::make('label'))
+     *         ->withFilters(Where::make('search'), Where::make('advertiser')->integer())
+     *         ->withSorts(SortByField::make('label'))
+     *         ->withoutRelatedEndpoint();
+     *
+     * The query carries the request's filters and sorts as directives, matched and
+     * validated against every filter and sort the relation declares; a filter need not
+     * compare a column. Without a requested sort it carries the relation's default order.
+     * The closure applies them, orders the members it leaves tied so no two pages
+     * overlap, and returns the page its {@see LinkRowQuery::$window} names, with the total
+     * when {@see LinkRowQuery::$countable} is set, else `hasMore`. It decides which members
+     * the caller may see, since nothing narrows the query before it runs. A member's row
+     * renders its `meta.pivot`, as for {@see identifiedBy()}.
+     *
+     * The linkage renders only on the relation's own endpoints: a parent's document shows
+     * the relationship's links and meta and no `data`, and the relation can't be included.
+     * It changes reads only; `fillUsing()` and the default write are unchanged, and a
+     * write that needs the current members reads every one through the closure.
+     *
+     * @template TModel
+     *
+     * @param \Closure(TModel, LinkRowQuery, JsonApiRequestInterface): CollectionResult<IdentifiedMember> $query
+     *
+     * @return static
+     */
+    public function queriedBy(\Closure $query): static
+    {
+        $this->queriedBy = $query;
+
+        return $this;
+    }
+
     protected function buildsToMany(): bool
     {
         return true;
@@ -151,13 +198,14 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
                 $this->name,
             ));
         }
-        if ($this->pivotFields !== [] && $this->identifiedBy === null && $this->identifiedByRows === null) {
+        if ($this->pivotFields !== [] && $this->identifiedBy === null && $this->identifiedByRows === null && $this->queriedBy === null) {
             throw new \LogicException(\sprintf(
                 'MorphToMany relation "%s" declares pivot fields, so it must be declared with identifiedBy() or identifiedByRows(): its link rows map each member to its type and id.',
                 $this->name,
             ));
         }
 
+        $this->guardQueried();
         $rows = $this->linkRowFields();
         $this->guardDefaultSort();
         $pivotFields = $this->positionedPivotFields();
@@ -165,7 +213,33 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
             $this->guardRowFields($rows);
         }
 
-        return new MorphToMany($this->fieldState(), $this->relationState(), $this->identifiedBy, $pivotFields, $this->pivotThrough, $rows);
+        return new MorphToMany($this->fieldState(), $this->relationState(), $this->identifiedBy, $pivotFields, $this->pivotThrough, $rows, $this->queriedBy);
+    }
+
+    /**
+     * A queried relation's linkage renders only on its own endpoints, so it can't be
+     * included, render `data` on a parent, or go without the links that lead to it.
+     */
+    private function guardQueried(): void
+    {
+        if ($this->queriedBy === null) {
+            return;
+        }
+
+        $conflict = match (true) {
+            $this->identifiedBy !== null => 'identifiedBy(), which reads every member through a closure of its own',
+            $this->identifiedByRows !== null => 'identifiedByRows(), which lets the data layer query the link rows',
+            !$this->dataOnlyWhenLoaded => 'withData(), but its linkage renders only on its own endpoints',
+            $this->cannotBeIncludedWhen !== null => 'cannotBeIncluded() with a predicate, but it can never be included',
+            !$this->includesLinks => 'withoutLinks(), but its links are the only way a parent\'s document leads to its linkage',
+            !$this->exposesRelationshipEndpoint && !$this->exposesRelatedEndpoint => 'neither a relationship nor a related endpoint, but its linkage renders only there',
+            default => null,
+        };
+        if ($conflict !== null) {
+            throw new \LogicException(\sprintf('MorphToMany relation "%s" declares queriedBy() and %s.', $this->name, $conflict));
+        }
+
+        $this->isIncludable = false;
     }
 
     /**
@@ -302,7 +376,7 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
             return;
         }
 
-        if ($this->identifiedBy === null && $this->identifiedByRows === null) {
+        if ($this->identifiedBy === null && $this->identifiedByRows === null && $this->queriedBy === null) {
             throw new \LogicException(\sprintf(
                 'MorphToMany relation "%s" declares defaultSort(), but a polymorphic relation not declared with identifiedBy() takes no sort. Declare identifiedByRows() or identifiedBy() to sort its link rows by their pivot fields.',
                 $this->name,
@@ -310,6 +384,9 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
         }
 
         $sorts = RelationSorts::pivotSortsOf(\array_values($this->pivotFields));
+        if ($this->queriedBy !== null) {
+            $sorts = SortMatcher::merge($sorts, $this->relationSorts);
+        }
         foreach ($this->defaultSort as $directive) {
             if (!SortMatcher::recognises($sorts, $directive->sort->key())) {
                 throw new \LogicException(\sprintf(

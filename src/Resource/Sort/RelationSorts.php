@@ -7,6 +7,7 @@ namespace haddowg\JsonApi\Resource\Sort;
 use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\Field\DefaultSortedRelationInterface;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
+use haddowg\JsonApi\Resource\Field\MorphToMany;
 use haddowg\JsonApi\Resource\Field\PivotRelationInterface;
 use haddowg\JsonApi\Resource\Field\PolymorphicRelationInterface;
 use haddowg\JsonApi\Resource\Field\PositionedRelationInterface;
@@ -62,8 +63,9 @@ final class RelationSorts
      * The relation's sort vocabulary: the related type's sorts merged with the
      * relation's {@see RelationInterface::sorts()} and its pivot sorts, a later key
      * replacing an earlier one. A polymorphic relation whose members are identified by
-     * stored pairs sorts its link rows by its pivot sorts alone. Empty for a to-one and
-     * for any other polymorphic relation, whose members share no related type.
+     * stored pairs sorts its link rows by its pivot sorts alone, and one declared with
+     * `queriedBy()` by its own sorts too. Empty for a to-one and for any other
+     * polymorphic relation, whose members share no related type.
      *
      * @return list<SortInterface>
      */
@@ -74,6 +76,10 @@ final class RelationSorts
         }
 
         if (self::isPolymorphic($relation)) {
+            if ($relation instanceof MorphToMany && $relation->isQueried()) {
+                return SortMatcher::merge(self::pivotSorts($relation), $relation->sorts());
+            }
+
             return $relation instanceof StoresIdentifiersInterface && $relation->storesIdentifiers() ? self::pivotSorts($relation) : [];
         }
 

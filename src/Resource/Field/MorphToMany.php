@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Resource\Field;
 
+use haddowg\JsonApi\Collection\CollectionResult;
+use haddowg\JsonApi\Collection\CursorCollectionResult;
 use haddowg\JsonApi\Collection\LinkRows\InMemoryLinkRows;
 use haddowg\JsonApi\Collection\LinkRows\LinkRowQuery;
+use haddowg\JsonApi\Pagination\OffsetWindow;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Field\Internal\StoredPair;
 use haddowg\JsonApi\Resource\ProvidesOutputTimezoneInterface;
@@ -39,14 +42,19 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  * readable fields render as `meta.pivot` on its identifier, its relationship and related
  * endpoints sort by them and filter by the relation's `pivot.`-prefixed filters, all over
  * the link rows ({@see LinkRowQuery}).
+ *
+ * Declared with {@see MorphToManyBuilder::queriedBy()}, the relation's pages come from a
+ * closure that runs the {@see LinkRowQuery} itself ({@see queryMembers()}), and its
+ * linkage renders only on its own endpoints.
  */
 final readonly class MorphToMany extends AbstractRelationValue implements PolymorphicRelationInterface, StoresIdentifiersInterface, PivotRelationInterface
 {
     use ReadsPivotFields;
 
     /**
-     * @param (\Closure(mixed, JsonApiRequestInterface): mixed)|null $identifiedBy validated per call, since nothing checks a closure's return type
-     * @param array<string, FieldInterface>                          $pivotFields  the declared pivot fields, keyed by field name (declaration order preserved)
+     * @param (\Closure(mixed, JsonApiRequestInterface): mixed)|null               $identifiedBy validated per call, since nothing checks a closure's return type
+     * @param array<string, FieldInterface>                                        $pivotFields  the declared pivot fields, keyed by field name (declaration order preserved)
+     * @param (\Closure(mixed, LinkRowQuery, JsonApiRequestInterface): mixed)|null $queriedBy    validated per call, as $identifiedBy is
      */
     public function __construct(
         FieldState $state,
@@ -55,6 +63,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         private array $pivotFields = [],
         private ?string $pivotThrough = null,
         private ?LinkRowFields $linkRowFields = null,
+        private ?\Closure $queriedBy = null,
     ) {
         parent::__construct($state, $relationState);
     }
@@ -74,7 +83,93 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
 
     public function storesIdentifiers(): bool
     {
-        return $this->identifiedBy !== null || $this->linkRowFields !== null;
+        return $this->identifiedBy !== null || $this->linkRowFields !== null || $this->queriedBy !== null;
+    }
+
+    /**
+     * Whether the relation was declared with `queriedBy()`: a closure runs each
+     * {@see LinkRowQuery} and returns the page ({@see queryMembers()}), and the linkage
+     * renders only on the relation's own endpoints.
+     */
+    public function isQueried(): bool
+    {
+        return $this->queriedBy !== null;
+    }
+
+    /**
+     * The page of `$parent`'s members `$query` selects, as the `queriedBy()` closure
+     * returns it: in its order, cut to the query's window, with the total when the query
+     * is countable, else whether more members follow. A data layer calls this in place of
+     * a {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowQueryInterface} for a
+     * relation that {@see isQueried()}, and narrows nothing first: the closure decides
+     * which members the caller may see.
+     *
+     * @return CollectionResult<IdentifiedMember>
+     *
+     * @throws \LogicException when the relation was not declared with queriedBy(), or the
+     *                         closure returns anything but a CollectionResult of members of
+     *                         the declared types, each with the row its stored pivot fields
+     *                         read, and with a total for a counted page
+     */
+    public function queryMembers(mixed $parent, LinkRowQuery $query, JsonApiRequestInterface $request): CollectionResult
+    {
+        if ($this->queriedBy === null) {
+            throw new \LogicException(\sprintf('MorphToMany relation "%s" was not declared with queriedBy(), so it has no closure to query its members.', $this->state->name));
+        }
+
+        $result = ($this->queriedBy)($parent, $query, $request);
+        if (!$result instanceof CollectionResult) {
+            throw new \LogicException(\sprintf(
+                'The queriedBy() closure of MorphToMany relation "%s" on %s returned %s; it must return a %s of %s values.',
+                $this->state->name,
+                StoredPair::declaringClass($this->queriedBy, $parent),
+                \get_debug_type($result),
+                CollectionResult::class,
+                IdentifiedMember::class,
+            ));
+        }
+
+        $members = [];
+        foreach ($result->items as $member) {
+            if (!$member instanceof IdentifiedMember) {
+                throw new \LogicException(\sprintf(
+                    'The queriedBy() closure of MorphToMany relation "%s" on %s returned a page holding %s; each member must be an %s.',
+                    $this->state->name,
+                    StoredPair::declaringClass($this->queriedBy, $parent),
+                    \get_debug_type($member),
+                    IdentifiedMember::class,
+                ));
+            }
+
+            $this->assertDeclared($parent, $member->type);
+            $this->assertRow($member, $parent);
+            $members[] = $member;
+        }
+
+        if ($query->window instanceof OffsetWindow && $query->countable && $result->total === null) {
+            throw new \LogicException(\sprintf(
+                'The queriedBy() closure of MorphToMany relation "%s" on %s returned no total for a counted page. When the query is countable and has a window, set the CollectionResult\'s total to the number of members its filters select.',
+                $this->state->name,
+                StoredPair::declaringClass($this->queriedBy, $parent),
+            ));
+        }
+
+        $windowed = $result->windowed || $query->window !== null;
+
+        return $result instanceof CursorCollectionResult
+            ? new CursorCollectionResult($members, $result->cursorBefore, $result->cursorAfter, $result->hasPrevious, $result->hasMore, $result->total)
+            : new CollectionResult($members, $result->total, $windowed, $result->hasMore);
+    }
+
+    /**
+     * How many members `$parent` has, counted by the `queriedBy()` closure from an empty,
+     * counted page of the relation's unfiltered members.
+     *
+     * @throws \LogicException as {@see queryMembers()} does
+     */
+    public function countMembers(mixed $parent, JsonApiRequestInterface $request): int
+    {
+        return $this->queryMembers($parent, LinkRowQuery::resolve($this, request: $request, window: new OffsetWindow(0, 0), countable: true), $request)->total ?? 0;
     }
 
     /**
@@ -113,7 +208,9 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
      * out. Declared with `identifiedBy()`, they are what the closure returns, with a row
      * when it returned one. A pair repeated in the list is kept once, at its first
      * position. These are the rows the relation's pivot fields read and a
-     * {@see LinkRowQuery} filters, sorts and pages.
+     * {@see LinkRowQuery} filters, sorts and pages. Declared with `queriedBy()`, they are
+     * every member the closure returns for an unfiltered, unpaged query in the relation's
+     * default order, which only a write reads.
      *
      * @return list<IdentifiedMember>
      *
@@ -126,6 +223,15 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
     {
         if ($this->linkRowFields !== null) {
             return $this->rowMembers($model, $request, $this->linkRowFields);
+        }
+
+        if ($this->queriedBy !== null) {
+            $members = [];
+            foreach ($this->queryMembers($model, LinkRowQuery::resolve($this, request: $request), $request)->items as $member) {
+                $members[] = $member;
+            }
+
+            return $members;
         }
 
         if ($this->identifiedBy === null) {
@@ -215,10 +321,15 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
 
     /**
      * An identified relation renders its linkage from the stored pairs, which need no
-     * load, so its policy is never load-aware.
+     * load, so its policy is never load-aware. A queried one renders its linkage only on
+     * its own endpoints, so it never emits data on a parent.
      */
     public function emitsDataOnlyWhenLoaded(): bool
     {
+        if ($this->queriedBy !== null) {
+            return true;
+        }
+
         return !$this->storesIdentifiers() && parent::emitsDataOnlyWhenLoaded();
     }
 
@@ -242,7 +353,13 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         // relation's members per (parent, relation), for example narrowed to the rows
         // each member type's provider admits, without writing them onto the parent.
         $linkage = $this->relationshipLinkage($model, $request, $resolver);
-        if ($this->storesIdentifiers()) {
+        if ($this->queriedBy !== null) {
+            // The linkage renders only where the document is this relationship's own, so
+            // the closure runs then and never for a parent's document.
+            $relationship
+                ->setStoredMembersAsCallable(fn(): array => $this->storedMembers($model, $request, $resolver, $linkage), $serializer)
+                ->omitDataWhenNotIncluded();
+        } elseif ($this->storesIdentifiers()) {
             $relationship->setStoredMembers($this->storedMembers($model, $request, $resolver, $linkage), $serializer);
         } elseif ($linkage !== null) {
             $relationship->setData($linkage->data, $serializer);
@@ -305,7 +422,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         } else {
             $members = $this->identifiedMembers($model, $request);
             $order = RelationSorts::ownDefault($this);
-            if ($order !== [] || $this->linkRowFields !== null) {
+            if ($this->queriedBy === null && ($order !== [] || $this->linkRowFields !== null)) {
                 $members = (new InMemoryLinkRows())->apply($members, new LinkRowQuery($order, fields: $this->linkRowFields))->items;
             }
         }
@@ -313,7 +430,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         $onParent = null;
         $readParent = function () use (&$onParent, $model, $request): array {
             if ($onParent === null) {
-                $value = $this->linkRowFields === null ? $this->relatedValue($model, $request, $this->state->name) : [];
+                $value = $this->linkRowFields === null && $this->queriedBy === null ? $this->relatedValue($model, $request, $this->state->name) : [];
                 $onParent = [];
                 foreach (\is_iterable($value) ? $value : [] as $object) {
                     if (\is_object($object)) {
@@ -432,7 +549,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
             throw new \LogicException(\sprintf(
                 'MorphToMany relation "%s" on %s identified a member of type "%s", which it does not declare. Declared types: %s.',
                 $this->state->name,
-                StoredPair::declaringClass($this->identifiedBy, $model),
+                StoredPair::declaringClass($this->identifiedBy ?? $this->queriedBy, $model),
                 $type,
                 \implode(', ', $this->relationState->relatedTypes),
             ));
@@ -452,7 +569,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         throw new \LogicException(\sprintf(
             'MorphToMany relation "%s" on %s declares stored pivot fields, so each member must carry the link row they are read from; the "%s" member "%s" has none. Return [type, id, row] from identifiedBy(), or pass the row to IdentifiedMember.',
             $this->state->name,
-            StoredPair::declaringClass($this->identifiedBy, $model),
+            StoredPair::declaringClass($this->identifiedBy ?? $this->queriedBy, $model),
             $member->type,
             (string) $member->id,
         ));
@@ -463,7 +580,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         return new \LogicException(\sprintf(
             'The identifiedBy() closure of MorphToMany relation "%s" on %s returned %s; it must return a list of [type, id] pairs or [type, id, row] triples.',
             $this->state->name,
-            StoredPair::declaringClass($this->identifiedBy, $model),
+            StoredPair::declaringClass($this->identifiedBy ?? $this->queriedBy, $model),
             \get_debug_type($value),
         ));
     }
