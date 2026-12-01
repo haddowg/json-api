@@ -183,7 +183,7 @@ final class SchemaProjector
         );
 
         $schema = $this->applyNonEmptyOf($schema, $body, $field, $this->narrowingScope($field, $creating));
-        $schema = $this->applyNullability($schema, $field, $creating);
+        $schema = $this->applyNullability($schema, $field, $creating, $collector);
         $schema = $this->applyDescription($schema, $field, []);
         if ($field instanceof Deprecatable && $field->isDeprecated()) {
             $schema = $schema->withDeprecated();
@@ -536,7 +536,7 @@ final class SchemaProjector
         }
 
         $schema = $this->applyRequiredNonEmpty($schema, $field, $applies);
-        $schema = $this->applyNullability($schema, $field, $creating);
+        $schema = $this->applyNullability($schema, $field, $creating, $collector);
         $schema = $this->applyDescription($schema, $field, $notes);
         if ($field instanceof Deprecatable && $field->isDeprecated()) {
             $schema = $schema->withDeprecated();
@@ -1430,19 +1430,19 @@ final class SchemaProjector
      * an optional field a create left out, a read-only field the server may not have
      * populated, a value flattened through a to-one chain with a null hop.
      */
-    private function applyNullability(Schema $schema, FieldInterface $field, bool $creating): Schema
+    private function applyNullability(Schema $schema, FieldInterface $field, bool $creating, ?EnumComponentCollector $collector): Schema
     {
         if ($creating || !$this->reading || $field instanceof Id) {
-            return $this->declaresNullable($field, $this->wideningScope($field, $creating)) ? $this->admitNull($schema) : $schema;
+            return $this->declaresNullable($field, $this->wideningScope($field, $creating)) ? $this->admitNull($schema, $collector) : $schema;
         }
 
         return match ($this->readGuarantee($field)) {
             true => ($this->sharedShape || !$this->isWritable($field)) && $this->declaresNullable($field, $this->wideningScope($field, false))
-                ? $this->admitNull($schema)
+                ? $this->admitNull($schema, $collector)
                 : $schema,
-            false => $this->admitNull($schema),
+            false => $this->admitNull($schema, $collector),
             null => !$this->requiredOnEveryCreate($field) || $this->declaresNullable($field, $this->wideningScope($field, false))
-                ? $this->admitNull($schema)
+                ? $this->admitNull($schema, $collector)
                 : $schema,
         };
     }
@@ -1505,8 +1505,13 @@ final class SchemaProjector
      * A nullable enumerated field also needs `null` in its `enum` list: JSON
      * Schema `enum` is an absolute whitelist that overrides the type union, so
      * without this a nullable enum would reject its own legitimate `null`.
+     *
+     * A `oneOf`, `anyOf`, `allOf`, `not` or `const` applies whatever the type, so one that
+     * `null` could fail moves into an `anyOf` beside the null type, taking a `oneOf`'s
+     * `discriminator` with it. A lone `anyOf`, or a lone `oneOf` whose every member refuses
+     * `null` on its own, gains a null branch instead.
      */
-    private function admitNull(Schema $schema): Schema
+    private function admitNull(Schema $schema, ?EnumComponentCollector $collector): Schema
     {
         // A `$ref` can't widen the referenced schema, so the OAS-3.1 way to make it
         // nullable is to union it with the null type. The `type` it carries moves out
@@ -1524,44 +1529,93 @@ final class SchemaProjector
             $schema = $schema->asNullable();
         }
 
-        // A combinator must also admit `null` explicitly: widening the type
-        // union is not enough, because `oneOf`/`anyOf`/`allOf` apply regardless
-        // of the `type` keyword (a nullable Shape'd field would otherwise
-        // document a schema that rejects the null it accepts at runtime).
-        $combinators = \array_intersect_key($schema->keywords(), ['oneOf' => true, 'anyOf' => true, 'allOf' => true, 'discriminator' => true]);
-        if (self::onlyTypeSpecific($schema->get('allOf'))) {
-            // A repeated bound, pattern or format in the `allOf` never rejects `null`.
-            unset($combinators['allOf']);
-        }
-        if (\count(\array_diff_key($combinators, ['discriminator' => true])) > 1) {
-            // Several combinators all hold, so none of them can gain the null branch alone.
-            foreach (\array_keys($combinators) as $keyword) {
-                $schema = $schema->without($keyword);
+        $refusing = [];
+        foreach ($schema->keywords() as $keyword => $value) {
+            if (\in_array($keyword, ['oneOf', 'anyOf', 'allOf', 'not', 'const'], true) && self::mayRefuseNull($keyword, $value)) {
+                $refusing[$keyword] = $value;
             }
-
-            return $schema->withAnyOf([Schema::ofType('null'), Schema::fromArray($combinators)]);
+        }
+        if ($refusing === []) {
+            return $schema;
         }
 
-        $oneOf = $schema->get('oneOf');
-        if (\is_array($oneOf)) {
-            /** @var list<Schema> $oneOf */
-            return $schema->withOneOf([...$oneOf, Schema::ofType('null')]);
+        if (\count($refusing) === 1) {
+            $anyOf = $refusing['anyOf'] ?? null;
+            if (\is_array($anyOf)) {
+                /** @var list<Schema> $anyOf */
+                return $schema->withAnyOf([...$anyOf, Schema::ofType('null')]);
+            }
+            $oneOf = $refusing['oneOf'] ?? null;
+            if (\is_array($oneOf) && self::everyRefusesNull($oneOf)) {
+                /** @var list<Schema> $oneOf */
+                return $schema->withOneOf([...$oneOf, Schema::ofType('null')]);
+            }
         }
-        $anyOf = $schema->get('anyOf');
-        if (\is_array($anyOf)) {
-            /** @var list<Schema> $anyOf */
-            return $schema->withAnyOf([...$anyOf, Schema::ofType('null')]);
+
+        if ($collector !== null && \array_intersect_key($refusing, ['oneOf' => true, 'not' => true, 'const' => true]) !== []) {
+            $collector->noteCombinedConstraints();
         }
+        if (isset($refusing['oneOf']) && $schema->get('discriminator') !== null) {
+            $refusing['discriminator'] = $schema->get('discriminator');
+        }
+        foreach (\array_keys($refusing) as $keyword) {
+            $schema = $schema->without($keyword);
+        }
+
+        return $schema->withAnyOf([Schema::ofType('null'), Schema::fromArray($refusing)]);
+    }
+
+    /**
+     * Whether a keyword beside a widened `type` may still refuse `null`, as
+     * {@see \haddowg\JsonApi\Validation\SchemaCompiler} decides it.
+     */
+    private static function mayRefuseNull(string $keyword, mixed $value): bool
+    {
+        return match ($keyword) {
+            'const' => $value !== null,
+            'allOf' => !self::onlyTypeSpecific($value),
+            'not' => !($value instanceof Schema && \array_keys($value->keywords()) === ['enum'] && self::refusesNull($value)),
+            default => true,
+        };
+    }
+
+    /**
+     * Whether every member of a `oneOf` refuses `null` by itself, so a null branch is the
+     * only member `null` matches.
+     *
+     * @param array<mixed> $members
+     */
+    private static function everyRefusesNull(array $members): bool
+    {
+        foreach ($members as $member) {
+            if (!$member instanceof Schema || !self::refusesNull($member)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a schema refuses `null` through its own `type`, `enum` or `const`, through
+     * alternatives that each refuse it or a condition that does, or is a `$ref` to a
+     * component, which never holds a use's `null`.
+     */
+    private static function refusesNull(Schema $schema): bool
+    {
+        $type = $schema->get('type');
+        $enum = $schema->get('enum');
+        $keywords = $schema->keywords();
         $allOf = $schema->get('allOf');
-        if (\is_array($allOf) && isset($combinators['allOf'])) {
-            /** @var list<Schema> $allOf */
-            // A conjunction cannot gain a null branch — hoist it into a
-            // disjunction with the null type instead.
-            return $schema->without('allOf')
-                ->withAnyOf([Schema::ofType('null'), Schema::create()->withAllOf($allOf)]);
-        }
 
-        return $schema;
+        return \is_string($schema->get('$ref'))
+            || (\is_string($type) && $type !== 'null')
+            || (\is_array($type) && !\in_array('null', $type, true))
+            || (\is_array($enum) && !\in_array(null, $enum, true))
+            || (\array_key_exists('const', $keywords) && $keywords['const'] !== null)
+            || (\is_array($schema->get('anyOf')) && self::everyRefusesNull($schema->get('anyOf')))
+            || (\is_array($schema->get('oneOf')) && self::everyRefusesNull($schema->get('oneOf')))
+            || (\is_array($allOf) && \array_filter($allOf, static fn(mixed $condition): bool => $condition instanceof Schema && self::refusesNull($condition)) !== []);
     }
 
     /**

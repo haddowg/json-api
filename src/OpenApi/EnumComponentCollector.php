@@ -135,7 +135,8 @@ final class EnumComponentCollector
     /**
      * Records that a use combined repeated constraints into more than one condition: one
      * joining an `allOf` beside a keyword it repeats, two of `oneOf`, `anyOf` and `allOf`, or
-     * a reference sharing its `allOf` with another condition.
+     * a reference sharing its `allOf` with another condition. A nullable `oneOf`, `not` or
+     * `const` held beside a `null` branch counts too.
      */
     public function noteCombinedConstraints(): void
     {
