@@ -230,6 +230,22 @@ sketch:
   one. A relation's paths use its [URI field name](relations.md#conventional-links), the
   segment its links and routes use, so `withUriFieldName('by')` documents
   `/{type}/{id}/by`.
+- **Linkage a parent always renders.** A relationship object may carry only its `links`:
+  a lazy to-many that isn't loaded or included renders no `data`. A to-many's
+  `<Type><Rel>Relationship` lists `data` in `required` when a parent's document renders the
+  linkage every time it renders the relationship, so a generated client can type those
+  members as present. That holds for a relation declared `withData()` and for a
+  `MorphToMany` identified by `identifiedBy()` or `identifiedByRows()`, when the adapter
+  declares through `DeclaresRelationDataWithholding` that no caller can be refused the
+  relation's data, since a refused relationship keeps its `links` and drops `data`. It
+  holds too for a to-many declared `withoutLinks()`, which never defers its linkage and is
+  left out whole when refused. A `queriedBy()` relation never renders `data` on a parent,
+  and a to-one is left as it is. A sparse fieldset or a `hidden(when:)` predicate drops the
+  whole member, which the requirement doesn't cover. The projector reads these facts from
+  the relation's definition among the type's fields, so a relation with no definition
+  requires nothing. The object is shared with the write bodies, where JSON:API requires
+  `data` anyway. A document with such an object declares the `RENDERED_LINKAGE` contract
+  tier in its [`x-generator`](#the-generator-contract-x-generator) stamp.
 - **Pivot data, per direction.** A `belongsToMany` relation's linkage identifiers type
   their `meta.pivot` with one of two components. `<Type><Rel>Pivot` is what a response
   renders: every pivot field except a write-only one, each `required` unless its read
@@ -1274,6 +1290,14 @@ Another sits beside `RelationMetadataInterface`: `DeclaresIdentifierMeta` adds
 `identifierMetaFields(): list<FieldInterface>`, the members a relation's identifier meta
 resolver produces. Return the core relation's `identifierMetaFields()`. Metadata that
 doesn't implement it leaves each linkage identifier's `meta` open except for a pivot.
+
+`DeclaresRelationDataWithholding` sits beside `ServerMetadataInterface`. Its
+`canWithholdRelationData(TypeMetadataInterface, RelationMetadataInterface): bool` says
+whether the adapter's `RelationAuthorizerInterface` can refuse some caller the relation's
+data on a parent's document. Answer `false` only when no caller can be refused it, such as
+a relation with no read permission of its own whose related types gate no collection read.
+Metadata that doesn't implement it lets a relationship object that renders links require
+no `data`. See [linkage a parent always renders](#what-the-schemas-capture).
 
 Another sits beside `RelationMetadataInterface`: `DeclaresPolymorphicRelation` adds
 `isPolymorphic(): bool`. Return `true` when the core relation is a

@@ -25,6 +25,7 @@ use haddowg\JsonApi\OpenApi\Metadata\OperationKey;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKind;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\RawResult;
+use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\SeeOther;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
@@ -57,6 +58,7 @@ use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\IntegerBuilder;
 use haddowg\JsonApi\Resource\Field\Ip;
 use haddowg\JsonApi\Resource\Field\Map;
+use haddowg\JsonApi\Resource\Field\MorphToMany;
 use haddowg\JsonApi\Resource\Field\Obj;
 use haddowg\JsonApi\Resource\Field\ObjBuilder;
 use haddowg\JsonApi\Resource\Field\OneOf;
@@ -207,14 +209,18 @@ final class ContractWitnessServer
      *                                  enum reference and two fractional multipleOf, and a
      *                                  nullable string whose oneOf members carry no type and one
      *                                  holding a const, which the baseline witness leaves out too
+     * @param bool $renderedLinkage whether articles declare a `withData()` to-many and an
+     *                              identified `MorphToMany` no caller can be refused, whose
+     *                              relationship objects require `data`, which the baseline
+     *                              witness leaves out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true): ServerMetadataInterface
     {
         $server = new FakeServerMetadata(
             title: 'Contract Witness API',
             version: '3.4.1',
             types: [
-                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints),
+                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage),
                 self::people(),
                 self::tags($deprecations),
                 self::images($declaredLinks),
@@ -259,6 +265,8 @@ final class ContractWitnessServer
             validatesRequestDocuments: false,
             checksResourceObjectMembers: true,
             maxIncludeDepth: 3,
+            // Only the two article relations declared for it are never withheld.
+            canWithholdRelationData: static fn(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool => !\in_array($relation->name(), ['coAuthors', 'mentions'], true),
         );
 
         $witness = new LinkDeclaringServerMetadata(
@@ -344,7 +352,7 @@ final class ContractWitnessServer
         )->component('Reviewer');
     }
 
-    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints): FakeTypeMetadata
+    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage): FakeTypeMetadata
     {
         return FakeTypeMetadata::resource(
             type: 'articles',
@@ -355,6 +363,10 @@ final class ContractWitnessServer
                 Str::make('status')->enum(Status::class)->describedAs('Publication status.')->example('published')->build(),
                 Integer::make('priority')->enum(Priority::class)->build(),
                 ...($narrowedEnums ? [Str::make('reviewStatus')->minLength(5)->in([Status::Published, Status::Draft])->build()] : []),
+                ...($renderedLinkage ? [
+                    HasMany::make('coAuthors', 'people')->withData()->build(),
+                    MorphToMany::make('mentions', ['people', 'images'])->identifiedBy(static fn(): array => [])->build(),
+                ] : []),
                 ...($combinedConstraints ? [
                     Str::make('reference')->nullable()->pattern('^[A-Z]')->pattern('[0-9]$')
                         ->atLeastOneOf(new MinLength(4), new In(['none']))
@@ -613,6 +625,12 @@ final class ContractWitnessServer
                 // Fixed membership with no closure: add and remove are closed for good, so
                 // only the replacement is routed.
                 ...($fixedMembership ? [new FakeRelationMetadata('contributors', ['people'], true, allowsAdd: false, allowsRemove: false, fixesMembership: true)] : []),
+                // Linkage rendered every time the relationship is: their relationship objects
+                // require `data`.
+                ...($renderedLinkage ? [
+                    new FakeRelationMetadata('coAuthors', ['people'], true),
+                    FakeRelationMetadata::identifiedMorphToMany('mentions', ['people', 'images']),
+                ] : []),
             ],
             tags: ['Articles'],
             description: 'A blog article.',

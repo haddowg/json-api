@@ -12,9 +12,11 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresExampleGeneration;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresThroughReadSecurity;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKey;
+use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\OpenApi\SecurityRequirement;
@@ -33,9 +35,10 @@ use haddowg\JsonApi\Resource\Through\PivotRowRelations;
  * It reports the runtime facts an adapter may declare, defaulting each to the answer that
  * offers the codes it decides as metadata declaring nothing would: every operation can deny
  * access and require authentication, query parameters are strict, every document is
- * validated, and a server maximum include depth is set.
+ * validated, a server maximum include depth is set, and every relation's data can be
+ * withheld.
  */
-final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExampleGeneration, DeclaresOperationSecurity, DeclaresThroughReadSecurity, DeclaresStrictQueryParameters, DeclaresDocumentValidation, DeclaresMaxIncludeDepth, PivotRowRelations
+final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExampleGeneration, DeclaresOperationSecurity, DeclaresThroughReadSecurity, DeclaresRelationDataWithholding, DeclaresStrictQueryParameters, DeclaresDocumentValidation, DeclaresMaxIncludeDepth, PivotRowRelations
 {
     /**
      * @param list<TypeMetadataInterface>      $types
@@ -47,6 +50,7 @@ final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExamp
      * @param (\Closure(?TypeMetadataInterface, OperationKey): bool)|null $canDenyAccess            `null` for every operation
      * @param (\Closure(?TypeMetadataInterface, OperationKey): bool)|null $canRequireAuthentication `null` for every operation
      * @param (\Closure(RelationHop): bool)|null                          $canRefuseThrough         `null` for no relation
+     * @param (\Closure(TypeMetadataInterface, RelationMetadataInterface): bool)|null $canWithholdRelationData `null` for every relation
      */
     public function __construct(
         private readonly string $title,
@@ -73,7 +77,13 @@ final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExamp
         private readonly ?int $maxIncludeDepth = 1,
         private readonly ?\Closure $canRefuseThrough = null,
         private readonly ?PivotRowRelations $pivotRows = null,
+        private readonly ?\Closure $canWithholdRelationData = null,
     ) {}
+
+    public function canWithholdRelationData(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return $this->canWithholdRelationData === null || ($this->canWithholdRelationData)($type, $relation) === true;
+    }
 
     public function pivotRowRelation(PivotRelationInterface $relation, string $parentType, string $member): ?RelationInterface
     {

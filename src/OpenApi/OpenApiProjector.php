@@ -290,7 +290,7 @@ final class OpenApiProjector
         $scopes = OperationScopes::of($server);
 
         $document = new OpenApi(
-            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums(), $collector->combinesConstraints() || $filterEnums->combinesConstraints()),
+            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums(), $collector->combinesConstraints() || $filterEnums->combinesConstraints(), RelationFacts::anyAlwaysRendersData($server)),
             components: $components,
             servers: $server->servers(),
             security: $server->defaultSecurity(),
@@ -537,7 +537,7 @@ final class OpenApiProjector
      *
      * @param array{filterFamilies: bool, listFilters: bool} $filters
      */
-    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums, bool $combinedConstraints): Info
+    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage): Info
     {
         $actions = $this->actionStructures($server);
 
@@ -580,6 +580,7 @@ final class OpenApiProjector
             typedRequestMeta: $typedRequestMeta,
             narrowedEnums: $narrowedEnums,
             combinedConstraints: $combinedConstraints,
+            renderedLinkage: $renderedLinkage,
         ));
     }
 
@@ -1351,7 +1352,7 @@ final class OpenApiProjector
             if (RelationFacts::hasPivot($relation)) {
                 $examples ??= new ExampleDocumentBuilder($server, $links);
             }
-            $schemas[$relBase . 'Relationship'] = $this->relationshipObjectSchema($type, $relation, $relBase, $byType, $examples);
+            $schemas[$relBase . 'Relationship'] = $this->relationshipObjectSchema($server, $type, $relation, $relBase, $byType, $examples);
 
             // The relationship-linkage endpoint's document envelope — emitted whenever
             // the relationship endpoint is exposed (the path projection $ref's it).
@@ -2482,14 +2483,20 @@ final class OpenApiProjector
      * A pivot-backed relation's member carries the `meta.pivot` its identifiers require,
      * built as the operation examples build it, and has no example when a value has none.
      *
+     * It requires `data` when a parent's document renders the relation's linkage every
+     * time it renders the relationship ({@see RelationFacts::alwaysRendersData()}).
+     *
      * @param array<string, TypeMetadataInterface> $byType
      */
-    private function relationshipObjectSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase, array $byType, ?ExampleDocumentBuilder $examples): Schema
+    private function relationshipObjectSchema(ServerMetadataInterface $server, TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase, array $byType, ?ExampleDocumentBuilder $examples): Schema
     {
         $schema = Schema::ofType('object')
             ->withProperty('links', Schema::ref(ComponentNaming::schemaRef(LinkSchemaProjector::RELATIONSHIP_LINKS)))
             ->withProperty('data', $this->linkageData($relation, $relBase, writing: false))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'));
+        if (RelationFacts::alwaysRendersData($server, $owner, $relation)) {
+            $schema = $schema->withRequired(['data']);
+        }
 
         // A queried relation shows no `data` in a parent's document, so no example does.
         $example = match (true) {

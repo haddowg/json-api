@@ -641,7 +641,7 @@ final class NarrowedEnumProjectionTest extends TestCase
 
         self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($narrowed, 'info', 'x-generator'));
         self::assertSame(['contract' => GeneratorContract::BASELINE], self::node($whole, 'info', 'x-generator'));
-        self::assertSame(GeneratorContract::CONTRACT, GeneratorContract::NARROWED_ENUMS);
+        self::assertLessThanOrEqual(GeneratorContract::CONTRACT, GeneratorContract::NARROWED_ENUMS);
     }
 
     /**

@@ -1182,6 +1182,11 @@ storage adapter reports load state). Three rules keep the output valid:
   `RelationshipLoadStateInterface` present (the standalone default), the relation
   emits data as normal.
 
+The OpenAPI document tells a client which to-many relations always carry `data`: their
+relationship object lists `data` in `required` when the relation is eager, `withData()` or
+an identified `MorphToMany`, and no caller can be refused it, or when it renders no links.
+See [linkage a parent always renders](openapi.md#what-the-schemas-capture).
+
 ## Endpoint exposure
 
 Each relation exposes two HTTP endpoints by default — the related read

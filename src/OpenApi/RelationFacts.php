@@ -12,6 +12,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresIdentifierMeta;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkageResolution;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresPolymorphicRelation;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresQueriedMembers;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDefaultSort;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationExampleId;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationUriFieldName;
@@ -201,6 +202,50 @@ final class RelationFacts
     public static function queriesMembers(RelationMetadataInterface $relation): bool
     {
         return self::identifiesMembers($relation) && $relation instanceof DeclaresQueriedMembers && $relation->isQueried();
+    }
+
+    /**
+     * Whether the relation's relationship object carries `data` wherever a parent's
+     * document renders it. Only a to-many is asked, since a to-one's object is read as
+     * possibly lacking `data` anyway. Its definition must render the linkage eagerly
+     * (`withData()`, or a `MorphToMany` identified by stored pairs), or render no links,
+     * which never defers the linkage. A relation that renders links must also be one no
+     * caller can be refused ({@see DeclaresRelationDataWithholding}), because a refused
+     * relationship keeps its links and drops `data`. One with no links is left out whole.
+     */
+    public static function alwaysRendersData(ServerMetadataInterface $server, TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        if (!$relation->isToMany() || self::isWriteOnly($relation) || self::queriesMembers($relation)) {
+            return false;
+        }
+
+        $field = self::field($type, $relation);
+        if ($field === null || !$field->isToMany()) {
+            return false;
+        }
+        if (!$field->includesLinks()) {
+            return true;
+        }
+
+        return !$field->emitsDataOnlyWhenLoaded()
+            && $server instanceof DeclaresRelationDataWithholding
+            && !$server->canWithholdRelationData($type, $relation);
+    }
+
+    /**
+     * Whether some relation of some type on `$server` {@see alwaysRendersData()}.
+     */
+    public static function anyAlwaysRendersData(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            foreach ($type->relations() as $relation) {
+                if (self::alwaysRendersData($server, $type, $relation)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

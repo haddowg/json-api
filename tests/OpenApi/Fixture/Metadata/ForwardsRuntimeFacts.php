@@ -7,8 +7,10 @@ namespace haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKey;
+use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 
 /**
@@ -27,6 +29,11 @@ trait ForwardsRuntimeFacts
     public function canRequireAuthentication(?TypeMetadataInterface $type, OperationKey $operation): bool
     {
         return !$this->inner instanceof DeclaresOperationSecurity || $this->inner->canRequireAuthentication($type, $operation);
+    }
+
+    public function canWithholdRelationData(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return !$this->inner instanceof DeclaresRelationDataWithholding || $this->inner->canWithholdRelationData($type, $relation);
     }
 
     public function strictQueryParameters(): bool
