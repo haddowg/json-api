@@ -478,7 +478,8 @@ final class ExampleDocumentBuilder
             }
             $object = $this->relationshipLinks($type, $relation, $id);
             $object = $object === [] ? [] : ['links' => $object];
-            $linkage = $this->linkage($type, $relation, RepresentationContext::Read);
+            // A queried relation renders its linkage only on its own endpoints.
+            $linkage = RelationFacts::queriesMembers($relation) ? false : $this->linkage($type, $relation, RepresentationContext::Read);
             if ($linkage !== false) {
                 $object['data'] = $linkage;
             }

@@ -11,6 +11,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresIdentifiedMembers;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresIdentifierMeta;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkageResolution;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresPolymorphicRelation;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresQueriedMembers;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDefaultSort;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationExampleId;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationUriFieldName;
@@ -40,6 +41,11 @@ final class RelationFacts
     /**
      * How a relationship object of a {@see pagesLinkageData()} relation reads.
      */
+    /**
+     * How a relationship object of a {@see queriesMembers()} relation reads.
+     */
+    public const string ENDPOINT_ONLY_LINKAGE = 'It renders no `data`: its linkage is read from its relationship endpoint.';
+
     public const string FIRST_PAGE_LINKAGE = 'Its `data`, when present, is the first page of the relationship\'s members in the order its related endpoint serves them, its `links` reach the other pages, and a countable relation\'s `meta.total` is the member count when that page is counted.';
 
     /**
@@ -185,6 +191,16 @@ final class RelationFacts
     public static function identifiesMembers(RelationMetadataInterface $relation): bool
     {
         return $relation->isToMany() && $relation instanceof DeclaresIdentifiedMembers && $relation->storesIdentifiers();
+    }
+
+    /**
+     * Whether the relation reads its pages through a closure, so its linkage renders only
+     * on its own endpoints and never as `data` in a parent's document
+     * ({@see DeclaresQueriedMembers}).
+     */
+    public static function queriesMembers(RelationMetadataInterface $relation): bool
+    {
+        return self::identifiesMembers($relation) && $relation instanceof DeclaresQueriedMembers && $relation->isQueried();
     }
 
     /**

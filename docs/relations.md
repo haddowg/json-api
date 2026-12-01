@@ -854,6 +854,77 @@ else can read a closure's rows. `LinkRowQuery::inMemoryNotice($relation, $server
 returns a message saying so for a closure relation that declares pivot fields, filters,
 sorts, a default order or a count, or is paged, for a host to report at warm-up.
 
+### Querying the members with a closure
+
+When the members are computed rather than stored, such as the values a setting may hold,
+and the application already filters and pages them in SQL, declare `queriedBy()`. Its
+closure runs each query itself and returns the page:
+
+```php
+MorphToMany::make('options', ['publishers', 'countries', 'categories'])
+    ->queriedBy(static fn(Target $target, LinkRowQuery $query, JsonApiRequestInterface $request): CollectionResult
+        => $options->page($target, $query))
+    ->fields(Str::make('label'))
+    ->withFilters(Where::make('search'), Where::make('advertiser')->integer())
+    ->withSorts(SortByField::make('label'))
+    ->defaultSort(new SortDirective(SortByField::make('label'), false))
+    ->withoutRelatedEndpoint(),
+```
+
+The closure receives the parent, the `LinkRowQuery` and the request, and returns a
+`CollectionResult` of `IdentifiedMember` values, each with the row its pivot fields read.
+`GET /targets/1/relationships/options?filter[search]=north&filter[advertiser]=42&page[size]=25`
+renders the page it returns, each member's `label` as its `meta.pivot`. Its relationship
+endpoint accepts every filter and sort the relation declares, not only those on `pivot.`
+columns, and a filter need not compare a column at all: `advertiser` above names the
+context the options are computed for. The usual `400`s still apply to a key the relation
+doesn't declare and to a value its constraints refuse.
+
+The query carries what the closure applies:
+
+| Member | Holds |
+| --- | --- |
+| `$query->filters` | a `FilterDirective` per requested filter: `key()` and its `value`, a list for a filter that accepts one |
+| `$query->sorts` | a `SortDirective` per requested sort, `$directive->sort->key()` and `descending`, else the relation's default order |
+| `$query->window` | the page to return, an `OffsetWindow`, or `null` for every member |
+| `$query->countable` | whether the page also carries the total |
+
+The closure owns the rest. It orders the members the sorts leave tied, so two pages never
+overlap, since the query carries no `tiebreak()`. It returns the window's page with its
+`total` when the query is countable, else `hasMore`; `WindowExecutor::run()` builds either
+from closures over the application's query. It also decides which members the caller may
+see. Nothing narrows the query first, not even for a member type whose scope hides rows.
+A page that isn't a `CollectionResult` of `IdentifiedMember` values, a member of an
+undeclared type, a member without the row its stored pivot fields read, or a counted page
+with no total throws a `\LogicException`.
+
+The linkage renders only on the relation's own endpoints. A parent's document shows the
+relationship's links and meta and no `data`, the closure never runs for it, and the
+relation can't be included, as if declared `cannotBeIncluded()`. Declare
+`withoutRelatedEndpoint()` when the member types are related-only, so only the
+relationship endpoint is served. `MorphToMany::queryMembers($parent, $query, $request)`
+runs the closure for a data layer, which calls it in place of a `LinkRowQueryInterface`,
+and `MorphToMany::countMembers($parent, $request)` asks it for a counted empty page when a
+parent's document counts the relation. `isQueried()` says whether a relation was declared
+this way; `storesIdentifiers()` is true for it too.
+
+Writes are unchanged: `queriedBy()` changes reads only, so `fillUsing()` owns writes as it
+does for `identifiedBy()`, and the usual `cannot*()` and read-only settings apply. A write
+that needs the current members, such as a replace keeping the members a scope hides, reads
+every one through the closure with an unfiltered, unpaged query in the default order, and
+a relationship write's response renders its linkage the same way.
+
+The build fails with a `\LogicException` when `queriedBy()` is declared with:
+
+| Declaration | Problem |
+| --- | --- |
+| `identifiedBy()` or `identifiedByRows()` | declare one |
+| `withData()` | the linkage renders only on its own endpoints |
+| `cannotBeIncluded()` with a predicate | it can never be included |
+| `withoutLinks()`, or neither endpoint exposed | nothing in a parent's document leads to the linkage |
+
+No warm-up notice fires for it, since nothing is served in memory.
+
 ### Writing link rows in a data layer
 
 A relation declared with `identifiedByRows()` has no `fillUsing()`: declaring one fails the
@@ -1068,6 +1139,7 @@ free (the identifier is already on the owning side):
 | `BelongsTo`, `MorphTo` | **eager** (data always rendered) | the foreign key / morph id is on the owning model — the id is already in hand |
 | `MorphTo` with `identifiedBy()` | **always eager** | the stored pair is the linkage, so no load-state predicate applies |
 | `MorphToMany` with `identifiedBy()` | **always eager** | the stored pairs are the linkage, so no load-state predicate applies |
+| `MorphToMany` with `queriedBy()` | **never on a parent** | its closure pages the linkage on its own endpoints only, and `withData()` fails the build |
 | `HasOne`, `HasMany`, `BelongsToMany`, `MorphToMany` | **lazy** (links-only until loaded/included) | the key is on the *related* model, so resolving it is a query (the N+1 risk across a collection) |
 
 Override a lazy relation to **eager** with `withData()` — when rendering
@@ -1450,8 +1522,8 @@ Each key must name a sort the relation accepts: one of the related type's sorts,
 | Declaration | Fails |
 | --- | --- |
 | `defaultSort()` on a to-one | at build, with a `\LogicException` |
-| `defaultSort()` on a polymorphic relation declared with neither `identifiedByRows()` nor `identifiedBy()`, which takes no sort | at build |
-| a key that is no stored pivot field of an identified `MorphToMany` | at build |
+| `defaultSort()` on a polymorphic relation declared with none of `identifiedByRows()`, `identifiedBy()` and `queriedBy()`, which takes no sort | at build |
+| a key that is no stored pivot field of an identified `MorphToMany`, or for one declared with `queriedBy()` no stored pivot field or `withSorts()` sort | at build |
 | a key none of the relation's sorts answers | at warm-up, from `RelationOrderValidator` |
 
 `RelationOrderValidator` needs the related type's sorts, so a host runs it once per

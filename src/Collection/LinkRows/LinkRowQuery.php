@@ -39,6 +39,14 @@ use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
  * Both apply before the filters, the sorts and the page. After the sorts, ties break by
  * {@see tiebreak()}, ascending. {@see member()} turns a row the query returns into its
  * member. {@see InMemoryLinkRows} applies the same rules.
+ *
+ * A relation declared with `queriedBy()` hands the query to its closure instead
+ * ({@see MorphToMany::queryMembers()}). Its vocabulary is every filter and sort the
+ * relation declares, not only those on its pivot fields, and a filter need not compare
+ * a column. The closure reads each {@see FilterDirective}'s key and value and each
+ * {@see SortDirective}'s key and direction, and owns the rest: which members count,
+ * ordering ties so pages don't overlap (the query carries no {@see tiebreak()}), the
+ * window and the count. Nothing is narrowed for it.
  */
 final readonly class LinkRowQuery
 {
@@ -244,7 +252,7 @@ final readonly class LinkRowQuery
      * @throws \haddowg\JsonApi\Exception\SortingUnsupported    when a sort is requested and the relation declares no pivot field to sort by
      * @throws \haddowg\JsonApi\Exception\SortParamUnrecognized when a requested sort key is not one of its pivot sorts
      * @throws \haddowg\JsonApi\Exception\FilterParamUnrecognized when a requested filter key is not one of its pivot filters
-     * @throws \LogicException                                  when the relation is declared with neither identifiedBy() nor identifiedByRows()
+     * @throws \LogicException                                  when the relation is declared with none of identifiedBy(), identifiedByRows() and queriedBy()
      */
     public static function resolve(
         MorphToMany $relation,
@@ -255,7 +263,7 @@ final readonly class LinkRowQuery
         bool $countable = false,
     ): self {
         if (!$relation->storesIdentifiers()) {
-            throw new \LogicException(\sprintf('MorphToMany relation "%s" was not declared with identifiedBy() or identifiedByRows(), so it has no link rows to query.', $relation->name()));
+            throw new \LogicException(\sprintf('MorphToMany relation "%s" was not declared with identifiedBy(), identifiedByRows() or queriedBy(), so it has no link rows to query.', $relation->name()));
         }
 
         $sorts = SortMatcher::directives($sort, self::sorts($relation), $request);
@@ -279,7 +287,7 @@ final readonly class LinkRowQuery
      */
     public static function inMemoryNotice(MorphToMany $relation, ?PaginatorInterface $fallback = null): ?string
     {
-        if (!$relation->storesIdentifiers() || $relation->linkRowFields() !== null) {
+        if (!$relation->storesIdentifiers() || $relation->linkRowFields() !== null || $relation->isQueried()) {
             return null;
         }
 
@@ -300,24 +308,35 @@ final readonly class LinkRowQuery
     }
 
     /**
-     * The sorts an identified `$relation` accepts: one per stored pivot field.
+     * The sorts an identified `$relation` accepts: one per stored pivot field. A
+     * relation declared with `queriedBy()` also accepts the sorts it declares with
+     * `withSorts()`, which replace a pivot sort of the same key.
      *
      * @return list<SortInterface>
      */
     public static function sorts(MorphToMany $relation): array
     {
+        if ($relation->isQueried()) {
+            return SortMatcher::merge(RelationSorts::pivotSorts($relation), $relation->sorts());
+        }
+
         return $relation->storesIdentifiers() ? RelationSorts::pivotSorts($relation) : [];
     }
 
     /**
      * The filters an identified `$relation` accepts: those it declares with
      * `withFilters()` whose column is `pivot.`-prefixed. A filter comparing anything
-     * else has no column on the link row to compare.
+     * else has no column on the link row to compare. A relation declared with
+     * `queriedBy()` accepts every filter it declares, since its closure applies them.
      *
      * @return list<FilterInterface>
      */
     public static function filters(MorphToMany $relation): array
     {
+        if ($relation->isQueried()) {
+            return $relation->allFilters();
+        }
+
         if (!$relation->storesIdentifiers()) {
             return [];
         }

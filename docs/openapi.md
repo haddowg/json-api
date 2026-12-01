@@ -475,6 +475,13 @@ relation declares the `IDENTIFIED_PIVOTS` contract tier. Metadata says the relat
 is identified through `DeclaresIdentifiedMembers`; metadata that doesn't implement it
 projects the endpoint with no parameters.
 
+A relation declared with [`queriedBy()`](relations.md#querying-the-members-with-a-closure)
+projects the same endpoint, its `filter[<key>]` and `sort` parameters being every filter and
+sort the relation declares, which metadata reports from `filters()` and `sorts()`. Its
+relationship object in a parent's document carries no example and says that it renders no
+`data`, and a parent's example document shows its links only. Metadata says so through
+`DeclaresQueriedMembers`.
+
 So a generated client already types the relation as polymorphic, and adding a second type
 later adds a member rather than changing every input that carries the relation. The
 projector learns that a relation is polymorphic from `DeclaresPolymorphicRelation` on its
