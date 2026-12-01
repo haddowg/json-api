@@ -858,12 +858,18 @@ sorts, a default order or a count, or is paged, for a host to report at warm-up.
 
 When the members are computed rather than stored, such as the values a setting may hold,
 and the application already filters and pages them in SQL, declare `queriedBy()`. Its
-closure runs each query itself and returns the page:
+closure runs each query itself and returns the page.
+
+> **Scoping is the closure's job.** The library doesn't narrow a queried relation by the
+> scopes of its member types, the way it narrows an `identifiedBy()` relation. A member
+> type whose provider hides rows from this caller still shows up if the closure returns it.
+> The closure receives the request, so apply the caller's scope in its own query.
+
 
 ```php
 MorphToMany::make('options', ['publishers', 'countries', 'categories'])
     ->queriedBy(static fn(Target $target, LinkRowQuery $query, JsonApiRequestInterface $request): CollectionResult
-        => $options->page($target, $query))
+        => $options->page($target, $query, $request->getAttribute('user')))
     ->fields(Str::make('label'))
     ->withFilters(Where::make('search'), Where::make('advertiser')->integer())
     ->withSorts(SortByField::make('label'))
@@ -886,15 +892,14 @@ The query carries what the closure applies:
 | --- | --- |
 | `$query->filters` | a `FilterDirective` per requested filter: `key()` and its `value`, a list for a filter that accepts one |
 | `$query->sorts` | a `SortDirective` per requested sort, `$directive->sort->key()` and `descending`, else the relation's default order |
-| `$query->window` | the page to return, an `OffsetWindow`, or `null` for every member |
+| `$query->window` | the page to return, always an `OffsetWindow`, or `null` for every member |
 | `$query->countable` | whether the page also carries the total |
 
 The closure owns the rest. It orders the members the sorts leave tied, so two pages never
 overlap, since the query carries no `tiebreak()`. It returns the window's page with its
 `total` when the query is countable, else `hasMore`; `WindowExecutor::run()` builds either
 from closures over the application's query. It also decides which members the caller may
-see. Nothing narrows the query first, not even for a member type whose scope hides rows.
-A page that isn't a `CollectionResult` of `IdentifiedMember` values, a member of an
+see, as the warning above says. A page that isn't a `CollectionResult` of `IdentifiedMember` values, a member of an
 undeclared type, a member without the row its stored pivot fields read, or a counted page
 with no total throws a `\LogicException`.
 
@@ -910,9 +915,24 @@ this way; `storesIdentifiers()` is true for it too.
 
 Writes are unchanged: `queriedBy()` changes reads only, so `fillUsing()` owns writes as it
 does for `identifiedBy()`, and the usual `cannot*()` and read-only settings apply. A write
-that needs the current members, such as a replace keeping the members a scope hides, reads
-every one through the closure with an unfiltered, unpaged query in the default order, and
-a relationship write's response renders its linkage the same way.
+that needs the current members reads every one of them through the closure, with no
+filters and no window, in the default order. That happens for:
+
+- a replace, which keeps the members a scope hides;
+- a write of pivot fields, which reads each member's row;
+- a relationship write's response, whose linkage echo lists every member.
+
+Keep that cost in mind when a parent has many members.
+
+The closure is only ever handed an `OffsetWindow` or no window, never a cursor. The
+relation's effective paginator, its own `paginate()` or else the server's default, must
+not page by cursor: a `CursorPaginator`, or a `MultiPaginator` offering one, fails with
+`MorphToMany relation "options" declares queriedBy() and is paged by a cursor paginator,
+but its closure only ever receives an offset window. Give the relation an offset paginator
+with paginate(), such as PagePaginator or OffsetPaginator.` Its own paginator fails the
+build. The server's fallback is checked at warm-up by
+`LinkRowQuery::assertOffsetPaginated($relation, $serverPaginator)`, which a host runs for
+every queried relation beside `LinkRowQuery::inMemoryNotice()`.
 
 The build fails with a `\LogicException` when `queriedBy()` is declared with:
 
@@ -922,6 +942,7 @@ The build fails with a `\LogicException` when `queriedBy()` is declared with:
 | `withData()` | the linkage renders only on its own endpoints |
 | `cannotBeIncluded()` with a predicate | it can never be included |
 | `withoutLinks()`, or neither endpoint exposed | nothing in a parent's document leads to the linkage |
+| `paginate()` with a cursor paginator | the closure only ever receives an offset window |
 
 No warm-up notice fires for it, since nothing is served in memory.
 

@@ -7,3 +7,7 @@
 - Accepting only `pivot.` filters, as for the other identified relations: a filter naming the context the members are computed for has no column on any row, so the request would answer `400`.
 - Requiring `cannotBeIncluded()` beside `queriedBy()`: the relation can't render linkage on a parent at all, so including it means nothing; `queriedBy()` implies it, and only a predicate that would sometimes allow it fails the build.
 - Narrowing the query by each guarded member type's admitted ids first: that reads every key through the closure, the cost the relation avoids, so the closure decides visibility instead.
+
+## Amendment: a queried relation pages by offset only
+
+The closure is only ever handed an `OffsetWindow` or no window, so a relation whose effective paginator can page by cursor is refused: its own paginator at build, the server's fallback at warm-up through `LinkRowQuery::assertOffsetPaginated()`. A cursor would make every application closure implement keyset paging and mint cursors, which nothing in the use case needs.

@@ -14,7 +14,11 @@ use haddowg\JsonApi\Hydrator\Relationship\ToManyRelationship as InputToMany;
 use haddowg\JsonApi\Operation\JsonApiOperationInterface;
 use haddowg\JsonApi\Operation\OperationHandlerInterface;
 use haddowg\JsonApi\Operation\Target;
+use haddowg\JsonApi\Pagination\CursorPaginator;
+use haddowg\JsonApi\Pagination\CursorWindow;
+use haddowg\JsonApi\Pagination\MultiPaginator;
 use haddowg\JsonApi\Pagination\OffsetWindow;
+use haddowg\JsonApi\Pagination\PagePaginator;
 use haddowg\JsonApi\Request\JsonApiRequest;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\AbstractResource;
@@ -57,6 +61,8 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(RelationSorts::class)]
 final class MorphToManyQueriedByTest extends TestCase
 {
+    private const string CURSOR_REFUSAL = 'MorphToMany relation "options" declares queriedBy() and is paged by a cursor paginator, but its closure only ever receives an offset window. Give the relation an offset paginator with paginate(), such as PagePaginator or OffsetPaginator.';
+
     protected function setUp(): void
     {
         QueriedTargetResource::$queries = [];
@@ -329,6 +335,53 @@ final class MorphToManyQueriedByTest extends TestCase
         yield 'conditional inclusion' => [static fn(MorphToManyBuilder $builder): MorphToManyBuilder => $builder->cannotBeIncluded(static fn(): bool => false), 'cannotBeIncluded() with a predicate'];
         yield 'withoutLinks' => [static fn(MorphToManyBuilder $builder): MorphToManyBuilder => $builder->withoutLinks(), 'withoutLinks()'];
         yield 'no endpoint' => [static fn(MorphToManyBuilder $builder): MorphToManyBuilder => $builder->withoutRelatedEndpoint()->withoutRelationshipEndpoint(), 'neither a relationship nor a related endpoint'];
+    }
+
+    #[Test]
+    public function itsOwnCursorPaginatorFailsTheBuild(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(self::CURSOR_REFUSAL);
+
+        self::builder()->paginate(CursorPaginator::make())->build();
+    }
+
+    #[Test]
+    public function aMenuOfferingACursorFailsTheBuild(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(self::CURSOR_REFUSAL);
+
+        self::builder()->paginate(MultiPaginator::make(PagePaginator::make(), CursorPaginator::make()))->build();
+    }
+
+    #[Test]
+    public function theServersCursorPaginatorFailsWarmUp(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(self::CURSOR_REFUSAL);
+
+        LinkRowQuery::assertOffsetPaginated(self::relation(), CursorPaginator::make());
+    }
+
+    #[Test]
+    public function anOffsetPaginatorPassesWarmUpWhateverTheServerFallsBackTo(): void
+    {
+        LinkRowQuery::assertOffsetPaginated(self::relation(), PagePaginator::make());
+        LinkRowQuery::assertOffsetPaginated(self::relation());
+        LinkRowQuery::assertOffsetPaginated(self::builder()->paginate(PagePaginator::make())->build(), CursorPaginator::make());
+        LinkRowQuery::assertOffsetPaginated(self::builder()->withoutPagination()->build(), CursorPaginator::make());
+        LinkRowQuery::assertOffsetPaginated(MorphToMany::make('options', ['publishers'])->identifiedBy(static fn(): array => [])->build(), CursorPaginator::make());
+        $this->addToAssertionCount(1);
+    }
+
+    #[Test]
+    public function aCursorWindowNeverReachesTheClosure(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(self::CURSOR_REFUSAL);
+
+        self::relation()->queryMembers(self::target(), new LinkRowQuery(window: new CursorWindow(10)), self::request());
     }
 
     #[Test]

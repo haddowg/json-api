@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Collection\LinkRows;
 
+use haddowg\JsonApi\Pagination\CursorPaginator;
+use haddowg\JsonApi\Pagination\MultiPaginator;
 use haddowg\JsonApi\Pagination\PaginatorInterface;
 use haddowg\JsonApi\Pagination\WindowInterface;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
@@ -305,6 +307,57 @@ final readonly class LinkRowQuery
             'MorphToMany relation "%s" reads its link rows through an identifiedBy() closure, so its linkage and its relationship and related endpoints load every row of a parent and filter, sort and page them in memory. Declare identifiedByRows() with the rows\' owner, type and id fields to let the data layer query them.',
             $relation->name(),
         );
+    }
+
+    /**
+     * Refuses a relation declared with `queriedBy()` whose effective paginator, its own or
+     * else `$fallback`, the server's, can page by cursor: its closure is only ever handed an
+     * `OffsetWindow` or no window. A host runs it at warm-up for every queried relation,
+     * beside {@see inMemoryNotice()}, so the deploy fails instead of the first request. A
+     * relation that isn't queried, or isn't paginated, passes.
+     *
+     * @throws \LogicException when the effective paginator is a {@see CursorPaginator}, or a {@see MultiPaginator} offering one
+     */
+    public static function assertOffsetPaginated(MorphToMany $relation, ?PaginatorInterface $fallback = null): void
+    {
+        if (!$relation->isQueried() || !self::pagesByCursor($relation->pagination($fallback))) {
+            return;
+        }
+
+        throw new \LogicException(self::cursorRefusal($relation->name()));
+    }
+
+    /**
+     * Why a relation declared with `queriedBy()` can't page by cursor.
+     *
+     * @internal shared by {@see assertOffsetPaginated()} and the relation builder
+     */
+    public static function cursorRefusal(string $relation): string
+    {
+        return \sprintf(
+            'MorphToMany relation "%s" declares queriedBy() and is paged by a cursor paginator, but its closure only ever receives an offset window. Give the relation an offset paginator with paginate(), such as PagePaginator or OffsetPaginator.',
+            $relation,
+        );
+    }
+
+    /**
+     * Whether `$paginator` can page by cursor: it is a cursor paginator, or a menu offering one.
+     *
+     * @internal
+     */
+    public static function pagesByCursor(?PaginatorInterface $paginator): bool
+    {
+        if ($paginator instanceof MultiPaginator) {
+            foreach ($paginator->children() as $child) {
+                if (self::pagesByCursor($child)) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        return $paginator instanceof CursorPaginator;
     }
 
     /**
