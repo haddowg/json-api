@@ -106,7 +106,8 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
      *
      * @return CollectionResult<IdentifiedMember>
      *
-     * @throws \LogicException when the relation was not declared with queriedBy(), or the
+     * @throws \LogicException when the relation was not declared with queriedBy(), the query
+     *                         carries a window other than an offset window, or the
      *                         closure returns anything but a CollectionResult of members of
      *                         the declared types, each with the row its stored pivot fields
      *                         read, and with a total for a counted page
@@ -115,6 +116,10 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
     {
         if ($this->queriedBy === null) {
             throw new \LogicException(\sprintf('MorphToMany relation "%s" was not declared with queriedBy(), so it has no closure to query its members.', $this->state->name));
+        }
+
+        if ($query->window !== null && !$query->window instanceof OffsetWindow) {
+            throw new \LogicException(LinkRowQuery::cursorRefusal($this->state->name));
         }
 
         $result = ($this->queriedBy)($parent, $query, $request);

@@ -239,6 +239,10 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
             throw new \LogicException(\sprintf('MorphToMany relation "%s" declares queriedBy() and %s.', $this->name, $conflict));
         }
 
+        if (!$this->paginationDisabled && LinkRowQuery::pagesByCursor($this->relationPaginator)) {
+            throw new \LogicException(LinkRowQuery::cursorRefusal($this->name));
+        }
+
         $this->isIncludable = false;
     }
 
