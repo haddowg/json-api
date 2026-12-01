@@ -75,6 +75,23 @@ final class MorphToManyQueriedByTest extends TestCase
     }
 
     #[Test]
+    public function theLinkageSeamIsAskedOnlyWhenTheDocumentIsTheRelationshipsOwn(): void
+    {
+        $seam = new QueriedCountingLinkage();
+
+        $this->handle('/targets/1', static fn(object $target, Server $server): DataResponse => DataResponse::fromResource($target, $server->serializerFor('targets')), seam: $seam);
+        self::assertSame(0, $seam->calls);
+
+        $body = $this->handle(
+            '/targets/1/relationships/options',
+            static fn(object $target, Server $server): IdentifierResponse => IdentifierResponse::forRelationship($target, $server->serializerFor('targets'), 'options'),
+            seam: $seam,
+        );
+        self::assertSame(1, $seam->calls);
+        self::assertSame([['type' => 'countries', 'id' => 'GB', 'meta' => ['pivot' => ['label' => 'North Wales']]]], $body['data']);
+    }
+
+    #[Test]
     public function withoutTheRelatedEndpointOnlyTheRelationshipLinkRenders(): void
     {
         $body = $this->handle('/targets/1', static fn(object $target, Server $server): DataResponse => DataResponse::fromResource($target, $server->serializerFor('targets')), owner: RelatedlessTargetResource::class);
@@ -441,6 +458,18 @@ final readonly class QueriedPageLinkage implements RelationshipLinkageInterface
     public function linkageForRelationship(mixed $model, RelationInterface $relation, JsonApiRequestInterface $request): RelationshipLinkage
     {
         return new RelationshipLinkage($this->members);
+    }
+}
+
+final class QueriedCountingLinkage implements RelationshipLinkageInterface
+{
+    public int $calls = 0;
+
+    public function linkageForRelationship(mixed $model, RelationInterface $relation, JsonApiRequestInterface $request): RelationshipLinkage
+    {
+        ++$this->calls;
+
+        return new RelationshipLinkage([IdentifiedMember::of(['countries', 'GB'], row: ['label' => 'North Wales'])]);
     }
 }
 

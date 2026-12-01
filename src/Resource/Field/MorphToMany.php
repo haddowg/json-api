@@ -349,17 +349,22 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         // without any transformer or ToManyRelationship change.
         $serializer = PolymorphicSerializer::forRelation($this, $resolver);
 
+        if ($this->queriedBy !== null) {
+            // The linkage renders only where the document is this relationship's own, so
+            // neither the host's seam nor the closure runs for a parent's document.
+            $relationship
+                ->setStoredMembersAsCallable(fn(): array => $this->storedMembers($model, $request, $resolver, $this->relationshipLinkage($model, $request, $resolver)), $serializer)
+                ->omitDataWhenNotIncluded();
+            $this->finalizeToMany($relationship, $model, $request, $resolver);
+
+            return $relationship;
+        }
+
         // Out-of-band linkage, as for a monomorphic to-many: a host may supply this
         // relation's members per (parent, relation), for example narrowed to the rows
         // each member type's provider admits, without writing them onto the parent.
         $linkage = $this->relationshipLinkage($model, $request, $resolver);
-        if ($this->queriedBy !== null) {
-            // The linkage renders only where the document is this relationship's own, so
-            // the closure runs then and never for a parent's document.
-            $relationship
-                ->setStoredMembersAsCallable(fn(): array => $this->storedMembers($model, $request, $resolver, $linkage), $serializer)
-                ->omitDataWhenNotIncluded();
-        } elseif ($this->storesIdentifiers()) {
+        if ($this->storesIdentifiers()) {
             $relationship->setStoredMembers($this->storedMembers($model, $request, $resolver, $linkage), $serializer);
         } elseif ($linkage !== null) {
             $relationship->setData($linkage->data, $serializer);
