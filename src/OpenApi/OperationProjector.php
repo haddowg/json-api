@@ -261,9 +261,9 @@ final class OperationProjector
     }
 
     /**
-     * Marks a queried relation's relationship read with `x-mcp.parentLinkage: false`: a
-     * parent's document never renders the relation's `data`, so an MCP server points the
-     * parent's slot at this operation's linkage. A declared `x-mcp` object keeps its members
+     * Marks a queried relation's relationship and related reads with
+     * `x-mcp.parentLinkage: false`: a parent's document never renders the relation's `data`,
+     * so an MCP server points the parent's slot at whichever of the two it has. A declared `x-mcp` object keeps its members
      * and wins on `parentLinkage`; any other declared value, such as `false`, stays as it is.
      *
      * @param array<string, mixed> $extensions
@@ -284,7 +284,7 @@ final class OperationProjector
      * Stamps the type's declared vendor extensions on each of its operations: the
      * type-wide set everywhere, then a CRUD operation's own set, then the set declared
      * under the operation's name, each merged over the last. A queried relation's
-     * relationship read then gains `x-mcp.parentLinkage: false`
+     * relationship and related reads then gain `x-mcp.parentLinkage: false`
      * ({@see withParentLinkage()}).
      *
      * @param list<EnumeratedOperation> $operations
@@ -308,7 +308,7 @@ final class OperationProjector
                 $name = $enumerated->key->name();
                 $known[$name] = true;
                 $extensions = [...$extensions, ...VendorExtensions::normalise($named[$name] ?? [])];
-                if ($enumerated->key->kind === OperationKind::FetchRelationship && $enumerated->relation !== null && RelationFacts::queriesMembers($enumerated->relation)) {
+                if (\in_array($enumerated->key->kind, [OperationKind::FetchRelationship, OperationKind::FetchRelated], true) && $enumerated->relation !== null && RelationFacts::queriesMembers($enumerated->relation)) {
                     $extensions = self::withParentLinkage($extensions);
                 }
             }
