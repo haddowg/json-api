@@ -26,7 +26,7 @@ use PHPUnit\Framework\TestCase;
  * A `MorphToMany` declared with `queriedBy()` keeps an identified relation's relationship
  * endpoint, with every filter and sort it declares, while its relationship object in a
  * parent's document neither shows nor describes `data`, and its relationship read tells an
- * MCP server so with `x-mcp.parentLinkage: false`.
+ * MCP server so with `x-mcp.parentLinkage: false`, as does its related read.
  */
 #[CoversClass(OpenApiProjector::class)]
 #[CoversClass(\haddowg\JsonApi\OpenApi\OperationProjector::class)]
@@ -122,19 +122,48 @@ final class QueriedMembersProjectionTest extends TestCase
         self::assertSame($emitted, $this->arrAt($document, 'paths', '/articles/{id}/relationships/options', 'get')['x-mcp'] ?? null);
     }
 
+    #[Test]
+    public function aRelationExposingOnlyItsRelatedEndpointCarriesTheMarkerThere(): void
+    {
+        $document = $this->document(queried: true, relatedEndpoint: true, relationshipEndpoint: false);
+
+        self::assertArrayNotHasKey('/articles/{id}/relationships/options', $this->arrAt($document, 'paths'));
+        self::assertSame(['parentLinkage' => false], $this->arrAt($document, 'paths', '/articles/{id}/options', 'get', 'x-mcp'));
+    }
+
+    #[Test]
+    public function bothReadsCarryTheMarkerWhenBothAreExposed(): void
+    {
+        $document = $this->document(queried: true, relatedEndpoint: true);
+
+        self::assertSame(['parentLinkage' => false], $this->arrAt($document, 'paths', '/articles/{id}/relationships/options', 'get', 'x-mcp'));
+        self::assertSame(['parentLinkage' => false], $this->arrAt($document, 'paths', '/articles/{id}/options', 'get', 'x-mcp'));
+        self::assertArrayNotHasKey('x-mcp', $this->arrAt($this->document(queried: false, relatedEndpoint: true), 'paths', '/articles/{id}/options', 'get'));
+    }
+
+    #[Test]
+    #[DataProvider('declaredMcp')]
+    public function aDeclaredXMcpOnTheRelatedReadMergesTheSameWay(mixed $declared, mixed $emitted): void
+    {
+        $document = $this->document(queried: true, named: ['fetchRelated.options' => ['x-mcp' => $declared]], relatedEndpoint: true, relationshipEndpoint: false);
+
+        self::assertSame($emitted, $this->arrAt($document, 'paths', '/articles/{id}/options', 'get')['x-mcp'] ?? null);
+    }
+
     /**
      * @param array<string, array<string, mixed>> $named extensions declared by operation name
      *
      * @return array<array-key, mixed>
      */
-    private function document(bool $queried, array $named = []): array
+    private function document(bool $queried, array $named = [], bool $relatedEndpoint = false, bool $relationshipEndpoint = true): array
     {
         $relation = new FakeRelationMetadata(
             'options',
             ['people', 'robots'],
             true,
             includable: false,
-            relatedEndpoint: false,
+            relatedEndpoint: $relatedEndpoint,
+            relationshipEndpoint: $relationshipEndpoint,
             countable: true,
             pageSchema: PagePaginator::make()->describePageSchema(),
             filters: [Where::make('search')->example('north')->build()],

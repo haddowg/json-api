@@ -479,7 +479,7 @@ A relation declared with [`queriedBy()`](relations.md#querying-the-members-with-
 projects the same endpoint, its `filter[<key>]` and `sort` parameters being every filter and
 sort the relation declares, which metadata reports from `filters()` and `sorts()`. Its
 relationship object in a parent's document carries no example and says that it renders no
-`data`, and a parent's example document shows its links only. Its relationship read carries
+`data`, and a parent's example document shows its links only. Its relationship and related reads carry
 [`x-mcp: {"parentLinkage": false}`](#queried-linkage-for-mcp-servers-x-mcp). Metadata says so
 through `DeclaresQueriedMembers`.
 
@@ -2334,20 +2334,21 @@ as `maximum`. See [In OpenAPI](pagination.md#in-openapi) on the pagination page.
 ### Queried linkage for MCP servers: `x-mcp`
 
 A [`queriedBy()`](relations.md#querying-the-members-with-a-closure) relation renders its
-linkage only on its own relationship endpoint, never as `data` in a parent's document. Its
-relationship read, `GET /{type}/{id}/relationships/{rel}`, says so to an MCP server built
-from the document:
+linkage only on its own endpoints, never as `data` in a parent's document. Its relationship
+read, `GET /{type}/{id}/relationships/{rel}`, and its related read, `GET /{type}/{id}/{rel}`,
+each say so to an MCP server built from the document:
 
 ```json
 "x-mcp": { "parentLinkage": false }
 ```
 
 [json-api-mcp](https://haddowg.github.io/json-api-ts/mcp/) reads it to point the parent read
-tool's slot for the relation at this operation rather than at a `data` member that never
-arrives. No other operation carries it, and a relation without `queriedBy()` never does.
+tool's slot for the relation at whichever of the two reads the relation exposes, rather
+than at a `data` member that never arrives. No other operation carries it, and a relation
+without `queriedBy()` never does.
 
-An `x-mcp` your adapter declares for the same operation, keyed `fetchRelationship.<rel>`
-among the operation extensions, merges with it:
+An `x-mcp` your adapter declares for either read, keyed `fetchRelationship.<rel>` or
+`fetchRelated.<rel>` among the operation extensions, merges with it:
 
 - an object keeps its members and gains `parentLinkage: false`, unless it sets
   `parentLinkage` itself, which wins;
