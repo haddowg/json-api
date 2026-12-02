@@ -628,7 +628,7 @@ final class ContractWitnessServer
                 // Linkage rendered every time the relationship is: their relationship objects
                 // require `data`.
                 ...($renderedLinkage ? [
-                    new FakeRelationMetadata('coAuthors', ['people'], true),
+                    new FakeRelationMetadata('coAuthors', ['people'], true, pageSchema: PagePaginator::make()->describePageSchema()),
                     FakeRelationMetadata::identifiedMorphToMany('mentions', ['people', 'images']),
                 ] : []),
             ],

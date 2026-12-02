@@ -2494,7 +2494,8 @@ final class OpenApiProjector
             ->withProperty('links', Schema::ref(ComponentNaming::schemaRef(LinkSchemaProjector::RELATIONSHIP_LINKS)))
             ->withProperty('data', $this->linkageData($relation, $relBase, writing: false))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'));
-        if (RelationFacts::alwaysRendersData($server, $owner, $relation)) {
+        $rendersData = RelationFacts::alwaysRendersData($server, $owner, $relation);
+        if ($rendersData) {
             $schema = $schema->withRequired(['data']);
         }
 
@@ -2514,7 +2515,7 @@ final class OpenApiProjector
         }
 
         return RelationFacts::pagesLinkageData($relation)
-            ? $schema->withDescription(\trim(($schema->description() ?? '') . ' ' . RelationFacts::FIRST_PAGE_LINKAGE))
+            ? $schema->withDescription(\trim(($schema->description() ?? '') . ' ' . ($rendersData ? RelationFacts::RENDERED_FIRST_PAGE_LINKAGE : RelationFacts::FIRST_PAGE_LINKAGE)))
             : $schema;
     }
 

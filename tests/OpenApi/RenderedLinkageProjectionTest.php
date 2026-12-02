@@ -10,6 +10,7 @@ use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\OpenApi\RelationFacts;
+use haddowg\JsonApi\Pagination\PagePaginator;
 use haddowg\JsonApi\Resource\Field\BelongsTo;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\Field\HasMany;
@@ -73,6 +74,18 @@ final class RenderedLinkageProjectionTest extends TestCase
             self::assertArrayNotHasKey('required', $object);
             self::assertLessThan(GeneratorContract::RENDERED_LINKAGE, $this->arrAt($document, 'info', 'x-generator')['contract'] ?? null);
         }
+    }
+
+    #[Test]
+    public function aPagedRelationshipObjectRequiringDataDescribesItsDataAsAlwaysThere(): void
+    {
+        $paged = static fn(): FakeRelationMetadata => new FakeRelationMetadata('members', ['people'], true, pageSchema: PagePaginator::make()->describePageSchema());
+
+        $required = $this->arrAt($this->document([HasMany::make('members', 'people')->withData()->build()], $paged(), false), 'components', 'schemas', 'ArticlesMembersRelationship');
+        $optional = $this->arrAt($this->document([HasMany::make('members', 'people')->build()], $paged(), false), 'components', 'schemas', 'ArticlesMembersRelationship');
+
+        self::assertSame(RelationFacts::RENDERED_FIRST_PAGE_LINKAGE, $required['description'] ?? null);
+        self::assertSame(RelationFacts::FIRST_PAGE_LINKAGE, $optional['description'] ?? null);
     }
 
     #[Test]
