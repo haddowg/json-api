@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata;
 
+use haddowg\JsonApi\Collection\CollectionResult;
 use haddowg\JsonApi\Exception\ClassListErrorSource;
 use haddowg\JsonApi\Exception\ErrorScope;
 use haddowg\JsonApi\Exception\ScopedErrorSource;
@@ -211,8 +212,9 @@ final class ContractWitnessServer
      *                                  holding a const, which the baseline witness leaves out too
      * @param bool $renderedLinkage whether articles declare a `withData()` to-many and an
      *                              identified `MorphToMany` no caller can be refused, whose
-     *                              relationship objects require `data`, which the baseline
-     *                              witness leaves out too
+     *                              relationship objects require `data`, and a queried
+     *                              `MorphToMany`, which never renders it on a parent, all of
+     *                              which the baseline witness leaves out too
      */
     public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true): ServerMetadataInterface
     {
@@ -366,6 +368,7 @@ final class ContractWitnessServer
                 ...($renderedLinkage ? [
                     HasMany::make('coAuthors', 'people')->withData()->build(),
                     MorphToMany::make('mentions', ['people', 'images'])->identifiedBy(static fn(): array => [])->build(),
+                    MorphToMany::make('citations', ['people', 'images'])->queriedBy(static fn(): CollectionResult => new CollectionResult([]))->build(),
                 ] : []),
                 ...($combinedConstraints ? [
                     Str::make('reference')->nullable()->pattern('^[A-Z]')->pattern('[0-9]$')
@@ -626,10 +629,12 @@ final class ContractWitnessServer
                 // only the replacement is routed.
                 ...($fixedMembership ? [new FakeRelationMetadata('contributors', ['people'], true, allowsAdd: false, allowsRemove: false, fixesMembership: true)] : []),
                 // Linkage rendered every time the relationship is: their relationship objects
-                // require `data`.
+                // require `data`. A queried relation never renders it on a parent, so its
+                // relationship read carries `x-mcp.parentLinkage: false` instead.
                 ...($renderedLinkage ? [
                     new FakeRelationMetadata('coAuthors', ['people'], true, pageSchema: PagePaginator::make()->describePageSchema()),
                     FakeRelationMetadata::identifiedMorphToMany('mentions', ['people', 'images']),
+                    new FakeRelationMetadata('citations', ['people', 'images'], true, includable: false, relatedEndpoint: false, pageSchema: PagePaginator::make()->describePageSchema(), polymorphic: true, identifiesMembers: true, queried: true),
                 ] : []),
             ],
             tags: ['Articles'],
