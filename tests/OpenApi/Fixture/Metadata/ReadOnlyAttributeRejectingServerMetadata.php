@@ -19,7 +19,7 @@ use haddowg\JsonApi\Scope\ScopeTable;
  * read-only attributes in write bodies. It passes through any operation scopes and
  * method-not-allowed rendering the inner metadata declares.
  */
-final readonly class ReadOnlyAttributeRejectingServerMetadata implements DeclaresReadOnlyAttributeRejection, DeclaresOperationScopeTable, DeclaresMethodNotAllowed, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth
+final readonly class ReadOnlyAttributeRejectingServerMetadata implements DeclaresReadOnlyAttributeRejection, DeclaresOperationScopeTable, DeclaresMethodNotAllowed, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
 {
     use ForwardsRuntimeFacts;
 

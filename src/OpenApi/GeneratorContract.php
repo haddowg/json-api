@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty-two scoped
+ * is warned only by the documents that contain it. There are thirty-three scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -77,9 +77,10 @@ namespace haddowg\JsonApi\OpenApi;
  * declaring its top-level `meta` ({@see TYPED_DOCUMENT_META}), a `fields[<type>]`
  * parameter accepting single keys of an attribute ({@see NESTED_FIELDSETS}), a declared
  * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META}),
- * an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}) and a
+ * an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}), a
  * value whose repeated constraints hold through more than one condition
- * ({@see COMBINED_CONSTRAINTS}).
+ * ({@see COMBINED_CONSTRAINTS}) and a to-many relationship object requiring its `data`
+ * ({@see RENDERED_LINKAGE}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -94,7 +95,7 @@ final class GeneratorContract
      * per release; see the class docblock for what warrants it and `docs/openapi.md`
      * for the discipline around it.
      */
-    public const CONTRACT = 49;
+    public const CONTRACT = 50;
 
     /**
      * The contract a document carries when it uses none of the scoped structures below:
@@ -433,6 +434,18 @@ final class GeneratorContract
     public const COMBINED_CONSTRAINTS = 49;
 
     /**
+     * The contract that introduced rendered linkage: a to-many's relationship object lists
+     * `data` in its `required` when a parent's document renders the relation's linkage every
+     * time it renders the relationship, as a `withData()` relation or a `MorphToMany`
+     * identified by stored pairs does when no caller can be refused its data. Every other
+     * relationship object may carry its `links` alone, so a generator that types every
+     * to-many's members as present is wrong for a lazy relation, and one that types none as
+     * present has no way to tell the rest apart. A document carries it only when some
+     * relationship object requires its `data`.
+     */
+    public const RENDERED_LINKAGE = 50;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -470,6 +483,7 @@ final class GeneratorContract
         bool $typedRequestMeta = false,
         bool $narrowedEnums = false,
         bool $combinedConstraints = false,
+        bool $renderedLinkage = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -505,6 +519,7 @@ final class GeneratorContract
             $typedRequestMeta ? self::TYPED_REQUEST_META : self::BASELINE,
             $narrowedEnums ? self::NARROWED_ENUMS : self::BASELINE,
             $combinedConstraints ? self::COMBINED_CONSTRAINTS : self::BASELINE,
+            $renderedLinkage ? self::RENDERED_LINKAGE : self::BASELINE,
         )];
     }
 }
