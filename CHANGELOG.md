@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.30.0](https://github.com/haddowg/json-api/compare/v2.29.0...v2.30.0) (2026-12-02)
+
+
+### Features
+
+* mark a queried relation's related read for MCP servers too ([#475](https://github.com/haddowg/json-api/issues/475)) ([7442bd1](https://github.com/haddowg/json-api/commit/7442bd19bbd9ccfb26a66af976920f9ca6e8aebd))
+* mark a to-many relationship object that always renders its data with required data (generator contract 50); a document with a withData() or identified to-many relation that no caller can be refused now declares contract 50 and needs a code generator that accepts it, and that relation's write body requires data ([fba063d](https://github.com/haddowg/json-api/commit/fba063d463e8f44dd3b45a2b5465a4fdafafc67d))
+* page a polymorphic to-many through a queriedBy() closure ([#469](https://github.com/haddowg/json-api/issues/469)) ([7f93243](https://github.com/haddowg/json-api/commit/7f93243726a7de15ad574bc554f625a0f35c965f))
+* tell an MCP server a queried relation's parent never renders data ([#474](https://github.com/haddowg/json-api/issues/474)) ([3b6d9e3](https://github.com/haddowg/json-api/commit/3b6d9e3d911b1fc308bd178fdcb02f9b0586857f))
+
+
+### Bug Fixes
+
+* ask the linkage seam for a queried relation only on its own document ([#471](https://github.com/haddowg/json-api/issues/471)) ([92a9fa3](https://github.com/haddowg/json-api/commit/92a9fa310be99c27d57aa4916c248d82dc9b804d))
+* refuse a cursor paginator on a queriedBy() relation ([#472](https://github.com/haddowg/json-api/issues/472)) ([a3bb394](https://github.com/haddowg/json-api/commit/a3bb394db96d6e98cc0b59a865a09db83ac9bbed))
+
 ## [2.29.0](https://github.com/haddowg/json-api/compare/v2.28.0...v2.29.0) (2026-12-01)
 
 
