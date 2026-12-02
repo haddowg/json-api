@@ -196,9 +196,7 @@ final class OperationProjector
             $paths[$operation->path] = $item->withOperation($operation->method, $this->operation($type, $operation, $server));
         }
 
-        if ($type instanceof DeclaresOperationExtensions || $type instanceof DeclaresNamedOperationExtensions) {
-            $paths = $this->withDeclaredExtensions($type, $operations, $paths);
-        }
+        $paths = $this->withDeclaredExtensions($type, $operations, $paths);
 
         return $this->withDeprecations($type, $operations, $paths);
     }
@@ -263,9 +261,31 @@ final class OperationProjector
     }
 
     /**
+     * Marks a queried relation's relationship read with `x-mcp.parentLinkage: false`: a
+     * parent's document never renders the relation's `data`, so an MCP server points the
+     * parent's slot at this operation's linkage. A declared `x-mcp` object keeps its members
+     * and wins on `parentLinkage`; any other declared value, such as `false`, stays as it is.
+     *
+     * @param array<string, mixed> $extensions
+     *
+     * @return array<string, mixed>
+     */
+    private static function withParentLinkage(array $extensions): array
+    {
+        $declared = $extensions['x-mcp'] ?? [];
+        if (\is_array($declared)) {
+            $extensions['x-mcp'] = ['parentLinkage' => false, ...$declared];
+        }
+
+        return $extensions;
+    }
+
+    /**
      * Stamps the type's declared vendor extensions on each of its operations: the
      * type-wide set everywhere, then a CRUD operation's own set, then the set declared
-     * under the operation's name, each merged over the last.
+     * under the operation's name, each merged over the last. A queried relation's
+     * relationship read then gains `x-mcp.parentLinkage: false`
+     * ({@see withParentLinkage()}).
      *
      * @param list<EnumeratedOperation> $operations
      * @param array<string, PathItem>   $paths
@@ -288,6 +308,9 @@ final class OperationProjector
                 $name = $enumerated->key->name();
                 $known[$name] = true;
                 $extensions = [...$extensions, ...VendorExtensions::normalise($named[$name] ?? [])];
+                if ($enumerated->key->kind === OperationKind::FetchRelationship && $enumerated->relation !== null && RelationFacts::queriesMembers($enumerated->relation)) {
+                    $extensions = self::withParentLinkage($extensions);
+                }
             }
 
             // An action's own extensions are already on its operation, and win.
