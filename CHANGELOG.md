@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.31.0](https://github.com/haddowg/json-api/compare/v2.30.0...v2.31.0) (2026-12-03)
+
+
+### Features
+
+* run identifierMeta() on a MorphTo's stored-pair linkage ([#476](https://github.com/haddowg/json-api/issues/476)) ([63bb283](https://github.com/haddowg/json-api/commit/63bb28322a38cc1bf7e4324c847acdbe8c7ae6a8))
+
 ## [2.30.0](https://github.com/haddowg/json-api/compare/v2.29.0...v2.30.0) (2026-12-02)
 
 
