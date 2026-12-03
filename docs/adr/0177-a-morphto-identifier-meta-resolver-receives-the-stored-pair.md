@@ -1,0 +1,3 @@
+# A MorphTo's identifier meta resolver receives its stored pair, never the target
+
+A `MorphTo` declared with `identifiedBy()` or `identifiedByColumns()` renders its linkage without loading the target (ADR 0078), so its `identifierMeta()` resolver receives an `IdentifiedMember` holding the type and id the pair stores, with no target and no row, as an identified `MorphToMany`'s resolver already does (ADR 0105). It gets the pair even when the request includes the relation and the target has been read, so an identifier's `meta` never changes with `?include`, and the stored id rather than the encoded wire id, so a resolver reads the same value whichever kind of stored-pair relation it sits on.

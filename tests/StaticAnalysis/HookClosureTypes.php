@@ -72,7 +72,13 @@ final class HookClosureTypes
                 ]),
             BelongsTo::make('owner', 'people')->extractUsing(static fn(?\DateTimeImmutable $model): mixed => $model?->getTimezone()),
             MorphTo::make('subject', ['albums', 'artists'])
-                ->identifiedBy(static fn(array $row): ?array => isset($row['type'], $row['id']) ? [(string) $row['type'], 1] : null),
+                ->identifiedBy(static fn(array $row): ?array => isset($row['type'], $row['id']) ? [(string) $row['type'], 1] : null)
+                ->identifierMeta(static fn(array $row, IdentifiedMember $related, JsonApiRequestInterface $request): array => [
+                    'primary' => ($row['primary'] ?? null) === $related->type . ':' . $related->id,
+                ]),
+            MorphTo::make('columnSubject', ['albums', 'artists'])
+                ->identifiedByColumns(type: 'subjectType', id: 'subjectId')
+                ->identifierMeta(static fn(\ArrayObject $model, IdentifiedMember $related): array => ['row' => $related->row === null]),
             MorphToMany::make('subjects', ['albums', 'artists'])
                 ->identifiedBy(static fn(\ArrayObject $model): array => []),
             MorphToMany::make('queriedSubjects', ['albums', 'artists'])

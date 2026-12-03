@@ -89,8 +89,9 @@ abstract class AbstractRelationship
     /**
      * A per-relation resolver contributing `meta` to each resource identifier this
      * relationship renders in its linkage, bound by the owning relation to the
-     * parent model + request so it need only receive the related object. `null`
-     * when the owning relation declared no identifier meta. {@see transformResourceIdentifier()}
+     * parent model + request so it need only receive the related object, or the
+     * {@see IdentifiedMember} of a stored pair. `null` when the owning relation declared
+     * no identifier meta. {@see transformResourceIdentifier()}
      * merges its result onto the built identifier, the resolver winning on a
      * top-level key collision with the related resource's own meta.
      *
@@ -111,6 +112,12 @@ abstract class AbstractRelationship
      * @var array{type: string, id: string}|null
      */
     protected ?array $storedIdentifier = null;
+
+    /**
+     * The stored pair {@see $storedIdentifier} renders, as the identifier meta resolver
+     * receives it: the type and id the pair stores, with no target.
+     */
+    protected ?IdentifiedMember $storedMember = null;
 
     /**
      * The members a to-many renders as its linkage without reading their targets, in
@@ -300,6 +307,7 @@ abstract class AbstractRelationship
         $this->isCallableData = false;
         $this->resource = $resource;
         $this->storedIdentifier = null;
+        $this->storedMember = null;
         $this->storedMembers = null;
 
         return $this;
@@ -314,25 +322,28 @@ abstract class AbstractRelationship
         $this->isCallableData = true;
         $this->resource = $resource;
         $this->storedIdentifier = null;
+        $this->storedMember = null;
         $this->storedMembers = null;
 
         return $this;
     }
 
     /**
-     * Renders the linkage as `$type` and `$id` without reading the target. `$target`
-     * runs only when the relationship is included, to supply the object `included`
-     * renders; `$resource` is the serializer for `$type`.
+     * Renders the linkage as `$type` and the wire `$id` without reading the target.
+     * `$target` runs only when the relationship is included, to supply the object
+     * `included` renders; `$resource` is the serializer for `$type`. `$member` is the
+     * stored pair the identifier meta resolver receives, defaulting to `$type` and `$id`.
      *
      * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphTo} for a relation
      *           declared with `identifiedBy()`.
      *
      * @return $this
      */
-    public function setStoredIdentifier(string $type, string $id, callable $target, SerializerInterface $resource): static
+    public function setStoredIdentifier(string $type, string $id, callable $target, SerializerInterface $resource, ?IdentifiedMember $member = null): static
     {
         $this->setDataAsCallable($target, $resource);
         $this->storedIdentifier = ['type' => $type, 'id' => $id];
+        $this->storedMember = $member ?? new IdentifiedMember($type, $id);
 
         return $this;
     }
@@ -652,14 +663,17 @@ abstract class AbstractRelationship
 
     /**
      * The linkage for a {@see setStoredIdentifier()} relationship: the stored `type`
-     * and `id`, read without the target.
+     * and `id`, read without the target. The identifier meta resolver receives the
+     * stored pair as an {@see IdentifiedMember}, never the target, so its meta is the
+     * same whether or not the request includes the relationship; it merges as
+     * {@see transformResourceIdentifier()} merges it.
      *
      * @internal
      *
      * @param array{type: string, id: string} $stored
      * @param array<string, mixed>            $defaultRelationships
      *
-     * @return array{type: string, id: string}
+     * @return array{type: string, id: string, meta?: array<string, mixed>}
      */
     protected function transformStoredIdentifier(
         ResourceTransformation $transformation,
@@ -670,6 +684,13 @@ abstract class AbstractRelationship
     ): array {
         if ($this->resource !== null) {
             $this->includeStoredTarget($transformation, $resourceTransformer, $data, $stored['type'], $this->resource, fn(): mixed => $this->getData(), $defaultRelationships);
+        }
+
+        if ($this->identifierMeta !== null) {
+            $contributed = ($this->identifierMeta)($this->storedMember ?? new IdentifiedMember($stored['type'], $stored['id']));
+            if ($contributed !== []) {
+                $stored['meta'] = $contributed;
+            }
         }
 
         return $stored;

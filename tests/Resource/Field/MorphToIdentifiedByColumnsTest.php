@@ -114,15 +114,14 @@ final class MorphToIdentifiedByColumnsTest extends TestCase
     }
 
     #[Test]
-    public function itCannotBeDeclaredWithIdentifierMeta(): void
+    public function itCanBeDeclaredWithIdentifierMeta(): void
     {
-        $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('identifiedByColumns() with identifierMeta()');
-
-        MorphTo::make('subject', ['rfps'])
+        $relation = MorphTo::make('subject', ['rfps'])
             ->identifiedByColumns('subjectType', 'subjectId')
             ->identifierMeta(static fn(): array => [])
             ->build();
+
+        self::assertNotNull($relation->identifierColumns());
     }
 
     #[Test]

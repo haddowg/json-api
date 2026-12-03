@@ -575,6 +575,13 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
      * this describes the *link* from this parent and so can only be expressed here,
      * on the owning relation.
      *
+     * On a relation whose linkage renders from stored pairs without loading the target
+     * (a `MorphTo` declared with `identifiedBy()` or `identifiedByColumns()`, a
+     * `MorphToMany` declared with `identifiedBy()` or `identifiedByRows()`), `$related` is
+     * an {@see \haddowg\JsonApi\Schema\Relationship\IdentifiedMember}: the type and id
+     * the pair stores, before any id encoder, not the target. A `MorphTo` passes it with no target and no row, also
+     * when the request includes the relation, so its meta does not depend on `?include`.
+     *
      * The returned meta is merged onto whatever the identifier already carries, with
      * this resolver winning on a top-level key collision. Returning `[]` emits no
      * `meta` member. It does not affect the related resource object rendered into

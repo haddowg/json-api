@@ -50,8 +50,9 @@ final class MorphToBuilder extends AbstractRelationBuilder
      * supplies one, otherwise the relation's usual read. A type the relation does not
      * declare is a `\LogicException`.
      *
-     * It changes reads only; `fillUsing()` and the default write are unchanged. It
-     * cannot be combined with {@see identifierMeta()}, whose resolver needs the
+     * It changes reads only; `fillUsing()` and the default write are unchanged. An
+     * {@see identifierMeta()} resolver receives the pair as an
+     * {@see \haddowg\JsonApi\Schema\Relationship\IdentifiedMember} in place of the
      * target.
      *
      * Prefer {@see identifiedByColumns()} when the pair lives in two fields of the
@@ -88,7 +89,7 @@ final class MorphToBuilder extends AbstractRelationBuilder
      * {@see identifiedBy()} closure, and a
      * {@see \haddowg\JsonApi\Resource\Filter\WhereMorph} filter compares them. It
      * changes reads only; `fillUsing()` and the default write are unchanged. It cannot be
-     * combined with {@see identifiedBy()} or {@see identifierMeta()}.
+     * combined with {@see identifiedBy()}.
      *
      * @param array<array-key, string> $typeMap stored type => JSON:API type
      *
@@ -107,14 +108,6 @@ final class MorphToBuilder extends AbstractRelationBuilder
         $identifiedBy = $columns === null
             ? $this->identifiedBy
             : static fn(mixed $parent): ?array => $columns->pair($parent);
-
-        if ($identifiedBy !== null && $this->identifierMetaResolver !== null) {
-            throw new \LogicException(\sprintf(
-                'MorphTo relation "%s" cannot combine %s with identifierMeta(): its linkage renders without the target the identifier meta resolver receives.',
-                $this->name,
-                $columns === null ? 'identifiedBy()' : 'identifiedByColumns()',
-            ));
-        }
 
         return new MorphTo($this->fieldState(), $this->relationState(), $identifiedBy, $columns);
     }

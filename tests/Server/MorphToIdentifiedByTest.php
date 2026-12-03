@@ -300,15 +300,15 @@ final class MorphToIdentifiedByTest extends TestCase
     }
 
     #[Test]
-    public function identifierMetaCannotBeCombinedWithIdentifiedBy(): void
+    public function identifierMetaCombinesWithIdentifiedBy(): void
     {
-        $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('identifierMeta()');
-
-        MorphTo::make('target', ['agencies'])
+        $relation = MorphTo::make('target', ['agencies'])
             ->identifiedBy(static fn(): ?array => null)
-            ->identifierMeta(static fn(): array => [])
+            ->identifierMeta(static fn(): array => [], [Str::make('role')])
             ->build();
+
+        self::assertTrue($relation->storesIdentifiers());
+        self::assertCount(1, $relation->identifierMetaFields());
     }
 
     private static function relation(): MorphTo
