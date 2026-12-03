@@ -532,9 +532,33 @@ empty pair renders nothing. Writes are unaffected, so `fillUsing()` still owns t
 and so is the OpenAPI document.
 
 An identified relation is never [lazy](#lazy-linkage-and-withdata): the pair costs no
-load, so it emits `data` whatever the load-state predicate says. It can't be combined
-with [`identifierMeta()`](#identifier-meta--parent-aware-per-relation-meta), whose
-resolver needs the target, and its identifiers carry `type` and `id` only.
+load, so it emits `data` whatever the load-state predicate says.
+
+An [`identifierMeta()`](#identifier-meta--parent-aware-per-relation-meta) resolver on it
+receives an `IdentifiedMember` as `$related` instead of the target: the type and id the
+pair stores, before any id encoder, and no row. Its `target` is the object the host
+supplied through its `ToOneRelationshipLinkageInterface` when there is one, as on an
+identified `MorphToMany`, and `null` otherwise. Core never loads the target to fill it in:
+when the request includes the relation, the target core reads renders into `included`
+but the resolver doesn't see it, so the identifier's `meta` is the same with or without
+`?include`. Whether a host supplies targets depends on the adapter, so a resolver that
+reads `target` can see a different value from one adapter to another. Keying the meta on
+the pair's `type` and `id` gives the same result everywhere:
+
+```php
+use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
+
+MorphTo::make('target', ['advertisers', 'agencies'])
+    ->identifiedBy(static fn(mixed $campaign): ?array => $campaign instanceof Campaign && $campaign->targetId !== null
+        ? [$campaign->targetType, $campaign->targetId]
+        : null)
+    ->identifierMeta(
+        static fn(Campaign $campaign, IdentifiedMember $target, $request): array => [
+            'primary' => $campaign->isPrimary($target->type, $target->id),
+        ],
+        fields: [Boolean::make('primary')->guaranteed()],
+    ),
+```
 
 #### Declaring the pair's fields with `identifiedByColumns()`
 
@@ -585,7 +609,6 @@ The build refuses these declarations:
 | a field that is empty or a dotted path | name a field of the parent itself |
 | the same field for the type and the id | they are two fields |
 | a `typeMap` value that isn't a declared type | every stored value maps to one of the relation's types |
-| `identifierMeta()` with `identifiedByColumns()` | its resolver needs the target |
 
 Keep `identifiedBy()` for storage two fields can't describe. A data layer can't compare a
 closure in a query, so a `WhereMorph` needs `identifiedByColumns()` on the Doctrine and
@@ -1110,8 +1133,8 @@ Declared members close the identifier's `meta`: the projection gives the object
 relation, and an adapter's debug check flags a member the resolver returns that the fields do
 not name. An `AdditionalProperties::make()` entry among `fields:` opens it, typed by its
 `of()` field when one is given. Since the resolver supplies every value, the entry takes no
-hook. A relation that passes no `fields:` keeps an open `meta`. `MorphTo` and `MorphToMany` accept them too, unless declared with
-`identifiedBy()`, which cannot take `identifierMeta()` at all.
+hook. A relation that passes no `fields:` keeps an open `meta`. `MorphTo` and `MorphToMany` accept them too, including
+those whose linkage renders from stored pairs.
 
 This is distinct from the relationship object's own `meta` (the `meta` sibling of
 `data`/`links`, e.g. a countable relation's `meta.total`) — that describes the

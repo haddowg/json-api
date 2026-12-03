@@ -9,6 +9,7 @@ use haddowg\JsonApi\Resource\Field\Internal\StoredPair;
 use haddowg\JsonApi\Resource\Field\Internal\ToOneTarget;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
 use haddowg\JsonApi\Schema\Relationship\AbstractRelationship;
+use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
 use haddowg\JsonApi\Schema\Relationship\ToOneRelationshipLinkage;
 use haddowg\JsonApi\Serializer\SerializerInterface;
 
@@ -246,6 +247,7 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
             StoredPair::wireId($serializer, $type, $id, $resolver),
             $supplied !== null ? static fn(): mixed => $supplied->target : fn(): mixed => $this->relatedValue($model, $request, $this->state->name),
             $serializer,
+            new IdentifiedMember($type, $id, $supplied !== null && \is_object($supplied->target) ? $supplied->target : null),
         );
     }
 

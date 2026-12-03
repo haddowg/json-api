@@ -12,6 +12,7 @@ use haddowg\JsonApi\OpenApi\RelationFacts;
 use haddowg\JsonApi\Resource\Field\Boolean;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Integer;
+use haddowg\JsonApi\Resource\Field\MorphTo;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
@@ -106,6 +107,32 @@ final class IdentifierMetaProjectionTest extends TestCase
         self::assertSame(
             ['type' => 'object', 'properties' => ['meta' => ['$ref' => '#/components/schemas/ArticlesSubjectsIdentifierMeta']]],
             $this->arrAt($items, 'allOf', '1'),
+        );
+    }
+
+    #[Test]
+    public function aMorphToRenderedFromAStoredPairTypesItsDeclaredMeta(): void
+    {
+        $morphTo = MorphTo::make('subject', ['people', 'robots'])
+            ->identifiedByColumns(type: 'subjectType', id: 'subjectId')
+            ->identifierMeta(static fn(): array => [], [Boolean::make('primary')->guaranteed()])
+            ->build();
+
+        $schemas = $this->arrAt($this->document(new FakeRelationMetadata(
+            'subject',
+            ['people', 'robots'],
+            false,
+            polymorphic: true,
+            identifierMetaFields: $morphTo->identifierMetaFields(),
+        )), 'components', 'schemas');
+
+        self::assertSame(
+            ['type' => 'object', 'properties' => ['primary' => ['type' => 'boolean']], 'required' => ['primary'], 'additionalProperties' => false],
+            $this->arrAt($schemas, 'ArticlesSubjectIdentifierMeta'),
+        );
+        self::assertSame(
+            ['type' => 'object', 'properties' => ['meta' => ['$ref' => '#/components/schemas/ArticlesSubjectIdentifierMeta']]],
+            $this->arrAt($schemas, 'ArticlesSubjectRelationship', 'properties', 'data', 'anyOf', '0', 'allOf', '1'),
         );
     }
 
