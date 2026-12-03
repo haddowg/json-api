@@ -247,7 +247,7 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
             StoredPair::wireId($serializer, $type, $id, $resolver),
             $supplied !== null ? static fn(): mixed => $supplied->target : fn(): mixed => $this->relatedValue($model, $request, $this->state->name),
             $serializer,
-            new IdentifiedMember($type, $id),
+            new IdentifiedMember($type, $id, $supplied !== null && \is_object($supplied->target) ? $supplied->target : null),
         );
     }
 

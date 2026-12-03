@@ -13,11 +13,16 @@ use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\IdEncoderInterface;
 use haddowg\JsonApi\Resource\Field\MorphTo;
 use haddowg\JsonApi\Resource\Field\MorphToBuilder;
+use haddowg\JsonApi\Resource\Field\RelationInterface;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Response\DataResponse;
 use haddowg\JsonApi\Response\IdentifierResponse;
 use haddowg\JsonApi\Schema\Relationship\AbstractRelationship;
 use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
+use haddowg\JsonApi\Schema\Relationship\RelationshipLinkage;
+use haddowg\JsonApi\Schema\Relationship\ToOneRelationshipLinkage;
+use haddowg\JsonApi\Serializer\RelationshipLinkageInterface;
+use haddowg\JsonApi\Serializer\ToOneRelationshipLinkageInterface;
 use haddowg\JsonApi\Server\Server;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\ServerRequest;
@@ -87,7 +92,35 @@ final class MorphToStoredPairIdentifierMetaTest extends TestCase
         );
         self::assertSame('Agency 7', $body['included'][0]['attributes']['name'] ?? null);
         self::assertSame(1, MetaCampaignResource::$reads);
-        self::assertNull(MetaCampaignResource::$received['target']?->target);
+    }
+
+    #[Test]
+    public function anIncludedTargetCoreReadsIsNotPassedToTheResolver(): void
+    {
+        $this->get(self::campaign('metaAgencies', 7), 'target');
+
+        $member = MetaCampaignResource::$received['target'] ?? null;
+        self::assertInstanceOf(IdentifiedMember::class, $member);
+        self::assertNull($member->target);
+        self::assertSame(1, MetaCampaignResource::$reads);
+    }
+
+    #[Test]
+    public function aHostSuppliedTargetIsPassedToTheResolver(): void
+    {
+        $agency = (object) ['id' => 7, 'name' => 'Loaded in a batch', 'kind' => 'agency'];
+
+        $body = $this->get(self::campaign('metaAgencies', 7), null, new MetaSuppliedTargetLinkage(ToOneRelationshipLinkage::to($agency)));
+
+        self::assertSame(
+            ['type' => 'metaAgencies', 'id' => '7', 'meta' => ['kind' => 'metaAgencies', 'storedId' => 7]],
+            $body['data']['relationships']['target']['data'],
+        );
+        $member = MetaCampaignResource::$received['target'] ?? null;
+        self::assertInstanceOf(IdentifiedMember::class, $member);
+        self::assertSame($agency, $member->target);
+        self::assertSame(7, $member->id);
+        self::assertSame(0, MetaCampaignResource::$reads);
     }
 
     #[Test]
@@ -150,7 +183,7 @@ final class MorphToStoredPairIdentifierMetaTest extends TestCase
     /**
      * @return array{data: array{relationships: array<string, array<string, mixed>>}, included?: list<array{attributes?: array<string, mixed>}>}
      */
-    private function get(object $campaign, ?string $include): array
+    private function get(object $campaign, ?string $include, ?RelationshipLinkageInterface $seam = null): array
     {
         /** @var array{data: array{relationships: array<string, array<string, mixed>>}, included?: list<array{attributes?: array<string, mixed>}>} */
         return $this->handle(
@@ -158,6 +191,7 @@ final class MorphToStoredPairIdentifierMetaTest extends TestCase
             '/metaCampaigns/1',
             static fn(object $campaign, Server $server): DataResponse => DataResponse::fromResource($campaign, $server->serializerFor('metaCampaigns')),
             $include,
+            $seam,
         );
     }
 
@@ -166,13 +200,14 @@ final class MorphToStoredPairIdentifierMetaTest extends TestCase
      *
      * @return array<string, mixed>
      */
-    private function handle(object $campaign, string $uri, \Closure $respond, ?string $include = null): array
+    private function handle(object $campaign, string $uri, \Closure $respond, ?string $include = null, ?RelationshipLinkageInterface $seam = null): array
     {
         $psr17 = new Psr17Factory();
         $server = Server::make()
             ->register(MetaCampaignResource::class)
             ->register(MetaAgencyResource::class)
-            ->register(MetaAdvertiserResource::class);
+            ->register(MetaAdvertiserResource::class)
+            ->withRelationshipLinkage($seam);
 
         $handler = new class ($campaign, $respond) implements OperationHandlerInterface {
             /**
@@ -313,5 +348,20 @@ final class MetaPrefixedIdEncoder implements IdEncoderInterface
     public function decode(string $wireId): mixed
     {
         return \str_starts_with($wireId, 'adv-') ? \substr($wireId, 4) : null;
+    }
+}
+
+final class MetaSuppliedTargetLinkage implements ToOneRelationshipLinkageInterface
+{
+    public function __construct(private readonly ToOneRelationshipLinkage $target) {}
+
+    public function linkageForRelationship(mixed $model, RelationInterface $relation, JsonApiRequestInterface $request): ?RelationshipLinkage
+    {
+        return null;
+    }
+
+    public function toOneLinkageForRelationship(mixed $model, RelationInterface $relation, JsonApiRequestInterface $request): ?ToOneRelationshipLinkage
+    {
+        return $relation->name() === 'target' ? $this->target : null;
     }
 }

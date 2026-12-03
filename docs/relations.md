@@ -536,9 +536,14 @@ load, so it emits `data` whatever the load-state predicate says.
 
 An [`identifierMeta()`](#identifier-meta--parent-aware-per-relation-meta) resolver on it
 receives an `IdentifiedMember` as `$related` instead of the target: the type and id the
-pair stores, before any id encoder, with no target and no row. That holds when the request includes the
-relation too. The target still renders into `included`, but the resolver never sees it,
-so the identifier's `meta` is the same with or without `?include`:
+pair stores, before any id encoder, and no row. Its `target` is the object the host
+supplied through its `ToOneRelationshipLinkageInterface` when there is one, as on an
+identified `MorphToMany`, and `null` otherwise. Core never loads the target to fill it in:
+when the request includes the relation, the target core reads renders into `included`
+but the resolver doesn't see it, so the identifier's `meta` is the same with or without
+`?include`. Whether a host supplies targets depends on the adapter, so a resolver that
+reads `target` can see a different value from one adapter to another. Keying the meta on
+the pair's `type` and `id` gives the same result everywhere:
 
 ```php
 use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;

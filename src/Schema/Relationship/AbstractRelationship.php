@@ -115,7 +115,7 @@ abstract class AbstractRelationship
 
     /**
      * The stored pair {@see $storedIdentifier} renders, as the identifier meta resolver
-     * receives it: the type and id the pair stores, with no target.
+     * receives it: the type and id the pair stores, with the host-supplied target or none.
      */
     protected ?IdentifiedMember $storedMember = null;
 
@@ -664,8 +664,9 @@ abstract class AbstractRelationship
     /**
      * The linkage for a {@see setStoredIdentifier()} relationship: the stored `type`
      * and `id`, read without the target. The identifier meta resolver receives the
-     * stored pair as an {@see IdentifiedMember}, never the target, so its meta is the
-     * same whether or not the request includes the relationship; it merges as
+     * stored pair as an {@see IdentifiedMember}, carrying a target only when the host
+     * supplied one and never the one read for `included`, so its meta is the same
+     * whether or not the request includes the relationship; it merges as
      * {@see transformResourceIdentifier()} merges it.
      *
      * @internal
