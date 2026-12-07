@@ -7,6 +7,7 @@ namespace haddowg\JsonApi\Tests\Remote;
 use haddowg\JsonApi\Remote\RemoteDescriptorInvalid;
 use haddowg\JsonApi\Remote\RemoteRelation;
 use haddowg\JsonApi\Remote\RemoteTypeImporter;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\ContractWitness;
 use haddowg\JsonApi\Tests\Remote\Fixture\Federation;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -84,6 +85,20 @@ final class RemoteTypeImporterTest extends TestCase
         [$contacts] = (new RemoteTypeImporter())->import($document, ['contacts'], 'crm');
 
         self::assertSame(['targetedBy'], $contacts->partitions);
+    }
+
+    #[Test]
+    public function itReadsThePartitionKeysAPartitionedWitnessStamps(): void
+    {
+        // Articles partition a page-or-cursor menu by categories, each arm stamping the keys;
+        // tags partition their cursor pages by label on the stamp itself.
+        [$articles, $tags] = (new RemoteTypeImporter())->import(ContractWitness::project(), ['articles', 'tags'], 'witness');
+
+        self::assertSame(['categories'], $articles->partitions);
+        self::assertContains('categories', $articles->listFilters);
+        self::assertSame(['strategy' => 'multi', 'default' => 'page'], $articles->paginator);
+        self::assertSame(['label'], $tags->partitions);
+        self::assertSame(['label'], $tags->paginator['partitions'] ?? null);
     }
 
     #[Test]

@@ -269,8 +269,8 @@ final class RemoteTypeImporter
     }
 
     /**
-     * The partition keys the page parameter's `x-paginator` stamp lists, on the stamp
-     * itself or on any strategy of a menu.
+     * The partition keys the page parameter's `x-paginator` stamp lists under `partitions`,
+     * on the stamp itself or, for a menu, on the stamp of each strategy in its `oneOf`.
      *
      * @param array<string, mixed> $page
      *
