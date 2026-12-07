@@ -107,6 +107,7 @@ nav:
       - Relationship Queries profile: profiles/relationship-queries.md
       - Countable profile: profiles/countable.md
       - Nested Fieldsets profile: profiles/nested-fieldsets.md
+      - Partitioned Pages profile: profiles/partitioned-pages.md
   - Server & lifecycle:
       - server.md
       - operations.md

@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Pagination;
 
+use haddowg\JsonApi\Collection\CollectionResult;
+use haddowg\JsonApi\Collection\CursorCollectionResult;
+use haddowg\JsonApi\Collection\PartitionedCollectionResult;
 use haddowg\JsonApi\Exception\CursorMalformed;
+use haddowg\JsonApi\Exception\PagePartitionCursorUnsupported;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Schema\Profile\ProfileInterface;
@@ -35,10 +39,16 @@ use haddowg\JsonApi\Schema\Profile\ProfileInterface;
  * Its {@see kind()} is `cursor`; rename it with {@see withKind()} when composing
  * two cursor strategies in one {@see MultiPaginator} menu.
  *
+ * {@see partitionableBy()} lets a request cut one page per value of a list filter with
+ * `page[partition]`. A cursor marks a row's position in one partition, so a partitioned
+ * page by cursor is the first page of each partition only.
+ *
  * @see https://jsonapi.org/profiles/ethanresnick/cursor-pagination/
  */
-final readonly class CursorPaginator implements PaginatorInterface, SelectableFromMenuInterface
+final readonly class CursorPaginator implements PartitionablePaginatorInterface, SelectableFromMenuInterface
 {
+    use PartitionsPagesTrait;
+
     /**
      * The `page[…]` keys reserved for the cursor tokens; their wire form is
      * `page[after]` / `page[before]`, used for the malformed-cursor error source.
@@ -47,6 +57,9 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
 
     private const string BEFORE_KEY = 'before';
 
+    /**
+     * @param list<string> $partitionKeys the list filter keys a page can be partitioned by
+     */
     public function __construct(
         public int $defaultSize = 15,
         public string $sizeKey = 'size',
@@ -55,6 +68,7 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
         public CursorCodec $codec = new CursorCodec(),
         public string $kind = 'cursor',
         public bool $linksCarryKind = false,
+        public array $partitionKeys = [],
     ) {}
 
     public static function make(): self
@@ -64,12 +78,12 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
 
     public function withDefaultSize(int $defaultSize): self
     {
-        return new self($defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, $this->linksCarryKind);
+        return new self($defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withSizeKey(string $sizeKey): self
     {
-        return new self($this->defaultSize, $sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, $this->linksCarryKind);
+        return new self($this->defaultSize, $sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -79,7 +93,7 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
      */
     public function withMaxPerPage(int $max): self
     {
-        return new self($this->defaultSize, $this->sizeKey, $this->profile, \max(0, $max), $this->codec, $this->kind, $this->linksCarryKind);
+        return new self($this->defaultSize, $this->sizeKey, $this->profile, \max(0, $max), $this->codec, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -89,7 +103,12 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
      */
     public function withKind(string $kind): self
     {
-        return new self($this->defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $kind, $this->linksCarryKind);
+        return new self($this->defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $kind, $this->linksCarryKind, $this->partitionKeys);
+    }
+
+    public function partitionableBy(string ...$keys): static
+    {
+        return new self($this->defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, $this->linksCarryKind, self::normalisePartitionKeys($keys));
     }
 
     /**
@@ -181,6 +200,59 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
     }
 
     /**
+     * The partitioned window around a window with no boundaries: a partitioned page by
+     * cursor is the first page of each partition only.
+     *
+     * @throws PagePartitionCursorUnsupported when a cursor is sent beside a `page[partition]` this strategy accepts
+     */
+    public function partitionedWindow(JsonApiRequestInterface $request): ?PartitionedWindow
+    {
+        $partition = PartitionRequest::key($request);
+        if ($partition !== null && \in_array($partition, $this->partitionKeys, true)) {
+            $pagination = $request->getPagination();
+            foreach ([self::AFTER_KEY, self::BEFORE_KEY] as $key) {
+                if (isset($pagination[$key]) && $pagination[$key] !== '') {
+                    throw new PagePartitionCursorUnsupported("page[$key]");
+                }
+            }
+        }
+
+        return $this->partitionedWindowAround($request, fn(): CursorWindow => new CursorWindow($this->resolveSize($request)));
+    }
+
+    /**
+     * Builds each partition's first page from its result's minted boundary cursors, when it
+     * is a {@see CursorCollectionResult}. A cursor page never counts, so this is
+     * {@see paginatePartitionsWithoutCount()}.
+     */
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
+    {
+        return $this->paginatePartitionsWithoutCount($request, $result, $id);
+    }
+
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
+    {
+        return $this->partitionedPage($request, $result, function (CollectionResult $partition) use ($request, $id): CursorBasedPage {
+            if (!$partition instanceof CursorCollectionResult) {
+                return $this->paginateWithoutCount($request, $partition->items, $partition->hasMore);
+            }
+
+            $items = \is_array($partition->items) ? \array_values($partition->items) : \iterator_to_array($partition->items, false);
+
+            return $this->fromBoundaries(
+                $request,
+                $items,
+                $partition->cursorBefore ?? '',
+                $partition->cursorAfter ?? '',
+                $partition->hasMore,
+                $partition->hasPrevious,
+                $id !== null && $items !== [] ? $id($items[0]) : null,
+                $id !== null && $items !== [] ? $id($items[\array_key_last($items)]) : null,
+            );
+        });
+    }
+
+    /**
      * A cursor (keyset) strategy pages without a total, so it never asks for a
      * `COUNT` on every request. Always `false`; there is no `withCount()` author
      * opt-in. A client's `?withCount=_self_` on a countable collection still counts
@@ -200,7 +272,7 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
      */
     public function selectedFromMenu(): static
     {
-        return new self($this->defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, true);
+        return new self($this->defaultSize, $this->sizeKey, $this->profile, $this->maxPerPage, $this->codec, $this->kind, true, $this->partitionKeys);
     }
 
     private function linkKind(): ?string
@@ -225,12 +297,28 @@ final readonly class CursorPaginator implements PaginatorInterface, SelectableFr
             ? $size->withDefault(\min(\max(1, $this->defaultSize), $this->maxPerPage))->withMaximum($this->maxPerPage)
             : $size->withDefault(\max(1, $this->defaultSize));
 
+        return PartitionSchema::describe(
+            Schema::ofType('object')
+                ->withProperty(self::AFTER_KEY, Schema::ofType('string')->withDescription('An opaque cursor; returns the page immediately AFTER this position.'))
+                ->withProperty(self::BEFORE_KEY, Schema::ofType('string')->withDescription('An opaque cursor; returns the page immediately BEFORE this position.'))
+                ->withProperty($this->sizeKey, $size)
+                ->withExtension('profile', $this->profile->uri()),
+            ['strategy' => 'cursor', 'keys' => ['after' => self::AFTER_KEY, 'before' => self::BEFORE_KEY, 'size' => $this->sizeKey]],
+            $this->partitionKeys,
+            $this->describePageMetaSchema(),
+        );
+    }
+
+    public function describePageMetaSchema(): Schema
+    {
+        $boundary = Schema::create()->withAnyOf([Schema::ofType('integer'), Schema::ofType('string')]);
+
         return Schema::ofType('object')
-            ->withProperty(self::AFTER_KEY, Schema::ofType('string')->withDescription('An opaque cursor; returns the page immediately AFTER this position.'))
-            ->withProperty(self::BEFORE_KEY, Schema::ofType('string')->withDescription('An opaque cursor; returns the page immediately BEFORE this position.'))
-            ->withProperty($this->sizeKey, $size)
-            ->withExtension('profile', $this->profile->uri())
-            ->withExtension('paginator', ['strategy' => 'cursor', 'keys' => ['after' => self::AFTER_KEY, 'before' => self::BEFORE_KEY, 'size' => $this->sizeKey]]);
+            ->withProperty('perPage', Schema::ofType('integer'))
+            ->withProperty('from', $boundary)
+            ->withProperty('to', $boundary)
+            ->withProperty('hasMore', Schema::ofType('boolean'))
+            ->withRequired(['perPage', 'hasMore']);
     }
 
     public function resolve(JsonApiRequestInterface $request): PaginatorInterface

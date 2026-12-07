@@ -390,6 +390,16 @@ final class ErrorCatalogProjectionTest extends TestCase
     }
 
     #[Test]
+    public function thePagePartitionCodesAppearOnlyWhenACollectionPartitions(): void
+    {
+        $this->assertGatedBy(
+            ErrorFeature::PagePartitions,
+            $this->fullServer(),
+            $this->fullServer(page: (new MultiPaginator(PagePaginator::make(), CursorPaginator::make()))->describePageSchema()),
+        );
+    }
+
+    #[Test]
     public function thePaginationMenuCodeAppearsOnlyWithAMenu(): void
     {
         $this->assertGatedBy(
@@ -460,7 +470,7 @@ final class ErrorCatalogProjectionTest extends TestCase
             $this->fullServer(fixedMembership: false),
         );
 
-        $info = (new OpenApiProjector())->project($this->fullServer())->toArray()['info'] ?? null;
+        $info = (new OpenApiProjector())->project($this->fullServer(page: (new MultiPaginator(PagePaginator::make(), CursorPaginator::make()))->describePageSchema()))->toArray()['info'] ?? null;
         self::assertIsArray($info);
         self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::FIXED_MEMBERSHIP)], $info['x-generator'] ?? null);
     }
@@ -611,7 +621,7 @@ final class ErrorCatalogProjectionTest extends TestCase
             ],
             allowsClientId: $clientIds,
             requiresClientId: $clientIds,
-            pageSchema: $page ?? (new MultiPaginator(PagePaginator::make(), CursorPaginator::make()))->describePageSchema(),
+            pageSchema: $page ?? (new MultiPaginator(PagePaginator::make(), CursorPaginator::make()))->partitionableBy('title')->describePageSchema(),
             countable: true,
             filters: [Where::make('title')->build()],
             sorts: [SortByField::make('title')],

@@ -615,7 +615,12 @@ final class OperationProjector
         return match ($response->status()) {
             200 => Response::ofSchema(
                 'A collection of ' . TypeNoun::of($type)->plural . '.',
-                $this->typedDocument($type, OperationType::FetchCollection, 'Collection'),
+                PagePartitions::keys($type->pageSchema()) === []
+                    ? $this->typedDocument($type, OperationType::FetchCollection, 'Collection')
+                    : Schema::create()->withAnyOf([
+                        $this->typedDocument($type, OperationType::FetchCollection, 'Collection'),
+                        Schema::ref(ComponentNaming::schemaRef(ComponentNaming::base($type->type()) . 'PartitionedCollection')),
+                    ]),
             ),
             default => throw $this->unexpectedResponse(OperationType::FetchCollection, $response->status()),
         };
@@ -874,7 +879,7 @@ final class OperationProjector
                 [$this->sortParameter(OperationFacts::relatedSortVocabulary($relation, $server), RelationFacts::defaultSort($relation), $this->relationSortExample($relation, $server))],
                 [$includeParameter],
                 $fieldsParameters,
-                $this->pageParameters($relation->pageSchema(), $server),
+                $this->pageParameters(PagePartitions::without($relation->pageSchema()), $server),
                 [$this->withCountParameter(OperationFacts::relatedWithCountTokens($relation, $server), $server)],
             );
             $successDescription = 'The related ' . $relation->name() . ' collection.';
@@ -954,14 +959,14 @@ final class OperationProjector
             $getParameters = $this->concatParameters(
                 $this->relatedFilterParameters($relation, $server, $type),
                 [$this->sortParameter(OperationFacts::relatedSortVocabulary($relation, $server), RelationFacts::defaultSort($relation), $this->relationSortExample($relation, $server))],
-                $this->pageParameters($relation->pageSchema(), $server),
+                $this->pageParameters(PagePartitions::without($relation->pageSchema()), $server),
                 [$this->withCountParameter(OperationFacts::relationshipWithCountTokens($relation), $server)],
             );
         } elseif (RelationFacts::identifiesMembers($relation)) {
             $getParameters = $this->concatParameters(
                 $this->relatedFilterParameters($relation, $server, $type),
                 [$this->sortParameter(OperationFacts::relatedSortVocabulary($relation, $server), RelationFacts::defaultSort($relation), $this->relationSortExample($relation, $server))],
-                $this->pageParameters($relation->pageSchema(), $server),
+                $this->pageParameters(PagePartitions::without($relation->pageSchema()), $server),
                 [$this->withCountParameter(OperationFacts::relationshipWithCountTokens($relation), $server)],
             );
         } else {
@@ -2467,7 +2472,7 @@ final class OperationProjector
             return [];
         }
 
-        $pageSchema = $this->stripUnregisteredProfileMarkers($pageSchema, $server->profiles());
+        $pageSchema = PagePartitions::strip($this->stripUnregisteredProfileMarkers($pageSchema, $server->profiles()));
 
         return [
             Parameter::query(

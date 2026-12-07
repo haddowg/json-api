@@ -730,6 +730,134 @@ The numbers come from whichever paginator serves the endpoint: a resource's own
 `pagination()`, else the server default, and on a related endpoint the relation's
 `paginate()`. Each arm of a menu carries its own child's numbers.
 
+## Partitioned pages
+
+A partitioned page answers "the first 10 contacts of each of campaigns 1, 2 and 3" in one
+request. The client names a list filter in `page[partition]` and sends its values as usual:
+
+```
+GET /contacts?filter[campaign]=1,3,2&page[partition]=campaign&page[size]=10
+```
+
+The server cuts one page per value, each the way the collection's strategy cuts an ordinary
+page, under the request's other filters and its sort. The response follows the
+[Partitioned Pages profile](profiles/partitioned-pages.md).
+
+### Opting a collection in
+
+Partitioning is a capability of the page, offset, fixed-page and cursor strategies, not a
+strategy of its own. Name the keys a collection may be partitioned by with
+`partitionableBy()`:
+
+```php
+public function filters(): array
+{
+    return [WhereIn::make('campaign', 'campaign_id')->acceptsList()];
+}
+
+public function pagination(?PaginatorInterface $serverDefault): ?PaginatorInterface
+{
+    return PagePaginator::make()->withDefaultPerPage(10)->partitionableBy('campaign');
+}
+```
+
+Each key must name a filter the type declares by its exact key whose value is a
+comma-separated list, the `acceptsList()` default.
+[`PartitionKeyValidator`](../src/Serializer/PartitionKeyValidator.php) checks this at boot,
+beside the other warm-up validators, and throws a `\LogicException` naming the key it can't
+use. On a `MultiPaginator`, `partitionableBy()` opts in every child that can partition, and the
+child the request selects cuts the page. `page[partition]` never selects a child on its own.
+
+### What a strategy does with it
+
+Ask the strategy for `partitionedWindow()` before `window()`. With `page[partition]` present it
+returns a [`PartitionedWindow`](../src/Pagination/PartitionedWindow.php): the key, its distinct
+values in request order, and the strategy's own window, an `OffsetWindow` or a `CursorWindow`.
+Without it, or on a strategy that partitions by no key, it returns `null` and you carry on with
+`window()`, which never partitions. Your data layer fetches the partitioned window once per value, with the filter narrowed to that value, and
+returns a [`PartitionedCollectionResult`](../src/Collection/PartitionedCollectionResult.php):
+per value, the `CollectionResult` carrying the items and the `total` or `hasMore` an ordinary
+page carries. A cursor fetch answers each value with a `CursorCollectionResult`.
+
+```php
+$window = $paginator instanceof PartitionablePaginatorInterface ? $paginator->partitionedWindow($request) : null;
+
+if ($window !== null) {
+    $partitions = [];
+    foreach ($window->values as $value) {
+        // Your store's fetch: the request's filters with $window->key narrowed to $value.
+        $partitions[$value] = $this->fetchPartition($request, $window->key, $value, $window->window);
+    }
+
+    $page = $paginator->paginatePartitions($request, new PartitionedCollectionResult($partitions), $serializer->getId(...));
+
+    return DataResponse::fromPage($page, $serializer);
+}
+```
+
+`paginatePartitions()` gives a value whose result carries a `total` a counted page and the rest
+count-free pages. A cursor strategy takes each partition's cursors from its
+`CursorCollectionResult`, and its `meta.page` `from` and `to` from the ids the optional third
+argument reads, as a plain cursor page renders them. `paginatePartitionsWithoutCount()` makes every partition count-free. A value
+the data layer leaves out reads as an empty partition.
+
+The rules:
+
+- **Page, offset and fixed-page strategies accept later pages.** `page[number]=2` is page 2 of
+  every partition.
+- **A cursor works on the first page only.** A cursor marks a row's position in one partition,
+  so `page[partition]` with `page[after]` or `page[before]` is a `400`
+  `PAGE_PARTITION_CURSOR_UNSUPPORTED`. A partition's further pages are the plain filtered read,
+  `filter[campaign]=3`, which pages by cursor as usual.
+- **The filter is required.** `page[partition]` with no value for its filter is a `400`
+  `PAGE_PARTITION_FILTER_MISSING`.
+- **The key must be offered.** On a collection that partitions by some key, a key the strategy
+  doesn't partition by is a `400` `PAGE_PARTITION_UNRECOGNIZED`. A collection that partitions by
+  none ignores `page[partition]`, as it ignores any `page[…]` member it doesn't read.
+- **Only the collection endpoint partitions.** `Server::relationPaginator()` drops the partition
+  keys a relation would inherit from its related type, so a related or relationship read
+  ignores `page[partition]`, and their `page` parameter never advertises it.
+- **The number of values is capped.** A server allows 50 partitions per request; more is a
+  `400` `PAGE_PARTITION_LIMIT_EXCEEDED`. Change the cap with
+  `Server::withMaxPagePartitions()`.
+
+The server checks the key, the filter, the cursor and the cap before your handler runs.
+
+### The document
+
+A member of a many-to-many can sit in several partitions, and a document holds one resource
+object per `type` and `id`. So `data` is the union of every partition's members, each once, and
+membership lives in `meta.partitions`:
+
+```json
+{
+  "data": [
+    { "type": "contacts", "id": "c9" },
+    { "type": "contacts", "id": "c4" }
+  ],
+  "meta": {
+    "partitions": {
+      "1": { "ids": ["c9", "c4"], "page": { "currentPage": 1, "perPage": 10, "total": 42 } },
+      "3": { "ids": ["c4"], "page": { "currentPage": 1, "perPage": 10, "total": 1 } },
+      "2": { "ids": [], "page": { "currentPage": 1, "perPage": 10, "total": 0 } }
+    }
+  },
+  "links": { "self": "https://api.example/contacts?filter[campaign]=1,3,2&page[partition]=campaign" }
+}
+```
+
+Every requested value gets an entry, empty ones included, in request order. Each `page` is the
+strategy's own `meta.page`, so a client reads it with the page type it already has. The
+document's `links` carry `self` only. `DataResponse::fromPage()` renders the union, the
+`meta.partitions` and the links from the
+[`PartitionedPage`](../src/Pagination/PartitionedPage.php) the strategy returns, and applies the
+Partitioned Pages profile when the server registers it.
+
+In OpenAPI, the strategy's page parameter gains a `partition` member and its
+[`x-paginator`](openapi.md#pagination-strategy-x-paginator) lists the keys under `partitions`.
+The collection's `200` answers with either the collection document or a
+`<Type>PartitionedCollection`, whose `meta.partitions` is typed from the strategy's page meta.
+
 ## Custom strategies
 
 Supply your own count-based strategy by implementing `PaginatorInterface` and
@@ -749,6 +877,7 @@ types it as that strategy.
 - [Responses](responses.md) — `DataResponse::fromPage()` / `fromCollection()` and
   `RelatedResponse::fromPage()`.
 - [Profiles](profiles.md) — the cursor-pagination profile and how a page activates it.
+- [Partitioned Pages profile](profiles/partitioned-pages.md): the `meta.partitions` shape.
 - [Filters](filters.md) and [Sorts](sorts.md) — the criteria preserved across
   pagination links.
 - [Resource classes](resources.md) — declaring a per-type default `pagination()`.

@@ -47,6 +47,12 @@ use Psr\Http\Server\RequestHandlerInterface;
  */
 final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
 {
+    /**
+     * The partitions one partitioned page may ask for unless {@see withMaxPagePartitions()}
+     * says otherwise.
+     */
+    public const int DEFAULT_MAX_PAGE_PARTITIONS = 50;
+
     private ResourceRegistry $resources;
 
     private ProfileRegistry $profiles;
@@ -65,6 +71,8 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     private ?\haddowg\JsonApi\Pagination\PaginatorInterface $defaultPaginator = null;
 
     private ?int $maxIncludeDepth = null;
+
+    private int $maxPagePartitions = self::DEFAULT_MAX_PAGE_PARTITIONS;
 
     /**
      * The zone `DateTime` attributes render in when the field sets none of its own,
@@ -272,6 +280,26 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     {
         $self = clone $this;
         $self->maxIncludeDepth = $depth;
+
+        return $self;
+    }
+
+    /**
+     * Caps the partitions one partitioned page may ask for: a `page[partition]` request
+     * whose filter holds more distinct values is refused with a `400`
+     * {@see \haddowg\JsonApi\Exception\PagePartitionLimitExceeded}. The default is
+     * {@see DEFAULT_MAX_PAGE_PARTITIONS}.
+     *
+     * @throws \InvalidArgumentException when `$max` is below one
+     */
+    public function withMaxPagePartitions(int $max): self
+    {
+        if ($max < 1) {
+            throw new \InvalidArgumentException(\sprintf('The page partition cap must be at least 1, got %d.', $max));
+        }
+
+        $self = clone $this;
+        $self->maxPagePartitions = $max;
 
         return $self;
     }
@@ -822,7 +850,9 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
      * The paginator `$relation`'s related collection is served with: the relation's
      * own `paginate()`, else its related resource's `pagination()`, else this server's
      * default. A polymorphic relation has no single related resource, so it skips that
-     * step. `null` for a to-one, or for a relation declared `withoutPagination()`.
+     * step. `null` for a to-one, or for a relation declared `withoutPagination()`. It
+     * never partitions: any partition keys are dropped, so a related or relationship read
+     * ignores `page[partition]`.
      */
     public function relationPaginator(\haddowg\JsonApi\Resource\Field\RelationInterface $relation): ?\haddowg\JsonApi\Pagination\PaginatorInterface
     {
@@ -837,7 +867,12 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
                 ? $this->resourceFor($relatedTypes[0])
                 : null;
 
-        return $relation->pagination($relatedResource?->pagination($this->defaultPaginator) ?? $this->defaultPaginator);
+        $paginator = $relation->pagination($relatedResource?->pagination($this->defaultPaginator) ?? $this->defaultPaginator);
+
+        // Partitioned pages belong to the collection endpoint, so a relation never inherits its keys.
+        return $paginator instanceof \haddowg\JsonApi\Pagination\PartitionablePaginatorInterface && $paginator->partitionKeys() !== []
+            ? $paginator->partitionableBy()
+            : $paginator;
     }
 
     /**
@@ -864,6 +899,14 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     public function outputTimezone(): ?string
     {
         return $this->outputTimezone;
+    }
+
+    /**
+     * The most partitions one partitioned page may ask for.
+     */
+    public function maxPagePartitions(): int
+    {
+        return $this->maxPagePartitions;
     }
 
     public function maxIncludeDepth(): ?int
@@ -1033,6 +1076,9 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
         $this->validateStrictQueryParametersOf($request);
 
         $target = $operation->target();
+        if ($operation instanceof \haddowg\JsonApi\Operation\FetchResourceOperation && $target->id === null && !$target->singleton) {
+            $this->validatePagePartition($request, $target->type);
+        }
         if ($operation instanceof \haddowg\JsonApi\Operation\FetchRelatedOperation
             || $operation instanceof \haddowg\JsonApi\Operation\FetchRelationshipOperation) {
             $this->refuseWriteOnlyRelationRead($request, $target);
@@ -1070,6 +1116,9 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
         }
 
         $method = \strtoupper($request->getMethod());
+        if ($method === 'GET' && !$target->hasRelationship() && $target->id === null && !$target->singleton) {
+            $this->validatePagePartition($request, $target->type);
+        }
         if ($method === 'GET' && $target->hasRelationship()) {
             $this->refuseWriteOnlyRelationRead($request, $target);
         }
@@ -1081,6 +1130,33 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
             $this->validateRelationshipIncludePaths($request, $target, false);
         } elseif ($target->hasRelationship() && \in_array($method, ['POST', 'PATCH', 'DELETE'], true)) {
             $this->validateRelationshipIncludePaths($request, $target, true);
+        }
+    }
+
+    /**
+     * Checks a collection read sent with `page[partition]` up front, when the collection's
+     * paginator partitions by some key: the strategy must partition by the requested key, the request must send values for its filter, a
+     * cursor strategy must get no cursor, and the values must not exceed
+     * {@see maxPagePartitions()}.
+     *
+     * @throws \haddowg\JsonApi\Exception\JsonApiExceptionInterface
+     */
+    private function validatePagePartition(\haddowg\JsonApi\Request\JsonApiRequestInterface $request, string $type): void
+    {
+        $key = \haddowg\JsonApi\Pagination\PartitionRequest::key($request);
+        if ($key === null) {
+            return;
+        }
+
+        // A collection whose paginator partitions by no key ignores `page[partition]`.
+        $paginator = $this->hasResourceFor($type) ? $this->resourceFor($type)->pagination($this->defaultPaginator) : $this->defaultPaginator;
+        if (!$paginator instanceof \haddowg\JsonApi\Pagination\PartitionablePaginatorInterface) {
+            return;
+        }
+
+        $window = $paginator->partitionedWindow($request);
+        if ($window !== null && \count($window->values) > $this->maxPagePartitions) {
+            throw new \haddowg\JsonApi\Exception\PagePartitionLimitExceeded($key, \count($window->values), $this->maxPagePartitions);
         }
     }
 
@@ -1406,13 +1482,15 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
         }
 
         if ($handler instanceof \haddowg\JsonApi\Operation\OperationHandlerInterface) {
+            $enforcer = $this->scopeEnforcer;
+
             return new Psr7ToOperationHandlerAdapter(
                 $handler,
                 $this,
                 strictQueryParameters: $this->validateQueryParametersOfRequest(...),
-                operationGate: $this->scopeEnforcer === null
+                operationGate: $enforcer === null
                     ? null
-                    : fn(\haddowg\JsonApi\Operation\JsonApiOperationInterface $operation) => $this->scopeEnforcer->enforce($operation, $this->resources),
+                    : fn(\haddowg\JsonApi\Operation\JsonApiOperationInterface $operation) => $enforcer->enforce($operation, $this->resources),
             );
         }
 

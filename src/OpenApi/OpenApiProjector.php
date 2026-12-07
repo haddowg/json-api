@@ -581,6 +581,7 @@ final class OpenApiProjector
             narrowedEnums: $narrowedEnums,
             combinedConstraints: $combinedConstraints,
             renderedLinkage: $renderedLinkage,
+            partitionedPages: PagePartitions::any($server),
         ));
     }
 
@@ -1414,6 +1415,10 @@ final class OpenApiProjector
         $includedTypes = IncludeReachability::includedTypes([$type->type()], $type->includablePaths(), $byType);
         $schemas[$name . 'Document'] = $this->singleDocumentSchema($name, $includedTypes);
         $schemas[$name . 'Collection'] = $this->collectionDocumentSchema($name, $includedTypes);
+        $pageSchema = $type->pageSchema();
+        if ($pageSchema !== null && PagePartitions::partitions($type)) {
+            $schemas[$name . 'PartitionedCollection'] = $this->partitionedCollectionDocumentSchema($name, $pageSchema);
+        }
 
         foreach ($links->typeComponents($type, $name, $this->schemaProjector, $collector) as $component => $schema) {
             $schemas[$component] = $schema;
@@ -2799,6 +2804,31 @@ final class OpenApiProjector
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withProperty('jsonapi', Schema::ref('#/components/schemas/JsonApi'))
             ->withRequired(['data']);
+    }
+
+    /**
+     * A partitioned page of a collection: the collection document, whose `meta.partitions`
+     * holds per requested value the ids of its members and the strategy's own page meta.
+     */
+    private function partitionedCollectionDocumentSchema(string $base, Schema $pageSchema): Schema
+    {
+        $partition = Schema::ofType('object')
+            ->withProperty('ids', Schema::ofType('array')->withItems(Schema::ofType('string'))->withDescription('The ids of the partition\'s members, in order. Each member is in `data`.'))
+            ->withProperty('page', PagePartitions::pageMeta($pageSchema)->withDescription('The partition\'s page meta, as `meta.page` of the plain filtered read.'))
+            ->withRequired(['ids', 'page']);
+
+        return Schema::create()
+            ->withDescription('A partitioned page: one page per value of the filter `page[partition]` names. `data` holds each member once.')
+            ->withAllOf([
+                Schema::ref(ComponentNaming::schemaRef($base . 'Collection')),
+                Schema::ofType('object')
+                    ->withProperty('meta', Schema::ofType('object')
+                        ->withProperty('partitions', Schema::ofType('object')
+                            ->withDescription('One entry per requested value, keyed by the value, empty partitions included.')
+                            ->withAdditionalProperties($partition))
+                        ->withRequired(['partitions']))
+                    ->withRequired(['meta']),
+            ]);
     }
 
     /**

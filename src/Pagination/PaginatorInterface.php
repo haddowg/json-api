@@ -23,7 +23,9 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
  * caller-minted boundary cursors directly ({@see CursorPaginator::fromBoundaries()}),
  * so the cursor path runs through {@see paginateWithoutCount()}-shaped, count-free
  * book-keeping. Consumers can supply their own strategy by implementing this
- * contract and returning whatever {@see Page} subtype is appropriate.
+ * contract and returning whatever {@see Page} subtype is appropriate. A strategy that
+ * can cut one page per value of a list filter also implements
+ * {@see PartitionablePaginatorInterface}, as every built-in does.
  *
  * @see https://jsonapi.org/format/1.1/#fetching-pagination
  */
@@ -58,9 +60,8 @@ interface PaginatorInterface
      * follows is signalled by `$hasMore` (a data layer typically fetches one item
      * past the window to determine this), which drives the `next` link. This lets a
      * data layer paginate a non-countable related collection without ever running a
-     * `COUNT` query. The cursor strategy is inherently count-free and so is not a
-     * {@see PaginatorInterface}; this brings the same shape to the count-based
-     * strategies on demand.
+     * `COUNT` query. The cursor strategy is count-free by nature; this brings the same
+     * shape to the count-based strategies on demand.
      *
      * @param iterable<mixed> $items
      *

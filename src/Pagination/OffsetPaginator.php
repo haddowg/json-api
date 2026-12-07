@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Pagination;
 
+use haddowg\JsonApi\Collection\CollectionResult;
+use haddowg\JsonApi\Collection\PartitionedCollectionResult;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 
@@ -23,8 +25,13 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
  * Its {@see kind()} is `offset`; rename it with {@see withKind()} when composing
  * two offset strategies in one {@see MultiPaginator} menu.
  */
-final readonly class OffsetPaginator implements PaginatorInterface, SelectableFromMenuInterface
+final readonly class OffsetPaginator implements PartitionablePaginatorInterface, SelectableFromMenuInterface
 {
+    use PartitionsPagesTrait;
+
+    /**
+     * @param list<string> $partitionKeys the list filter keys a page can be partitioned by
+     */
     public function __construct(
         public string $offsetKey = 'offset',
         public string $limitKey = 'limit',
@@ -34,6 +41,7 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
         public bool $wantsCount = false,
         public string $kind = 'offset',
         public bool $linksCarryKind = false,
+        public array $partitionKeys = [],
     ) {}
 
     public static function make(): self
@@ -43,22 +51,22 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
 
     public function withOffsetKey(string $offsetKey): self
     {
-        return new self($offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withLimitKey(string $limitKey): self
     {
-        return new self($this->offsetKey, $limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->offsetKey, $limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withDefaultOffset(int $defaultOffset): self
     {
-        return new self($this->offsetKey, $this->limitKey, $defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->offsetKey, $this->limitKey, $defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withDefaultLimit(int $defaultLimit): self
     {
-        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -68,7 +76,7 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
      */
     public function withMaxPerPage(int $max): self
     {
-        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, \max(0, $max), $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, \max(0, $max), $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -79,7 +87,7 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
      */
     public function withCount(): self
     {
-        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, true, $this->kind, $this->linksCarryKind);
+        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, true, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -89,7 +97,12 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
      */
     public function withKind(string $kind): self
     {
-        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $kind, $this->linksCarryKind);
+        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $kind, $this->linksCarryKind, $this->partitionKeys);
+    }
+
+    public function partitionableBy(string ...$keys): static
+    {
+        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, self::normalisePartitionKeys($keys));
     }
 
     public function wantsCount(): bool
@@ -105,7 +118,7 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
      */
     public function selectedFromMenu(): static
     {
-        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, true);
+        return new self($this->offsetKey, $this->limitKey, $this->defaultOffset, $this->defaultLimit, $this->maxPerPage, $this->wantsCount, $this->kind, true, $this->partitionKeys);
     }
 
     private function linkKind(): ?string
@@ -125,10 +138,19 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
             ? $limit->withDefault(\min(\max(0, $this->defaultLimit), $this->maxPerPage))->withMaximum($this->maxPerPage)
             : $limit->withDefault(\max(0, $this->defaultLimit));
 
-        return Schema::ofType('object')
-            ->withProperty($this->offsetKey, Schema::ofType('integer')->withMinimum(0)->withDefault(\max(0, $this->defaultOffset))->withDescription('The zero-based offset of the first resource.'))
-            ->withProperty($this->limitKey, $limit)
-            ->withExtension('paginator', ['strategy' => 'offset', 'keys' => ['offset' => $this->offsetKey, 'limit' => $this->limitKey]]);
+        return PartitionSchema::describe(
+            Schema::ofType('object')
+                ->withProperty($this->offsetKey, Schema::ofType('integer')->withMinimum(0)->withDefault(\max(0, $this->defaultOffset))->withDescription('The zero-based offset of the first resource.'))
+                ->withProperty($this->limitKey, $limit),
+            ['strategy' => 'offset', 'keys' => ['offset' => $this->offsetKey, 'limit' => $this->limitKey]],
+            $this->partitionKeys,
+            $this->describePageMetaSchema(),
+        );
+    }
+
+    public function describePageMetaSchema(): Schema
+    {
+        return PartitionSchema::integers(['offset', 'limit', 'from', 'to', 'total'], ['offset', 'limit', 'from']);
     }
 
     public function resolve(JsonApiRequestInterface $request): PaginatorInterface
@@ -150,6 +172,24 @@ final readonly class OffsetPaginator implements PaginatorInterface, SelectableFr
             $this->maxPerPage > 0 ? \min(\max(0, $limit), $this->maxPerPage) : $limit,
         );
     }
+
+    public function partitionedWindow(JsonApiRequestInterface $request): ?PartitionedWindow
+    {
+        return $this->partitionedWindowAround($request, fn(): OffsetWindow => $this->window($request));
+    }
+
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
+    {
+        return $this->partitionedPage($request, $result, fn(CollectionResult $partition): OffsetBasedPage => $partition->total !== null
+            ? $this->paginate($request, $partition->items, $partition->total)
+            : $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
+    }
+
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
+    {
+        return $this->partitionedPage($request, $result, fn(CollectionResult $partition): OffsetBasedPage => $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
+    }
+
 
     /**
      * @param iterable<mixed> $items
