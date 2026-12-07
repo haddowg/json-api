@@ -37,6 +37,7 @@ final readonly class RelationState
      * @param list<string>                                                                                              $droppedFilterDefaults the filter keys whose related-type default the relation drops
      * @param string|null                                                                                               $foreignKey           the related type's field or to-one relation holding the parent's id
      * @param bool                                                                                                      $foreignKeyIsMorph    whether the foreign key must name a MorphTo, as MorphMany and MorphOne declare it
+     * @param bool                                                                                                      $admitsLinkage        whether the host checks a remote target's ids before its linkage renders
      */
     public function __construct(
         public array $relatedTypes = [],
@@ -74,5 +75,6 @@ final readonly class RelationState
         public ?AdditionalProperties $identifierMetaAdditional = null,
         public ?AdditionalProperties $pivotAdditional = null,
         public bool $foreignKeyIsMorph = false,
+        public bool $admitsLinkage = false,
     ) {}
 }

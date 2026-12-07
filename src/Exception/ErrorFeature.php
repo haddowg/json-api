@@ -85,4 +85,10 @@ enum ErrorFeature: string
      * nothing, so only an adapter that owns routing can raise it.
      */
     case MethodNotAllowed = 'method-not-allowed';
+
+    /**
+     * The server renders at least one remote type, so a response can need another
+     * service's resources and fail when that service does.
+     */
+    case RemoteTypes = 'remote-types';
 }

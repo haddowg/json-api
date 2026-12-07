@@ -16,7 +16,8 @@ use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 final class IncludeReachability
 {
     /**
-     * The server's types keyed by their JSON:API type.
+     * The server's types keyed by their JSON:API type, then its remote types, whose
+     * relations come from their descriptors.
      *
      * @return array<string, TypeMetadataInterface>
      */
@@ -25,6 +26,9 @@ final class IncludeReachability
         $byType = [];
         foreach ($server->types() as $type) {
             $byType[$type->type()] = $type;
+        }
+        foreach (RemoteTypes::metadata($server) as $name => $remote) {
+            $byType[$name] ??= $remote;
         }
 
         return $byType;
@@ -74,7 +78,8 @@ final class IncludeReachability
      * type of every path, walked from each root, deduped in first-discovery order. Since
      * the advertised paths list each intermediate hop as a path of its own, the
      * terminals cover every type an include renders. A type the server does not register
-     * has no resource component, so it is left out.
+     * has no resource component, so it is left out; a remote type's is copied from its
+     * descriptor, so it is kept.
      *
      * @param list<string>                         $roots
      * @param list<string>                         $paths

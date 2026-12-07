@@ -21,6 +21,11 @@ use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
  */
 trait ForwardsRuntimeFacts
 {
+    public function remoteTypes(): array
+    {
+        return $this->inner instanceof \haddowg\JsonApi\OpenApi\Metadata\DeclaresRemoteTypes ? $this->inner->remoteTypes() : [];
+    }
+
     public function canDenyAccess(?TypeMetadataInterface $type, OperationKey $operation): bool
     {
         return !$this->inner instanceof DeclaresOperationSecurity || $this->inner->canDenyAccess($type, $operation);

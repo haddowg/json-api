@@ -472,6 +472,7 @@ final class ErrorCatalogProjector
             ErrorFeature::OperationScopes => OperationScopes::of($server) !== null,
             ErrorFeature::MethodNotAllowed => $server instanceof DeclaresMethodNotAllowed
                 && $server->rendersMethodNotAllowed(),
+            ErrorFeature::RemoteTypes => RemoteTypes::of($server) !== [],
         };
     }
 

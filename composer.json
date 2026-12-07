@@ -52,6 +52,9 @@
         "opis/json-schema": "Enables dev/CI JSON Schema validation of JSON:API request and response documents via Validation\\DocumentValidator and the Request/Response validation middleware (^2.0).",
         "phpunit/phpunit": "Required to use the Testing\\* assertion helpers (JsonApiDocument, JsonApiErrors, assertJsonApiSpecCompliant) in your own test suite (^12.0)."
     },
+    "bin": [
+        "bin/json-api"
+    ],
     "autoload": {
         "psr-4": {
             "haddowg\\JsonApi\\": "src/"

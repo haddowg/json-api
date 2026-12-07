@@ -107,6 +107,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Keywords;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Priority;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Status;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\TypedRequestMetaTypes;
+use haddowg\JsonApi\Tests\Remote\Fixture\Federation;
 
 /**
  * The server behind the **contract witness** — the one document
@@ -218,8 +219,12 @@ final class ContractWitnessServer
      * @param bool $partitionedPages whether articles partition their page-or-cursor menu by the
      *                               categories list filter and tags their cursor pages by label,
      *                               which the baseline witness leaves out too
+     * @param bool $remoteTypes whether the server renders the remote `contacts` and
+     *                          `organisations` imported from another server's document, and
+     *                          the leads relating to them, which the baseline witness leaves
+     *                          out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $partitionedPages = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $partitionedPages = true, bool $remoteTypes = true): ServerMetadataInterface
     {
         $server = new FakeServerMetadata(
             title: 'Contract Witness API',
@@ -236,6 +241,7 @@ final class ContractWitnessServer
                 ...($singletons ? [self::inboxes()] : []),
                 ...($typedDocumentMeta ? [self::notices()] : []),
                 ...($typedRequestMeta ? [TypedRequestMetaTypes::bookings(), TypedRequestMetaTypes::rooms(declaresResourceMeta: true), TypedRequestMetaTypes::jobs()] : []),
+                ...($remoteTypes ? [self::leads()] : []),
             ],
             description: 'Every projector branch the witness can reach, in one document.',
             contact: new Contact('API Team', 'https://example.com/support', 'api@example.com'),
@@ -272,6 +278,7 @@ final class ContractWitnessServer
             maxIncludeDepth: 3,
             // Only the two article relations declared for it are never withheld.
             canWithholdRelationData: static fn(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool => !\in_array($relation->name(), ['coAuthors', 'mentions'], true),
+            remoteTypes: $remoteTypes ? Federation::marketingDescriptors() : [],
         );
 
         $witness = new LinkDeclaringServerMetadata(
@@ -983,6 +990,23 @@ final class ContractWitnessServer
             ],
             actionLinks: [ActionLink::for('mark-all-read')->build()],
             singleton: true,
+        );
+    }
+
+    /**
+     * Relates read-only to the remote `contacts`, whose components the document copies from
+     * their owner: a to-one with its related endpoint, and include paths reaching the
+     * remote `organisations` through it.
+     */
+    private static function leads(): FakeTypeMetadata
+    {
+        return FakeTypeMetadata::resource(
+            type: 'leads',
+            fields: [Id::make()->example('lead-1')->build(), Str::make('source')->example('Web form')->build()],
+            relations: [new FakeRelationMetadata('contact', ['contacts'], false, allowsReplace: false, allowsAdd: false, allowsRemove: false, exampleId: 'c-1')],
+            tags: ['People'],
+            operations: [OperationType::FetchCollection, OperationType::FetchOne],
+            includablePaths: ['contact', 'contact.organisation'],
         );
     }
 

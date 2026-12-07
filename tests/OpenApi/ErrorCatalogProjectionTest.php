@@ -41,6 +41,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\MethodNotAllowedServerMetadat
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ReadOnlyAttributeRejectingServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeDeclaringServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeTables;
+use haddowg\JsonApi\Tests\Remote\Fixture\Federation;
 use Opis\JsonSchema\Helper;
 use Opis\JsonSchema\Validator;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -470,7 +471,7 @@ final class ErrorCatalogProjectionTest extends TestCase
             $this->fullServer(fixedMembership: false),
         );
 
-        $info = (new OpenApiProjector())->project($this->fullServer(page: (new MultiPaginator(PagePaginator::make(), CursorPaginator::make()))->describePageSchema()))->toArray()['info'] ?? null;
+        $info = (new OpenApiProjector())->project($this->fullServer(page: (new MultiPaginator(PagePaginator::make(), CursorPaginator::make()))->describePageSchema(), remoteTypes: false))->toArray()['info'] ?? null;
         self::assertIsArray($info);
         self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::FIXED_MEMBERSHIP)], $info['x-generator'] ?? null);
     }
@@ -609,6 +610,7 @@ final class ErrorCatalogProjectionTest extends TestCase
         bool $rejectsReadOnlyAttributes = true,
         bool $rendersMethodNotAllowed = true,
         bool $fixedMembership = true,
+        bool $remoteTypes = true,
     ): ServerMetadataInterface {
         $type = FakeTypeMetadata::resource(
             type: 'books',
@@ -633,12 +635,21 @@ final class ErrorCatalogProjectionTest extends TestCase
             fields: [Id::make()->build(), Str::make('name')->build()],
         );
 
+        // A read of the remote contacts, so the remote codes can arise.
+        $leads = FakeTypeMetadata::resource(
+            type: 'leads',
+            fields: [Id::make()->build()],
+            relations: [new FakeRelationMetadata('contact', ['contacts'], false, relationshipEndpoint: false, allowsReplace: false, allowsAdd: false, allowsRemove: false)],
+            operations: [OperationType::FetchOne],
+        );
+
         $server = new FakeServerMetadata(
             title: 'API',
             version: '1.0.0',
-            types: [$type, $people],
+            types: $remoteTypes ? [$type, $people, $leads] : [$type, $people],
             atomicOperations: $atomic ? new FakeAtomicOperationsMetadata('/operations', 'Atomic') : null,
             profiles: $profiles ?? [CountableProfile::URI],
+            remoteTypes: $remoteTypes ? Federation::marketingDescriptors() : [],
         );
 
         $server = new ScopeDeclaringServerMetadata(

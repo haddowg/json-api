@@ -60,6 +60,8 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
      */
     protected bool $dataOnlyWhenLoaded = true;
 
+    protected bool $admitsLinkage = false;
+
     protected bool $allowsReplace = true;
 
     protected bool $allowsRemove = true;
@@ -307,6 +309,23 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
     public function withData(): static
     {
         $this->dataOnlyWhenLoaded = false;
+
+        return $this;
+    }
+
+    /**
+     * Has the host check that the caller may read each target of this relation to a
+     * remote type before its linkage renders. Linkage can disclose an id: a `BelongsTo`
+     * renders the stored key whether or not the caller may read the resource it names.
+     * Declared, the remote provider asks the owner which ids the caller may read, an
+     * id-only read that costs a remote call even when nothing is included, and the linkage
+     * renders only those.
+     *
+     * @return static
+     */
+    public function admitsLinkage(): static
+    {
+        $this->admitsLinkage = true;
 
         return $this;
     }
@@ -888,6 +907,7 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
             identifierMetaAdditional: $this->identifierMetaAdditional,
             pivotAdditional: $this->pivotAdditional,
             foreignKeyIsMorph: $this->foreignKeyIsMorph,
+            admitsLinkage: $this->admitsLinkage,
         );
     }
 }

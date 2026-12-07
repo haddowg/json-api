@@ -17,7 +17,7 @@ use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
  * Server metadata that declares how its links render, wrapped round an existing
  * implementation. It passes through any error codes the inner metadata contributes.
  */
-final readonly class LinkDeclaringServerMetadata implements DeclaresLinkObjects, ContributesErrorCodes, DeclaresExampleGeneration, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
+final readonly class LinkDeclaringServerMetadata implements DeclaresLinkObjects, ContributesErrorCodes, DeclaresExampleGeneration, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRemoteTypes
 {
     use ForwardsRuntimeFacts;
 

@@ -1,0 +1,24 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/*
+ * The haddowg/json-api command line.
+ *
+ * Usage:  vendor/bin/json-api remote:import <openapi-url-or-file> --types=<type,...> --owner=<name> --out=<directory>
+ *         vendor/bin/json-api remote:verify <openapi-url-or-file> <descriptor-file-or-directory>...
+ */
+
+use haddowg\JsonApi\Remote\Console\RemoteCommands;
+
+$autoload = $GLOBALS['_composer_autoload_path'] ?? null;
+foreach ([$autoload, __DIR__ . '/../vendor/autoload.php', __DIR__ . '/../../../autoload.php'] as $candidate) {
+    if (\is_string($candidate) && \is_file($candidate)) {
+        require $candidate;
+
+        break;
+    }
+}
+
+exit((new RemoteCommands())->run(\array_values(\array_slice($argv, 1))));

@@ -35,12 +35,26 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  *           and resolve a type via {@see Server::resourceFor()},
  *           {@see Server::serializerFor()} and {@see Server::hydratorFor()}
  */
-final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface, \haddowg\JsonApi\Remote\ProvidesTargetLoaderInterface
 {
     /**
      * @var array<string, Entry>
      */
     private array $entries = [];
+
+    /**
+     * The remote types, keyed by type.
+     *
+     * @var array<string, \haddowg\JsonApi\Remote\RemoteTypeDescriptor>
+     */
+    private array $remoteTypes = [];
+
+    /**
+     * @var array<string, \haddowg\JsonApi\Remote\RemoteSerializer>
+     */
+    private array $remoteSerializers = [];
+
+    private ?\haddowg\JsonApi\Remote\TargetLoaderInterface $targetLoader = null;
 
     /**
      * @var array<string, AbstractResource>
@@ -141,6 +155,12 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
      */
     private array $relatedOnlyTypes = [];
 
+    public function __clone()
+    {
+        // A remote serializer holds the registry it was resolved from.
+        $this->remoteSerializers = [];
+    }
+
     /**
      * Sets (or clears) the lazy instantiation factory. Resolved instances are
      * cached, so changing the resolver after a type has been looked up does not
@@ -203,7 +223,56 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
 
     public function isRelatedOnly(string $type): bool
     {
-        return isset($this->relatedOnlyTypes[$type]);
+        return isset($this->relatedOnlyTypes[$type]) || isset($this->remoteTypes[$type]);
+    }
+
+    /**
+     * Registers a type another server owns, rendered through a
+     * {@see \haddowg\JsonApi\Remote\RemoteSerializer} over its descriptor. It serves no
+     * endpoint here, so it counts as related-only.
+     *
+     * @throws \LogicException when the type is already registered
+     */
+    public function registerRemote(\haddowg\JsonApi\Remote\RemoteTypeDescriptor $descriptor): void
+    {
+        $this->guardUnregistered($descriptor->type);
+        $this->remoteTypes[$descriptor->type] = $descriptor;
+    }
+
+    /**
+     * Whether `$type` is a remote type.
+     */
+    public function isRemote(string $type): bool
+    {
+        return isset($this->remoteTypes[$type]);
+    }
+
+    /**
+     * The descriptor `$type` was registered from, or `null` when it isn't a remote type.
+     */
+    public function remoteType(string $type): ?\haddowg\JsonApi\Remote\RemoteTypeDescriptor
+    {
+        return $this->remoteTypes[$type] ?? null;
+    }
+
+    /**
+     * The remote types' descriptors, in registration order.
+     *
+     * @return list<\haddowg\JsonApi\Remote\RemoteTypeDescriptor>
+     */
+    public function remoteTypes(): array
+    {
+        return \array_values($this->remoteTypes);
+    }
+
+    public function setTargetLoader(?\haddowg\JsonApi\Remote\TargetLoaderInterface $targetLoader): void
+    {
+        $this->targetLoader = $targetLoader;
+    }
+
+    public function targetLoader(): ?\haddowg\JsonApi\Remote\TargetLoaderInterface
+    {
+        return $this->targetLoader;
     }
 
     /**
@@ -376,7 +445,7 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     {
         $entry = $this->entries[$type] ?? null;
 
-        return $entry !== null && ($entry->resource !== null || $entry->serializer !== null);
+        return ($entry !== null && ($entry->resource !== null || $entry->serializer !== null)) || isset($this->remoteTypes[$type]);
     }
 
     /**
@@ -405,6 +474,10 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
      */
     public function serializerFor(string $type): SerializerInterface
     {
+        if (isset($this->remoteTypes[$type])) {
+            return $this->remoteSerializers[$type] ??= $this->injectResolver(new \haddowg\JsonApi\Remote\RemoteSerializer($this->remoteTypes[$type]));
+        }
+
         $entry = $this->entries[$type] ?? throw new NoResourceRegistered($type);
 
         if ($entry->serializer !== null) {
@@ -505,7 +578,7 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
      */
     private function guardUnregistered(string $type): void
     {
-        if (isset($this->entries[$type])) {
+        if (isset($this->entries[$type]) || isset($this->remoteTypes[$type])) {
             throw new \LogicException(\sprintf('A resource is already registered for type "%s".', $type));
         }
     }

@@ -251,6 +251,8 @@ final class ErrorCatalogTest extends TestCase
         yield 'RESOURCE_IDENTIFIER_TYPE_MISSING' => [new ResourceIdentifierTypeMissing(['id' => '1'])];
         yield 'METHOD_NOT_ALLOWED' => [new \haddowg\JsonApi\Exception\MethodNotAllowed('PATCH', ['GET'])];
         yield 'INSUFFICIENT_SCOPE' => [new \haddowg\JsonApi\Exception\InsufficientScope(['articles:read'], ['articles:read'])];
+        yield 'REMOTE_UNAVAILABLE' => [new \haddowg\JsonApi\Exception\RemoteUnavailable('crm', 'contacts')];
+        yield 'REMOTE_CONTRACT_MISMATCH' => [new \haddowg\JsonApi\Exception\RemoteContractMismatch('crm', 400, 'contacts')];
         yield 'RESOURCE_ID_INVALID' => [new ResourceIdInvalid('integer')];
         yield 'RESOURCE_ID_MISSING' => [new ResourceIdMissing()];
         yield 'RESOURCE_ID_UNDECODABLE' => [new ResourceIdUndecodable('not-an-id')];

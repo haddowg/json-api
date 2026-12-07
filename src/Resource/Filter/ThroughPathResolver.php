@@ -56,7 +56,8 @@ final class ThroughPathResolver
     /**
      * A resolver over the registered resources, reading each related type's inventory
      * from its {@see AbstractResource}, and the relations a pivot row holds from
-     * `$pivotRows`.
+     * `$pivotRows`. A remote type has an empty inventory, so a path may end on a relation
+     * into one and go no further.
      */
     public static function forResolver(SerializerResolverInterface $resolver, ?PivotRowRelations $pivotRows = null): self
     {
@@ -66,6 +67,10 @@ final class ThroughPathResolver
             }
 
             $serializer = $resolver->serializerFor($type);
+            if ($serializer instanceof \haddowg\JsonApi\Remote\RemoteSerializer) {
+                // A relationship leaf into a remote type compares its id; nothing past it resolves.
+                return [];
+            }
 
             return $serializer instanceof AbstractResource ? $serializer->allFields() : null;
         }, $pivotRows);
