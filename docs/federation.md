@@ -380,8 +380,12 @@ A copy stamped [`x-remote`](openapi.md#remote-types-x-remote) is dropped when an
 document holds the unstamped definition, its owner's. It must still match that definition,
 stamp aside. A difference fails as a stale descriptor: import it again with `remote:import`
 and review the change. When only stamped copies of a component are present, because its
-owner isn't in the merge, the first is kept with its stamp, and the others must match it,
-stamp included.
+owner isn't in the merge, the first is kept, and the others must match it, stamp included.
+
+The merged document carries no `x-remote` stamp. It would tell anyone reading the public
+document which server owns each type, and the merged document describes one API. The
+[missing-server warnings](#merging-documents) still name the owner, since they come from the
+input documents.
 
 Security schemes follow the same rule, so two servers can share an `oauth2` scheme only
 when they describe it the same way.

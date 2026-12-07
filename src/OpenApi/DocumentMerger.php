@@ -14,7 +14,8 @@ namespace haddowg\JsonApi\OpenApi;
  * - Each `components` section is unioned by name. Copies of one component must match once
  *   normalised (see {@see self::normalised()}). A copy stamped `x-remote` is dropped when a
  *   document holds the unstamped definition, and must match it; with only stamped copies,
- *   the first is kept and the rest must match it, stamp included.
+ *   the first is kept and the rest must match it, stamp included. The merged document
+ *   carries no `x-remote` stamp, since it would publish which server owns each type.
  * - The error catalogue is the one exception, since each server projects it from the codes
  *   it can raise. A shared `Error<status>…` shape, `ErrorDocument<status>` narrowing or
  *   error response keeps the codes every copy has, and a server's other codes stay on that
@@ -495,7 +496,10 @@ final readonly class DocumentMerger
                 }
             }
 
-            return $kept;
+            $unstamped = clone $kept;
+            unset($unstamped->{'x-remote'});
+
+            return $unstamped;
         }
 
         [$ownerSource, $kept] = $owned[0];

@@ -163,10 +163,19 @@ final class DocumentMergerTest extends TestCase
         $copy = ['type' => 'object', 'x-remote' => 'crm'];
 
         $merged = self::merge(['a' => self::document(components: ['schemas' => ['ContactsResource' => $copy]]), 'b' => self::document(components: ['schemas' => ['ContactsResource' => $copy]])]);
-        self::assertSame($copy, self::at($merged, 'components', 'schemas', 'ContactsResource'));
+        self::assertSame(['type' => 'object'], self::at($merged, 'components', 'schemas', 'ContactsResource'));
 
         $conflict = self::conflict(['a' => self::document(components: ['schemas' => ['ContactsResource' => $copy]]), 'b' => self::document(components: ['schemas' => ['ContactsResource' => [...$copy, 'x-remote' => 'sales']]])]);
         self::assertSame(['a', 'b'], [$conflict->first, $conflict->second]);
+    }
+
+    #[Test]
+    public function theMergedDocumentNamesNoOwner(): void
+    {
+        $merged = (new DocumentMerger())->merge(['marketing.json' => Federation::marketingDocument()]);
+
+        self::assertStringContainsString('x-remote', Federation::marketingDocument());
+        self::assertStringNotContainsString('x-remote', $merged);
     }
 
     #[Test]
