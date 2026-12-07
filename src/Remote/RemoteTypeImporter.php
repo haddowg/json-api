@@ -152,6 +152,8 @@ final class RemoteTypeImporter
             collectionPath: \is_string($collection['x-path'] ?? null) ? $collection['x-path'] : null,
             resourcePath: $one !== null && \is_string($one['x-path'] ?? null) ? self::idTemplate($one['x-path'], $one) : null,
             paginatorArms: self::arms(self::map($parameters['page']['schema'] ?? null)),
+            filters: \array_map(static fn(int|string $key): string => (string) $key, \array_keys($filters)),
+            sorts: self::sorts($parameters['sort'] ?? []),
         );
     }
 
@@ -269,6 +271,34 @@ final class RemoteTypeImporter
         }
 
         return $scopes;
+    }
+
+    /**
+     * The sort fields the `sort` parameter's enum offers, without their `-` prefix. A sort
+     * family, which a pattern describes, is not recorded.
+     *
+     * @param array<string, mixed> $parameter
+     *
+     * @return list<string>
+     */
+    private static function sorts(array $parameter): array
+    {
+        $items = self::map(self::map($parameter['schema'] ?? null)['items'] ?? null);
+        $values = [];
+        foreach ([$items, ...(\is_array($items['anyOf'] ?? null) ? $items['anyOf'] : [])] as $branch) {
+            $enum = self::map($branch)['enum'] ?? [];
+            \array_push($values, ...\array_filter(\is_array($enum) ? $enum : [], \is_string(...)));
+        }
+
+        $sorts = [];
+        foreach ($values as $value) {
+            $field = \ltrim($value, '-');
+            if ($field !== '' && !\in_array($field, $sorts, true)) {
+                $sorts[] = $field;
+            }
+        }
+
+        return $sorts;
     }
 
     /**

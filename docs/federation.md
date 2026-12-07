@@ -43,8 +43,10 @@ descriptor holds:
 - each relation: its name, whether it is to-one or to-many, its related types, whether the
   owner lets it be included, and which related types the owner serves itself rather than
   holding as remote types of its own
-- the `filter[id]` filter when the collection takes it, every list filter, and the
-  partition keys the owner's page parameter accepts
+- the `filter[id]` filter when the collection takes it, every filter key and which of them
+  take a list, the sort fields its `sort` enum offers, and the partition keys the owner's
+  page parameter accepts. Filter and sort families, which a pattern describes, are not
+  recorded.
 - the owner's collection path and the path template of one resource, so a read follows the
   owner's own URLs
 - the owner's `x-paginator` stamp for the collection, and for a pagination menu each
@@ -79,6 +81,8 @@ The file is JSON with `descriptorVersion: 1`:
     ],
     "idFilter": "id",
     "listFilters": ["id", "targetedBy"],
+    "filters": ["id", "targetedBy"],
+    "sorts": ["name"],
     "partitions": [],
     "paths": { "collection": "/contacts", "resource": "/contacts/{id}" },
     "paginator": { "strategy": "page", "keys": { "number": "number", "size": "size" } },

@@ -36,6 +36,8 @@ final readonly class RemoteTypeDescriptor
      * @param string|null                $collectionPath        the owner's collection path, `/{type}` when null
      * @param string|null                $resourcePath          the owner's path template of one resource, with an `{id}` placeholder; `/{type}/{id}` when null
      * @param array<string, array<string, mixed>> $paginatorArms each strategy of an owner's pagination menu by its `page[kind]`, with its own `x-paginator` stamp
+     * @param list<string>|null          $filters               every filter key the type's collection takes, list filters among them; the list filters when null
+     * @param list<string>               $sorts                 the sort fields the type's collection takes
      */
     public function __construct(
         public string $type,
@@ -52,6 +54,8 @@ final readonly class RemoteTypeDescriptor
         public ?string $collectionPath = null,
         public ?string $resourcePath = null,
         public array $paginatorArms = [],
+        public ?array $filters = null,
+        public array $sorts = [],
     ) {
         if ($type === '' || $owner === '') {
             throw new RemoteDescriptorInvalid('A remote type descriptor needs a type and an owner.');
@@ -195,6 +199,8 @@ final readonly class RemoteTypeDescriptor
             collectionPath: $collectionPath,
             resourcePath: $resourcePath,
             paginatorArms: $arms,
+            filters: \array_key_exists('filters', $descriptor) ? RemoteDescriptorInvalid::stringList($descriptor['filters'], 'The descriptor', 'filters') : null,
+            sorts: RemoteDescriptorInvalid::stringList($descriptor['sorts'] ?? [], 'The descriptor', 'sorts'),
         );
     }
 
@@ -217,6 +223,8 @@ final readonly class RemoteTypeDescriptor
             'relations' => \array_map(static fn(RemoteRelation $relation): array => $relation->toArray(), $this->relations),
             'idFilter' => $this->idFilter,
             'listFilters' => $this->listFilters,
+            'filters' => $this->filterKeys(),
+            'sorts' => $this->sorts,
             'partitions' => $this->partitions,
             'paths' => ['collection' => $this->collectionPath(), 'resource' => $this->resourcePathTemplate()],
             'paginator' => $this->paginator,
@@ -227,6 +235,16 @@ final readonly class RemoteTypeDescriptor
         ];
 
         return \json_encode($document, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION | \JSON_THROW_ON_ERROR) . "\n";
+    }
+
+    /**
+     * Every filter key the type's collection takes.
+     *
+     * @return list<string>
+     */
+    public function filterKeys(): array
+    {
+        return $this->filters ?? $this->listFilters;
     }
 
     /**

@@ -78,6 +78,19 @@ final class RemoteTypeImporterTest extends TestCase
     }
 
     #[Test]
+    public function itReadsEveryFilterAndSortTheCollectionTakes(): void
+    {
+        [$contacts] = Federation::marketingDescriptors();
+        [$articles] = (new RemoteTypeImporter())->import(ContractWitness::project(), ['articles'], 'witness');
+
+        self::assertSame(['id', 'targetedBy', 'name'], $contacts->filterKeys());
+        self::assertSame([], $contacts->sorts);
+        self::assertNotSame([], $articles->sorts);
+        self::assertNotContains('-' . $articles->sorts[0], $articles->sorts);
+        self::assertGreaterThanOrEqual(\count($articles->listFilters), \count($articles->filterKeys()));
+    }
+
+    #[Test]
     public function itReadsTheOwnersPathsForTheType(): void
     {
         $document = \str_replace(['"/contacts"', '"/contacts/{id}"'], ['"/people"', '"/people/{id}"'], Federation::crmDocument());
