@@ -51,6 +51,18 @@ final class RemoteTypeDescriptorTest extends TestCase
     }
 
     #[Test]
+    public function aDescriptorWithoutPathsOrArmsReadsTheConventionalOnes(): void
+    {
+        $json = \json_encode(['descriptorVersion' => 1, 'type' => 'campaigns', 'owner' => 'marketing'], \JSON_THROW_ON_ERROR);
+        $descriptor = RemoteTypeDescriptor::fromJson($json);
+
+        self::assertSame('/campaigns', $descriptor->collectionPath());
+        self::assertSame('/campaigns/7', $descriptor->resourcePath('7'));
+        self::assertNull($descriptor->paginatorFor('page'));
+        self::assertSame('/campaigns/{id}', RemoteTypeDescriptor::fromJson($descriptor->toJson())->resourcePath ?? null);
+    }
+
+    #[Test]
     public function anEmptySchemaStaysAnObject(): void
     {
         $descriptor = new RemoteTypeDescriptor('things', 'owner', components: ['ThingsResource' => (object) ['properties' => (object) ['meta' => new \stdClass()]]]);

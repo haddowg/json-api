@@ -175,6 +175,21 @@ final class TransportTest extends TestCase
     }
 
     #[Test]
+    public function aDescriptorsReadRoutesByItsTypeWhateverItsPath(): void
+    {
+        $owner = new RecordingOwner();
+        $people = new RemoteTypeDescriptor('contacts', 'crm', collectionPath: '/people', resourcePath: '/people/{id}');
+
+        (new InProcessTransport(['crm' => $owner], new Psr17Factory()))->send([
+            RemoteRequest::collection($people, ['id' => ['c1']]),
+            RemoteRequest::one($people, 'c1'),
+        ]);
+
+        self::assertSame('/people', $owner->received[0]->getUri()->getPath());
+        self::assertEquals([new Target('contacts'), new Target('contacts', 'c1')], \array_map(static fn(ServerRequestInterface $request): mixed => $request->getAttribute(Target::class), $owner->received));
+    }
+
+    #[Test]
     public function anOwnerThatThrowsAnswersWithAStatus(): void
     {
         $transport = new InProcessTransport(['crm' => new ThrowingOwner(new ResourceNotFound()), 'erp' => new ThrowingOwner(new \RuntimeException('down'))], new Psr17Factory());

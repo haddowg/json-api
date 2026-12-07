@@ -14,9 +14,10 @@ use Psr\Http\Server\RequestHandlerInterface;
  * in the same process, with no network. Tests, the example applications and the
  * byte-compatibility witnesses use it.
  *
- * It routes as a host routes by type: `/{type}`, `/{type}/{id}`, `/{type}/{id}/{relation}`
- * and `/{type}/{id}/relationships/{relation}` become the request's
- * {@see Target} attribute. An owner that throws a JSON:API error answers with that error's
+ * A read built from a descriptor names its type and id, which become the request's
+ * {@see Target} attribute, whatever path the owner serves them at. Any other read is
+ * routed as a host routes by type: `/{type}`, `/{type}/{id}`, `/{type}/{id}/{relation}`
+ * and `/{type}/{id}/relationships/{relation}`. An owner that throws a JSON:API error answers with that error's
  * status; anything else it throws answers `500`.
  */
 final class InProcessTransport implements RemoteTransportInterface
@@ -46,7 +47,7 @@ final class InProcessTransport implements RemoteTransportInterface
         \parse_str(\http_build_query($request->query), $query);
         $psr = $this->requests->createServerRequest('GET', $request->uri())
             ->withQueryParams($query)
-            ->withAttribute(Target::class, self::target($request->path));
+            ->withAttribute(Target::class, $request->type !== null ? new Target($request->type, $request->id) : self::target($request->path));
         $psr = $psr->withHeader('Accept', 'application/vnd.api+json');
         foreach ($request->headers as $name => $value) {
             $psr = $psr->withHeader($name, $value);

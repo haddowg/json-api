@@ -78,6 +78,18 @@ final class RemoteTypeImporterTest extends TestCase
     }
 
     #[Test]
+    public function itReadsTheOwnersPathsForTheType(): void
+    {
+        $document = \str_replace(['"/contacts"', '"/contacts/{id}"'], ['"/people"', '"/people/{id}"'], Federation::crmDocument());
+
+        [$contacts] = (new RemoteTypeImporter())->import($document, ['contacts'], 'crm');
+
+        self::assertSame('/people', $contacts->collectionPath());
+        self::assertSame('/people/c%2F1', $contacts->resourcePath('c/1'));
+        self::assertSame('/organisations', (new RemoteTypeImporter())->import(Federation::crmDocument(), ['organisations'], 'crm')[0]->collectionPath());
+    }
+
+    #[Test]
     public function itReadsThePartitionKeysOfThePaginatorStamp(): void
     {
         $document = \str_replace('"x-paginator":{"strategy":"page"', '"x-paginator":{"partitions":["targetedBy"],"strategy":"page"', Federation::crmDocument());
@@ -97,7 +109,13 @@ final class RemoteTypeImporterTest extends TestCase
         self::assertSame(['categories'], $articles->partitions);
         self::assertContains('categories', $articles->listFilters);
         self::assertSame(['strategy' => 'multi', 'default' => 'page'], $articles->paginator);
+        // Each arm keeps its own stamp, so a read knows the keys of the strategy it selects.
+        self::assertSame(['page', 'cursor'], \array_keys($articles->paginatorArms));
+        self::assertSame('page', $articles->paginatorFor()['strategy'] ?? null);
+        self::assertSame(['categories'], $articles->paginatorFor('cursor')['partitions'] ?? null);
+        self::assertSame('cursor', $articles->paginatorFor('cursor')['strategy'] ?? null);
         self::assertSame(['label'], $tags->partitions);
+        self::assertSame([], $tags->paginatorArms);
         self::assertSame(['label'], $tags->paginator['partitions'] ?? null);
     }
 

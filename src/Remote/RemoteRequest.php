@@ -16,6 +16,8 @@ final readonly class RemoteRequest
     /**
      * @param array<string, string> $query   query parameter => value, such as `filter[id]` => `a,b`
      * @param array<string, string> $headers header name => value
+     * @param string|null           $type    the type the read is of, which an in-process owner routes by
+     * @param string|null           $id      the id of a read of one resource
      */
     public function __construct(
         public string $owner,
@@ -23,10 +25,12 @@ final readonly class RemoteRequest
         public array $query = [],
         public array $headers = [],
         public ?string $includePath = null,
+        public ?string $type = null,
+        public ?string $id = null,
     ) {}
 
     /**
-     * A read of `$type`'s collection narrowed by `$filters`, each a list filter key and
+     * A read of `$type`'s collection, at the owner's collection path, narrowed by `$filters`, each a list filter key and
      * its values, with the include and fieldsets a {@see PushDown} sends along.
      *
      * @param array<string, list<string>> $filters filter key => values
@@ -48,7 +52,7 @@ final readonly class RemoteRequest
             $query['page[' . $member . ']'] = $value;
         }
 
-        return new self($descriptor->owner, '/' . $descriptor->type, [...$query, ...($pushDown?->query() ?? [])], $context->headers ?? [], $includePath);
+        return new self($descriptor->owner, $descriptor->collectionPath(), [...$query, ...($pushDown?->query() ?? [])], $context->headers ?? [], $includePath, $descriptor->type);
     }
 
     /**
@@ -56,7 +60,7 @@ final readonly class RemoteRequest
      */
     public static function one(RemoteTypeDescriptor $descriptor, string $id, ?PushDown $pushDown = null, ?FederationContext $context = null, ?string $includePath = null): self
     {
-        return new self($descriptor->owner, '/' . $descriptor->type . '/' . \rawurlencode($id), $pushDown?->query() ?? [], $context->headers ?? [], $includePath);
+        return new self($descriptor->owner, $descriptor->resourcePath($id), $pushDown?->query() ?? [], $context->headers ?? [], $includePath, $descriptor->type, $id);
     }
 
     /**

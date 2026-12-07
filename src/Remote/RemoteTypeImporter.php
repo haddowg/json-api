@@ -149,6 +149,9 @@ final class RemoteTypeImporter
             fetchOneScopes: $one === null ? [] : self::scopes($one, $document),
             fetchCollectionScopes: self::scopes($collection, $document),
             fieldset: self::fieldset($collection, $type, $objects),
+            collectionPath: \is_string($collection['x-path'] ?? null) ? $collection['x-path'] : null,
+            resourcePath: $one !== null && \is_string($one['x-path'] ?? null) ? self::idTemplate($one['x-path'], $one) : null,
+            paginatorArms: self::arms(self::map($parameters['page']['schema'] ?? null)),
         );
     }
 
@@ -266,6 +269,49 @@ final class RemoteTypeImporter
         }
 
         return $scopes;
+    }
+
+    /**
+     * A `fetchOne` operation's path, `$path`, with its id parameter written as `{id}`.
+     *
+     * @param array<string, mixed> $operation
+     */
+    private static function idTemplate(string $path, array $operation): string
+    {
+        $names = [];
+        foreach ([...(\is_array($operation['x-path-parameters'] ?? null) ? $operation['x-path-parameters'] : []), ...(\is_array($operation['parameters'] ?? null) ? $operation['parameters'] : [])] as $parameter) {
+            $parameter = self::map($parameter);
+            if (($parameter['in'] ?? null) === 'path' && \is_string($parameter['name'] ?? null)) {
+                $names[] = $parameter['name'];
+            }
+        }
+
+        $name = \end($names);
+
+        return $name === false || $name === 'id' ? $path : \str_replace('{' . $name . '}', '{id}', $path);
+    }
+
+    /**
+     * Each strategy of a pagination menu by the `page[kind]` that selects it, with its own
+     * `x-paginator` stamp. Empty for a single strategy.
+     *
+     * @param array<string, mixed> $page
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private static function arms(array $page): array
+    {
+        $arms = [];
+        foreach (\is_array($page['oneOf'] ?? null) ? $page['oneOf'] : [] as $branch) {
+            $branch = self::map($branch);
+            $kind = self::map(self::map($branch['properties'] ?? null)['kind'] ?? null)['const'] ?? null;
+            $stamp = self::map($branch['x-paginator'] ?? null);
+            if (\is_string($kind) && $stamp !== []) {
+                $arms[$kind] = $stamp;
+            }
+        }
+
+        return $arms;
     }
 
     /**

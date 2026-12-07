@@ -45,7 +45,10 @@ descriptor holds:
   holding as remote types of its own
 - the `filter[id]` filter when the collection takes it, every list filter, and the
   partition keys the owner's page parameter accepts
-- the owner's `x-paginator` stamp for the collection
+- the owner's collection path and the path template of one resource, so a read follows the
+  owner's own URLs
+- the owner's `x-paginator` stamp for the collection, and for a pagination menu each
+  strategy's own stamp by its `page[kind]`
 - the owner's `fields[<type>]` parameter schema
 - the scopes the owner's `fetchOne` and `fetchCollection` operations require, from their
   `security`
@@ -77,14 +80,17 @@ The file is JSON with `descriptorVersion: 1`:
     "idFilter": "id",
     "listFilters": ["id", "targetedBy"],
     "partitions": [],
+    "paths": { "collection": "/contacts", "resource": "/contacts/{id}" },
     "paginator": { "strategy": "page", "keys": { "number": "number", "size": "size" } },
+    "paginatorArms": {},
     "scopes": { "fetchOne": ["contacts:read"], "fetchCollection": ["contacts:list"] },
     "fieldset": { "type": "array", "items": { "type": "string", "enum": ["name", "email", "organisation", "campaign"] } },
     "components": { "ContactsResource": { "...": "..." } }
 }
 ```
 
-`RemoteTypeDescriptor::fromFile()` reads it, and throws `Remote\RemoteDescriptorInvalid`
+A descriptor written before `paths` and `paginatorArms` existed reads as `/{type}` and
+`/{type}/{id}` with no menu arms; import it again to record them. `RemoteTypeDescriptor::fromFile()` reads it, and throws `Remote\RemoteDescriptorInvalid`
 for a file it can't read, a version it doesn't know or a member of the wrong shape.
 
 ## Registering a remote type
@@ -181,8 +187,8 @@ The adapters' remote provider builds each read from the descriptor, sends it thr
 transport and hands the resources it gets back to the transformer. Core provides the
 pieces:
 
-- `Remote\RemoteRequest`: a `GET` of a path under the owner's base URI, its query and the
-  forwarded headers. `RemoteRequest::collection($descriptor, ['id' => $ids], $pushDown,
+- `Remote\RemoteRequest`: a `GET` of the descriptor's collection or resource path under
+  the owner's base URI, its query and the forwarded headers. `RemoteRequest::collection($descriptor, ['id' => $ids], $pushDown,
   $context, includePath: 'contacts')` reads by id or by any list filter;
   `RemoteRequest::one()` reads one resource.
 - `Remote\RemoteTransportInterface::send(list<RemoteRequest>): list<RemoteDocument>`: a
@@ -191,8 +197,9 @@ pieces:
 - `Remote\RemoteDocument`: the owner's status and decoded body. `resources()` returns its
   primary data, sharing one `IncludedIndex`, and `orFail()` turns a failure into an error.
 - `Remote\InProcessTransport`: hands each read to the owner's own `Server` in the same
-  process, routing `/{type}`, `/{type}/{id}` and the relationship paths onto the request's
-  `Target`. Tests and the example applications use it.
+  process. A read built from a descriptor becomes the request's `Target` by its type and
+  id, whatever path the owner serves; any other read routes `/{type}`, `/{type}/{id}` and the
+  relationship paths onto it. Tests and the example applications use it.
 
 ```php
 use haddowg\JsonApi\Remote\FederationContext;

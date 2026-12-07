@@ -33,6 +33,9 @@ final readonly class RemoteTypeDescriptor
      * @param list<string>               $fetchOneScopes
      * @param list<string>               $fetchCollectionScopes
      * @param \stdClass|null             $fieldset              the owner's `fields[<type>]` parameter schema
+     * @param string|null                $collectionPath        the owner's collection path, `/{type}` when null
+     * @param string|null                $resourcePath          the owner's path template of one resource, with an `{id}` placeholder; `/{type}/{id}` when null
+     * @param array<string, array<string, mixed>> $paginatorArms each strategy of an owner's pagination menu by its `page[kind]`, with its own `x-paginator` stamp
      */
     public function __construct(
         public string $type,
@@ -46,6 +49,9 @@ final readonly class RemoteTypeDescriptor
         public array $fetchOneScopes = [],
         public array $fetchCollectionScopes = [],
         public ?\stdClass $fieldset = null,
+        public ?string $collectionPath = null,
+        public ?string $resourcePath = null,
+        public array $paginatorArms = [],
     ) {
         if ($type === '' || $owner === '') {
             throw new RemoteDescriptorInvalid('A remote type descriptor needs a type and an owner.');
@@ -147,6 +153,28 @@ final readonly class RemoteTypeDescriptor
             throw new RemoteDescriptorInvalid('Its "paginator" must be an object or null.');
         }
         /** @var array<string, mixed>|null $paginator */
+        $paths = $descriptor['paths'] ?? [];
+        $collectionPath = \is_array($paths) ? ($paths['collection'] ?? null) : null;
+        $resourcePath = \is_array($paths) ? ($paths['resource'] ?? null) : null;
+        if (!\is_array($paths) || ($collectionPath !== null && !\is_string($collectionPath)) || ($resourcePath !== null && !\is_string($resourcePath))) {
+            throw new RemoteDescriptorInvalid('Its "paths" must be an object of "collection" and "resource" strings.');
+        }
+        $arms = [];
+        $rawArms = $descriptor['paginatorArms'] ?? [];
+        if (!\is_array($rawArms)) {
+            throw new RemoteDescriptorInvalid('Its "paginatorArms" must be an object.');
+        }
+        foreach ($rawArms as $kind => $arm) {
+            if (!\is_array($arm)) {
+                throw new RemoteDescriptorInvalid(\sprintf('Its paginator arm "%s" must be an object.', $kind));
+            }
+            $stamp = [];
+            foreach ($arm as $key => $value) {
+                $stamp[(string) $key] = $value;
+            }
+            $arms[(string) $kind] = $stamp;
+        }
+
         $scopes = $descriptor['scopes'] ?? [];
         if (!\is_array($scopes)) {
             throw new RemoteDescriptorInvalid('Its "scopes" must be an object.');
@@ -164,6 +192,9 @@ final readonly class RemoteTypeDescriptor
             fetchOneScopes: RemoteDescriptorInvalid::stringList($scopes['fetchOne'] ?? [], 'The descriptor', 'scopes.fetchOne'),
             fetchCollectionScopes: RemoteDescriptorInvalid::stringList($scopes['fetchCollection'] ?? [], 'The descriptor', 'scopes.fetchCollection'),
             fieldset: $fieldset,
+            collectionPath: $collectionPath,
+            resourcePath: $resourcePath,
+            paginatorArms: $arms,
         );
     }
 
@@ -187,13 +218,55 @@ final readonly class RemoteTypeDescriptor
             'idFilter' => $this->idFilter,
             'listFilters' => $this->listFilters,
             'partitions' => $this->partitions,
+            'paths' => ['collection' => $this->collectionPath(), 'resource' => $this->resourcePathTemplate()],
             'paginator' => $this->paginator,
+            'paginatorArms' => $this->paginatorArms === [] ? new \stdClass() : $this->paginatorArms,
             'scopes' => ['fetchOne' => $this->fetchOneScopes, 'fetchCollection' => $this->fetchCollectionScopes],
             'fieldset' => $this->fieldset,
             'components' => $components,
         ];
 
         return \json_encode($document, \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION | \JSON_THROW_ON_ERROR) . "\n";
+    }
+
+    /**
+     * The owner's collection path for the type, relative to its base URI.
+     */
+    public function collectionPath(): string
+    {
+        return $this->collectionPath ?? '/' . $this->type;
+    }
+
+    /**
+     * The owner's path of the resource with `$id`, relative to its base URI.
+     */
+    public function resourcePath(string $id): string
+    {
+        return \str_replace('{id}', \rawurlencode($id), $this->resourcePathTemplate());
+    }
+
+    /**
+     * The `x-paginator` stamp of the strategy a read selects with `page[kind]=$kind`, or of
+     * the collection's own strategy when `$kind` is null or the owner has no menu. For a
+     * menu read without a kind, that is the menu's default strategy.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function paginatorFor(?string $kind = null): ?array
+    {
+        if ($this->paginatorArms === []) {
+            return $this->paginator;
+        }
+
+        $default = $this->paginator['default'] ?? null;
+        $kind ??= \is_string($default) ? $default : null;
+
+        return $kind !== null ? $this->paginatorArms[$kind] ?? null : null;
+    }
+
+    private function resourcePathTemplate(): string
+    {
+        return $this->resourcePath ?? $this->collectionPath() . '/{id}';
     }
 
     /**
