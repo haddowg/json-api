@@ -124,6 +124,32 @@ final class RemoteSerializerTest extends TestCase
     }
 
     #[Test]
+    public function aTargetTheLoaderWithholdsWhileRenderingIsLeftOutOfEveryLinkage(): void
+    {
+        $index = new IncludedIndex([
+            ['type' => 'articles', 'id' => 'a9', 'relationships' => [
+                'reviewer' => ['data' => ['type' => 'editors', 'id' => 'e1']],
+                'tags' => ['data' => [['type' => 'tags', 'id' => 't1'], ['type' => 'tags', 'id' => 't2']]],
+            ]],
+            ['type' => 'articles', 'id' => 'a10', 'relationships' => [
+                'reviewer' => ['data' => ['type' => 'editors', 'id' => 'e1']],
+                'tags' => ['data' => [['type' => 'tags', 'id' => 't1']]],
+            ]],
+        ]);
+        $articles = \array_map(static fn(array $raw): RemoteResourceObject => new RemoteResourceObject($raw, $index), $index->all());
+
+        // Nothing is loaded ahead of rendering; the loader withholds e1 and t1 when asked.
+        $document = $this->renderCollection($articles, 'reviewer,tags', new WithholdingLoader(['e1', 't1']));
+
+        foreach ([0, 1] as $position) {
+            self::assertNull(self::at($document, 'data', $position, 'relationships', 'reviewer', 'data'));
+        }
+        self::assertSame([['type' => 'tags', 'id' => 't2']], self::at($document, 'data', 0, 'relationships', 'tags', 'data'));
+        self::assertSame([], self::at($document, 'data', 1, 'relationships', 'tags', 'data'));
+        self::assertSame([['type' => 'tags', 'id' => 't2']], self::arrayAt($document, 'included'));
+    }
+
+    #[Test]
     public function withoutALoaderAMissingTargetRendersAsLinkageOnly(): void
     {
         $document = $this->render(self::articles()[1], 'tags');
@@ -269,6 +295,24 @@ final class RemoteSerializerTest extends TestCase
         $index = new IncludedIndex([...$raw, ['type' => 'people', 'id' => 'p1', 'attributes' => ['name' => 'Ada']]]);
 
         return [new RemoteResourceObject($raw[0], $index), new RemoteResourceObject($raw[1], $index)];
+    }
+}
+
+final class WithholdingLoader implements TargetLoaderInterface
+{
+    /**
+     * @param list<string> $withheld the ids the caller may not read
+     */
+    public function __construct(private readonly array $withheld) {}
+
+    public function loadTargets(string $type, array $ids, JsonApiRequestInterface $request): array
+    {
+        $found = [];
+        foreach (\array_diff($ids, $this->withheld) as $id) {
+            $found[$id] = $type === 'editors' ? (object) ['id' => $id, 'name' => 'Local ' . $id] : RemoteResourceObject::identifier($type, $id);
+        }
+
+        return $found;
     }
 }
 

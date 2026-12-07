@@ -185,9 +185,10 @@ owns `campaigns`, the contacts owner returns contact linkage to `campaigns`, and
 loads those campaigns through its own provider. With no loader the linkage still renders
 and nothing is included for it. An id the loader was asked for and left out, because the
 caller may not read that row, is left out of the linkage too, as a local relation leaves out
-a row the caller can't read: a to-one renders `null` and a to-many drops the member. A host
-that loads the targets before rendering, as the adapters' include walks do, has this applied
-to every resource of the response.
+a row the caller can't read: a to-one renders `null` and a to-many drops the member. The
+linkage is decided after the target is read, so this holds for every resource of the
+response, the first one rendered included, whether the host loads the targets before
+rendering or leaves them to the loader.
 
 ## Reading from the owner
 

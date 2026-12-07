@@ -191,14 +191,12 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
                     continue;
                 }
                 [$type, $id, $identifierMeta] = $identifier;
-                if (self::isWithheld($object, $type, $id)) {
-                    continue;
-                }
                 $member = [
                     'type' => $type,
                     'id' => $id,
                     'resource' => $this->serializerOf($type),
                     'target' => fn(): mixed => $this->target($object, $name, $type, $id, $request),
+                    'withheld' => static fn(): bool => self::isWithheld($object, $type, $id),
                 ];
                 if ($identifierMeta !== []) {
                     $member['meta'] = $identifierMeta;
@@ -215,10 +213,8 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
         }
 
         [$type, $id, $identifierMeta] = $identifier;
-        if (self::isWithheld($object, $type, $id)) {
-            return $relationship->setData(null, $this);
-        }
         $relationship->setStoredIdentifier($type, $id, fn(): mixed => $this->target($object, $name, $type, $id, $request), $this->serializerOf($type));
+        $relationship->withheldWhen(static fn(): bool => self::isWithheld($object, $type, $id));
         if ($identifierMeta !== []) {
             $relationship->withIdentifierMeta(static fn(mixed $related): array => $identifierMeta);
         }
@@ -284,7 +280,10 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
         }
 
         $loader = $this->resolver instanceof ProvidesTargetLoaderInterface ? $this->resolver->targetLoader() : null;
-        $found = $loader?->loadTargets($type, $ids, $request) ?? [];
+        if ($loader === null) {
+            return;
+        }
+        $found = $loader->loadTargets($type, $ids, $request);
         foreach ($ids as $loaded) {
             $parent->index->remember($type, $loaded, $found[$loaded] ?? null);
         }
@@ -293,7 +292,9 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
     /**
      * Whether the target of `$type` and `$id` was loaded for the response and none came
      * back: its type's provider doesn't show it to the caller. Its linkage is then left
-     * out, as a local relation leaves out a row the caller can't read.
+     * out, as a local relation leaves out a row the caller can't read. It is asked after
+     * the target was read for `included`, so a target loaded while rendering is withheld
+     * from the first resource that links to it as well.
      */
     private static function isWithheld(RemoteResourceObject $parent, string $type, string $id): bool
     {

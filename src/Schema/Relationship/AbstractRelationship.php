@@ -131,6 +131,14 @@ abstract class AbstractRelationship
     protected array|\Closure|null $storedMembers = null;
 
     /**
+     * Asked after a stored pair's target has been included, or not: whether the pair is
+     * withheld from the caller, which renders the linkage as `null`.
+     *
+     * @var (\Closure(): bool)|null
+     */
+    protected ?\Closure $storedWithheld = null;
+
+    /**
      * @internal
      *
      * @param array<string, mixed> $defaultRelationships
@@ -339,6 +347,24 @@ abstract class AbstractRelationship
      *
      * @return $this
      */
+    /**
+     * Withholds the stored pair's linkage when `$withheld` answers `true`. It is asked
+     * after the target has been read for `included`, so a reader that learns there the
+     * caller may not see the target hides its id as well.
+     *
+     * @internal Set by {@see \haddowg\JsonApi\Remote\RemoteSerializer}.
+     *
+     * @param \Closure(): bool $withheld
+     *
+     * @return $this
+     */
+    public function withheldWhen(\Closure $withheld): static
+    {
+        $this->storedWithheld = $withheld;
+
+        return $this;
+    }
+
     public function setStoredIdentifier(string $type, string $id, callable $target, SerializerInterface $resource, ?IdentifiedMember $member = null): static
     {
         $this->setDataAsCallable($target, $resource);
