@@ -19,7 +19,7 @@ use haddowg\JsonApi\Scope\ScopeTable;
  * path does not accept with a JSON:API error. It passes through any operation scopes and
  * read-only attribute rejection the inner metadata declares.
  */
-final readonly class MethodNotAllowedServerMetadata implements DeclaresMethodNotAllowed, DeclaresReadOnlyAttributeRejection, DeclaresOperationScopeTable, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
+final readonly class MethodNotAllowedServerMetadata implements DeclaresMethodNotAllowed, DeclaresReadOnlyAttributeRejection, DeclaresOperationScopeTable, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRemoteTypes
 {
     use ForwardsRuntimeFacts;
 

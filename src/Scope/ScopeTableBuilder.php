@@ -16,6 +16,7 @@ use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\OpenApi\OperationEnumerator;
+use haddowg\JsonApi\OpenApi\RemoteTypes;
 
 /**
  * Resolves the scopes every operation of a server needs into a {@see ScopeTable}.
@@ -58,6 +59,12 @@ final class ScopeTableBuilder
             }
         }
 
+        foreach (\array_keys(RemoteTypes::of($this->server)) as $name) {
+            foreach ([OperationKind::FetchOne, OperationKind::FetchCollection] as $read) {
+                $table[$name][$read->value] ??= $this->remote($name, OperationKey::crud($read)) ?? [];
+            }
+        }
+
         $atomic = $this->server->atomicOperations() === null ? null : $this->atomic();
 
         return new ScopeTable($table, $atomic);
@@ -82,7 +89,7 @@ final class ScopeTableBuilder
         $metadata = $this->types()[$type] ?? null;
         if ($metadata === null) {
             if ($key->kind === OperationKind::FetchOne || $key->kind === OperationKind::FetchCollection) {
-                return $this->undescribed($type, $key);
+                return $this->remote($type, $key) ?? $this->undescribed($type, $key);
             }
 
             throw new \LogicException(\sprintf(
@@ -107,7 +114,7 @@ final class ScopeTableBuilder
      */
     public function hasType(string $type): bool
     {
-        return isset($this->types()[$type]);
+        return isset($this->types()[$type]) || isset(RemoteTypes::of($this->server)[$type]);
     }
 
     /**
@@ -202,7 +209,7 @@ final class ScopeTableBuilder
         $read = OperationKey::crud($relation->isToMany() ? OperationKind::FetchCollection : OperationKind::FetchOne);
         foreach ($relation->relatedTypes() as $relatedType) {
             $related = $this->types()[$relatedType] ?? null;
-            $scopes = [...$scopes, ...($related === null ? $this->undescribed($relatedType, $read) : $this->own($related, $read))];
+            $scopes = [...$scopes, ...($related === null ? $this->remote($relatedType, $read) ?? $this->undescribed($relatedType, $read) : $this->own($related, $read))];
         }
         $scopes = \array_values(\array_unique($scopes));
 
@@ -264,6 +271,24 @@ final class ScopeTableBuilder
         $key = $read->withType($type);
 
         return $this->own[$type][$memo] = $this->validated($this->resolved(null, $key), $type, $key);
+    }
+
+    /**
+     * The read scopes of a remote type, as its descriptor copied them from the owner's
+     * document, or `null` when `$type` is not a remote type of the server.
+     *
+     * @return list<string>|null
+     */
+    private function remote(string $type, OperationKey $read): ?array
+    {
+        $descriptor = RemoteTypes::of($this->server)[$type] ?? null;
+        if ($descriptor === null) {
+            return null;
+        }
+
+        $key = $read->withType($type);
+
+        return $this->validated($read->kind === OperationKind::FetchOne ? $descriptor->fetchOneScopes : $descriptor->fetchCollectionScopes, $type, $key);
     }
 
     /**

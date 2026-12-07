@@ -1,0 +1,3 @@
+# Include push-down stops at the first type the owner does not serve
+
+For an include path that continues past a boundary hop, `IncludePushDown` sends the owner the longest prefix that stays on it, segments whose related types the owner serves itself and the caller holds a descriptor of from that owner, and the caller loads the first segment the owner doesn't serve from the linkage the owner returned. Pushing further would have the owner call back into the caller, or into a third server, to finish the path, which makes request cycles possible and multiplies calls; stopping there keeps every owner's work to its own types, at the cost of one more batched read on the caller per such segment.

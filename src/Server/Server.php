@@ -45,7 +45,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * the right one. It implements the {@see ServerInterface} render contract, so
  * the response value objects drop in as-is.
  */
-final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface, \haddowg\JsonApi\Remote\ProvidesTargetLoaderInterface
 {
     /**
      * The partitions one partitioned page may ask for unless {@see withMaxPagePartitions()}
@@ -712,7 +712,53 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
 
     public function isRelatedOnly(string $type): bool
     {
-        return \in_array($type, $this->relatedOnlyTypes, true);
+        return \in_array($type, $this->relatedOnlyTypes, true) || $this->resources->isRemote($type);
+    }
+
+    /**
+     * Registers a type another server owns, from the descriptor `bin/json-api remote:import`
+     * wrote. Its resources render through a {@see \haddowg\JsonApi\Remote\RemoteSerializer},
+     * the include and scope checks walk its descriptor's relations, and it serves no
+     * endpoint here, so it counts as related-only. A relation to it must be read-only.
+     *
+     * @throws \LogicException when the type is already registered
+     */
+    public function withRemoteType(\haddowg\JsonApi\Remote\RemoteTypeDescriptor $descriptor): self
+    {
+        $self = clone $this;
+        $self->resources = clone $this->resources;
+        $self->resources->registerRemote($descriptor);
+
+        return $self;
+    }
+
+    /**
+     * The descriptors of the remote types, in registration order.
+     *
+     * @return list<\haddowg\JsonApi\Remote\RemoteTypeDescriptor>
+     */
+    public function remoteTypes(): array
+    {
+        return $this->resources->remoteTypes();
+    }
+
+    /**
+     * Injects the loader a remote resource's relation targets come from when its owner's
+     * response didn't include them. Passing `null` (the default) renders such a target as
+     * linkage only.
+     */
+    public function withRemoteTargetLoader(?\haddowg\JsonApi\Remote\TargetLoaderInterface $loader): self
+    {
+        $self = clone $this;
+        $self->resources = clone $this->resources;
+        $self->resources->setTargetLoader($loader);
+
+        return $self;
+    }
+
+    public function targetLoader(): ?\haddowg\JsonApi\Remote\TargetLoaderInterface
+    {
+        return $this->resources->targetLoader();
     }
 
     /**
@@ -1483,6 +1529,7 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
 
         if ($handler instanceof \haddowg\JsonApi\Operation\OperationHandlerInterface) {
             $enforcer = $this->scopeEnforcer;
+            $resources = $this->resources;
 
             return new Psr7ToOperationHandlerAdapter(
                 $handler,
@@ -1490,7 +1537,7 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
                 strictQueryParameters: $this->validateQueryParametersOfRequest(...),
                 operationGate: $enforcer === null
                     ? null
-                    : fn(\haddowg\JsonApi\Operation\JsonApiOperationInterface $operation) => $enforcer->enforce($operation, $this->resources),
+                    : static fn(\haddowg\JsonApi\Operation\JsonApiOperationInterface $operation) => $enforcer->enforce($operation, $resources),
             );
         }
 

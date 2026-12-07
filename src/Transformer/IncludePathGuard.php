@@ -7,6 +7,7 @@ namespace haddowg\JsonApi\Transformer;
 use haddowg\JsonApi\Exception\InclusionDepthExceeded;
 use haddowg\JsonApi\Exception\InclusionNotAllowed;
 use haddowg\JsonApi\Exception\InclusionUnrecognized;
+use haddowg\JsonApi\Remote\RemoteSerializer;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
@@ -113,9 +114,9 @@ final class IncludePathGuard
      * A segment through a polymorphic relation continues into the union of its
      * related types, so a nested segment is valid when any of them declares it.
      * The walk only judges types whose registered serializer is an
-     * {@see AbstractResource} (the only kind with a relation inventory that needs
-     * no domain object); below any other type it stops and leaves the path to the
-     * render-time check. For the same reason a relation hidden or non-includable
+     * {@see AbstractResource} or a {@see RemoteSerializer} (the kinds with a relation
+     * inventory that needs no domain object); below any other type it stops and leaves
+     * the path to the render-time check. For the same reason a relation hidden or non-includable
      * only by a per-request predicate passes here and is judged per object while
      * rendering.
      *
@@ -153,7 +154,7 @@ final class IncludePathGuard
             }
 
             $serializer = $resolver->serializerFor($type);
-            if (!$serializer instanceof AbstractResource) {
+            if (!$serializer instanceof AbstractResource && !$serializer instanceof RemoteSerializer) {
                 return;
             }
 
@@ -175,6 +176,20 @@ final class IncludePathGuard
             $relatedTypes = [];
 
             foreach ($resources as $type => $resource) {
+                if ($resource instanceof RemoteSerializer) {
+                    $remote = $resource->descriptor->relation($name);
+                    if ($remote === null) {
+                        continue;
+                    }
+                    $declared = true;
+                    $includable = $includable || $remote->includable;
+                    foreach ($remote->relatedTypes as $relatedType) {
+                        $relatedTypes[$relatedType] = true;
+                    }
+
+                    continue;
+                }
+
                 $relation = $resource->relationNamed($name);
                 // A write-only relation never renders, so it is as unknown to
                 // `?include` as a hidden one.

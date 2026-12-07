@@ -2128,10 +2128,7 @@ final class OperationProjector
      */
     private function fieldsParameters(TypeMetadataInterface $type, ServerMetadataInterface $server, array $includablePaths): array
     {
-        $byType = [];
-        foreach ($server->types() as $candidate) {
-            $byType[$candidate->type()] = $candidate;
-        }
+        $byType = IncludeReachability::byType($server);
 
         $parameters = [];
         foreach ($this->reachableFieldTypes($type, $server, $includablePaths) as $reachableType) {
@@ -2158,10 +2155,7 @@ final class OperationProjector
      */
     private function relatedFieldsParameters(RelationMetadataInterface $relation, ServerMetadataInterface $server): array
     {
-        $byType = [];
-        foreach ($server->types() as $candidate) {
-            $byType[$candidate->type()] = $candidate;
-        }
+        $byType = IncludeReachability::byType($server);
 
         $parameters = [];
         $seen = [];
@@ -2199,6 +2193,18 @@ final class OperationProjector
      */
     private function fieldsetParameter(TypeMetadataInterface $reachable): Parameter
     {
+        if ($reachable instanceof RemoteTypeMetadata) {
+            $fieldset = $reachable->descriptor->fieldset;
+
+            return Parameter::query(
+                'fields[' . $reachable->type() . ']',
+                $fieldset === null ? Schema::ofType('array')->withItems(Schema::ofType('string')) : Schema::fromArray(\get_object_vars($fieldset)),
+                'A comma-separated list of `' . $reachable->type() . '` fields to return (sparse fieldsets).',
+                style: ParameterStyle::Form,
+                explode: false,
+            );
+        }
+
         $members = $this->schemaProjector->readAttributeNames($reachable->fields());
         foreach ($reachable->relations() as $relation) {
             if (!self::isWriteOnly($relation)) {
@@ -2422,10 +2428,7 @@ final class OperationProjector
      */
     private function reachableFieldTypes(TypeMetadataInterface $type, ServerMetadataInterface $server, array $includablePaths): array
     {
-        $byType = [];
-        foreach ($server->types() as $candidate) {
-            $byType[$candidate->type()] = $candidate;
-        }
+        $byType = IncludeReachability::byType($server);
 
         $reachable = [];
         $add = static function (string $candidate) use (&$reachable, $byType): void {

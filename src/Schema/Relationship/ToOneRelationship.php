@@ -34,7 +34,9 @@ final class ToOneRelationship extends AbstractRelationship
         }
 
         if ($this->storedIdentifier !== null) {
-            return $this->transformStoredIdentifier($transformation, $resourceTransformer, $data, $this->storedIdentifier, $defaultRelationships);
+            $identifier = $this->transformStoredIdentifier($transformation, $resourceTransformer, $data, $this->storedIdentifier, $defaultRelationships);
+
+            return $this->storedWithheld !== null && ($this->storedWithheld)() ? null : $identifier;
         }
 
         $object = $this->getData();

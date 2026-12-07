@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Resource\Field;
 
+use haddowg\JsonApi\Remote\RemoteSerializer;
 use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\Internal\RegisteredResource;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
@@ -67,6 +68,9 @@ final readonly class ForeignKey
      * `$relation`'s foreign key resolved against its related type, or `null` when the
      * relation declares none, its related type has no resource, or the resource declares
      * no stored member of that name.
+     *
+     * For a remote related type the foreign key is a list filter its owner takes, named in
+     * the type's descriptor, and its column is that filter's key.
      */
     public static function of(RelationInterface $relation, SerializerResolverInterface $resolver): ?self
     {
@@ -77,6 +81,9 @@ final readonly class ForeignKey
         }
 
         $related = $resolver->serializerFor($relatedType);
+        if ($related instanceof RemoteSerializer) {
+            return \in_array($name, $related->descriptor->listFilters, true) ? new self($name, $name) : null;
+        }
 
         return $related instanceof AbstractResource ? self::in($name, $related) : null;
     }

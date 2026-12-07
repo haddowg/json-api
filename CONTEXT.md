@@ -401,3 +401,26 @@ _Avoid_: default sort (that is the order a request without `sort` gets)
 The integer stamped on every **Projection** that tells a code generator which document structure
 it is reading.
 _Avoid_: spec version, schema version
+
+### Federation
+
+**Owner**:
+The **Server** that registers a type as an ordinary **Resource** and serves its endpoints.
+_Avoid_: origin, upstream, source server
+
+**Remote type**:
+A type a **Server** renders but does not own: registered from a **Remote type descriptor**,
+serving no endpoint there, and loaded from its **Owner** with the caller's own credentials.
+_Avoid_: foreign type, federated type, proxied type
+
+**Remote type descriptor**:
+The committed snapshot of what a **Server** needs to know about a **Remote type**, read from
+the **Owner**'s OpenAPI document: its component schemas copied verbatim, its relations, the
+**List filters** a loader may use and the ones the **Owner** cuts a **Partitioned page** by, its
+paginator stamp and the scopes its reads require.
+_Avoid_: remote schema, stub, generated resource
+
+**Boundary hop**:
+An `include` segment whose related type is a **Remote type**.
+_Avoid_: remote include, cross-service hop
+

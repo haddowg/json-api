@@ -20,6 +20,7 @@ use haddowg\JsonApi\Operation\JsonApiOperationInterface;
 use haddowg\JsonApi\Operation\RemoveFromRelationshipOperation;
 use haddowg\JsonApi\Operation\UpdateRelationshipOperation;
 use haddowg\JsonApi\Operation\UpdateResourceOperation;
+use haddowg\JsonApi\Remote\RemoteSerializer;
 use haddowg\JsonApi\Request\JsonApiRequest;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\AbstractResource;
@@ -248,6 +249,24 @@ final class ScopeEnforcer
     }
 
     /**
+     * The read scopes an include hop into `$type` needs. A remote type the table has no
+     * entry for takes the scopes its descriptor copied from the owner.
+     *
+     * @return list<string>
+     */
+    private function readScopes(string $type, OperationKey $read, SerializerResolverInterface $resources): array
+    {
+        if ($this->table()->for($type, $read->name()) === null && $resources->hasSerializerFor($type)) {
+            $serializer = $resources->serializerFor($type);
+            if ($serializer instanceof RemoteSerializer) {
+                return $read->kind === OperationKind::FetchOne ? $serializer->descriptor->fetchOneScopes : $serializer->descriptor->fetchCollectionScopes;
+            }
+        }
+
+        return $this->required($type, $read);
+    }
+
+    /**
      * @param list<string> $granted
      * @param list<string> $required
      *
@@ -289,8 +308,9 @@ final class ScopeEnforcer
 
     /**
      * Walks each `?include` path hop by hop and refuses the request at the first hop whose
-     * types the caller may not read. A hop through a type whose relations core cannot see
-     * is left to {@see canInclude()} at render time.
+     * types the caller may not read. A remote type's relations come from its descriptor, so
+     * a hop into or past one is refused before any remote read. A hop through a type whose
+     * relations core cannot see is left to {@see canInclude()} at render time.
      *
      * @param list<string> $roots
      * @param list<string> $granted
@@ -310,6 +330,20 @@ final class ScopeEnforcer
 
                 foreach ($types as $type) {
                     $serializer = $resources->hasSerializerFor($type) ? $resources->serializerFor($type) : null;
+                    if ($serializer instanceof RemoteSerializer) {
+                        $remote = $serializer->descriptor->relation($segment);
+                        if ($remote === null) {
+                            continue;
+                        }
+
+                        $read = OperationKey::crud($remote->toMany ? OperationKind::FetchCollection : OperationKind::FetchOne);
+                        foreach ($remote->relatedTypes as $relatedType) {
+                            $required = [...$required, ...$this->readScopes($relatedType, $read, $resources)];
+                            $next[$relatedType] = true;
+                        }
+
+                        continue;
+                    }
                     if (!$serializer instanceof AbstractResource) {
                         $this->logger->debug('Cannot check the scopes of the include path "{path}" past type "{type}", whose relations are not declared on a resource. Resources it reaches that the caller may not read are dropped from the response.', [
                             'path' => $path,
@@ -326,7 +360,7 @@ final class ScopeEnforcer
 
                     $read = OperationKey::crud($relation->isToMany() ? OperationKind::FetchCollection : OperationKind::FetchOne);
                     foreach ($relation->relatedTypes() as $relatedType) {
-                        $required = [...$required, ...$this->required($relatedType, $read)];
+                        $required = [...$required, ...$this->readScopes($relatedType, $read, $resources)];
                         $next[$relatedType] = true;
                     }
                 }

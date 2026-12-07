@@ -101,6 +101,7 @@ final class OpenApiProjector
         // server does not register has no honest projection (see the method).
         $this->guardRelatedTypesAreRegistered($server);
         $this->guardRelatedOnlyTypesServeNothing($server);
+        self::guardRemoteRelationsAreReadOnly($server);
         self::guardSingletonsServeOneResource($server);
 
         // The paths are projected FIRST because the error responses are now shared
@@ -172,6 +173,10 @@ final class OpenApiProjector
         // dangling internal reference (the OAS meta-schema treats Schema Objects as
         // opaque and cannot catch one).
         $this->addLinkageOnlyRelatedComponents($schemas, $server);
+
+        // A remote type's components are the owner's, copied verbatim and stamped with
+        // the owner, wherever this server emits no component of the same name.
+        self::addRemoteComponents($schemas, $server);
 
         // The Atomic Operations extension (opt-in): when enabled, its request/result
         // document components join the schema set (and its path joins the document
@@ -582,6 +587,7 @@ final class OpenApiProjector
             combinedConstraints: $combinedConstraints,
             renderedLinkage: $renderedLinkage,
             partitionedPages: PagePartitions::any($server),
+            remoteTypes: RemoteTypes::of($server) !== [],
         ));
     }
 
@@ -1440,7 +1446,7 @@ final class OpenApiProjector
      */
     private function addLinkageOnlyRelatedComponents(array &$schemas, ServerMetadataInterface $server): void
     {
-        $registered = \array_fill_keys(ProjectedTypes::registered($server), true);
+        $registered = [...\array_fill_keys(ProjectedTypes::registered($server), true), ...\array_fill_keys(\array_keys(RemoteTypes::of($server)), true)];
 
         foreach ($server->types() as $type) {
             foreach ($type->relations() as $relation) {
@@ -1451,6 +1457,62 @@ final class OpenApiProjector
 
                     $identifier = $this->componentBase($relatedType) . 'ResourceIdentifier';
                     $schemas[$identifier] ??= $this->resourceIdentifierSchema($relatedType);
+                }
+            }
+        }
+    }
+
+    /**
+     * Adds each remote type's components as its descriptor holds them, stamped
+     * `x-remote: <owner>`, unless the document already has a component of that name: this
+     * server's own components win, and a component two descriptors share is added once.
+     *
+     * @param array<string, Schema> $schemas
+     */
+    private static function addRemoteComponents(array &$schemas, ServerMetadataInterface $server): void
+    {
+        foreach (RemoteTypes::of($server) as $descriptor) {
+            if (!isset($descriptor->components[$descriptor->resourceComponent()])) {
+                throw new \LogicException(\sprintf(
+                    'The descriptor of the remote type "%s" holds no "%s" component. Import it again from its owner\'s document.',
+                    $descriptor->type,
+                    $descriptor->resourceComponent(),
+                ));
+            }
+
+            foreach ($descriptor->components as $name => $component) {
+                // A component the owner itself copied from a third server keeps that server's stamp.
+                $schema = Schema::fromArray(\get_object_vars($component));
+                $schemas[$name] ??= $schema->extension('remote') === null ? $schema->withExtension('remote', $descriptor->owner) : $schema;
+            }
+        }
+    }
+
+    /**
+     * Refuses a relation to a remote type that a write could change: another server owns
+     * the type, so a relation to it is read-only.
+     */
+    private static function guardRemoteRelationsAreReadOnly(ServerMetadataInterface $server): void
+    {
+        $remote = RemoteTypes::of($server);
+        if ($remote === []) {
+            return;
+        }
+
+        foreach ($server->types() as $type) {
+            foreach ($type->relations() as $relation) {
+                if (!$relation->allowsReplace() && !$relation->allowsAdd() && !$relation->allowsRemove()) {
+                    continue;
+                }
+                foreach ($relation->relatedTypes() as $relatedType) {
+                    if (isset($remote[$relatedType])) {
+                        throw new \LogicException(\sprintf(
+                            'Relation "%s" on type "%s" relates to the remote type "%s", which another server owns, but its metadata allows it to be written. Declare it readOnly().',
+                            $relation->name(),
+                            $type->type(),
+                            $relatedType,
+                        ));
+                    }
                 }
             }
         }
@@ -1565,7 +1627,7 @@ final class OpenApiProjector
 
     private function guardRelatedTypesAreRegistered(ServerMetadataInterface $server): void
     {
-        $registered = \array_fill_keys(ProjectedTypes::registered($server), true);
+        $registered = [...\array_fill_keys(ProjectedTypes::registered($server), true), ...\array_fill_keys(\array_keys(RemoteTypes::of($server)), true)];
 
         foreach ($server->types() as $type) {
             foreach ($type->relations() as $relation) {

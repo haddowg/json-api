@@ -112,6 +112,11 @@ That last case is fully supported and unchanged. A related type reached only as 
 gets a `<RelatedType>ResourceIdentifier` and no resource object, registered or not: an
 identifier is `{type, id}` and asserts nothing about the resource behind it.
 
+A [remote type](federation.md) is the one exception that adds a type this server doesn't
+register. Its resource object is the owner's, copied from the owner's document and stamped
+[`x-remote`](#remote-types-x-remote), so a relation may expose its related endpoint to it
+and `included` may carry it. The document still describes no type it made up.
+
 Two servers describing the same JSON:API `type` differently is a different thing
 entirely, and stays supported — a v2 server serving a reshaped `users` beside v1 is the
 versioning pattern, and each document states a shape its own server honours.
@@ -1361,6 +1366,14 @@ type declares the `RELATED_ONLY` contract tier in its
 [`x-generator`](#the-generator-contract-x-generator) stamp. Metadata that doesn't implement
 it projects every type with a `self`.
 
+`DeclaresRemoteTypes` extends `ServerMetadataInterface` with
+`remoteTypes(): list<RemoteTypeDescriptor>`. Return the descriptors the server registers
+with `Server::withRemoteType()`. Each is projected as described under
+[`x-remote`](#remote-types-x-remote), and the [scope table](scopes.md#remote-types) takes
+its reads' scopes from it. A relation to a remote type whose metadata allows a replace, an
+add or a remove is refused with a `\LogicException`, as is a descriptor holding no
+`<Type>Resource` component. Metadata that doesn't implement it projects no remote type.
+
 `DeclaresSingleton` extends `TypeMetadataInterface` with `isSingleton(): bool`. Return
 `true` for a [singleton type](resources.md#singleton-types). Its fetch and update are
 projected at `/{uriType}`, its relationship and related endpoints at
@@ -2373,6 +2386,33 @@ Its collection read then answers `200` with an `anyOf` of `<Type>Collection` and
 as an `anyOf` of the two.
 A document with a partitioned collection declares the `PARTITIONED_PAGES` contract tier in its
 [`x-generator`](#the-generator-contract-x-generator) stamp.
+
+### Remote types: `x-remote`
+
+A server that renders a [remote type](federation.md) copies the type's components from its
+owner's document, as its descriptor holds them, and stamps each copy with the owner's
+name:
+
+```json
+"ContactsResource": {
+  "type": "object",
+  "properties": { "type": { "type": "string", "const": "contacts" }, "...": "..." },
+  "x-remote": "crm"
+}
+```
+
+A generator reads a stamped component as an ordinary type. The stamp says the shape belongs
+to another server, so a document merge can drop the copy wherever the owner's own
+definition is present, and a difference between the two is a stale descriptor. A component
+of the same name the server emits itself wins over the copy, and a component the owner had
+itself copied from a third server keeps that server's stamp.
+
+The document projects no operation for a remote type. Relations to it project like
+relations to a [related-only type](server.md#related-only-types): their linkage references
+the copied `<Type>ResourceIdentifier`, `included` and the `fields[<type>]` parameters reach
+the remote type through the include paths, and its `fields[<type>]` parameter takes the
+owner's schema. The operations those paths or related reads reach offer
+`REMOTE_UNAVAILABLE` and `REMOTE_CONTRACT_MISMATCH`.
 
 ### Queried linkage for MCP servers: `x-mcp`
 

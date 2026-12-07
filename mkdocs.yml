@@ -117,6 +117,7 @@ nav:
       - errors-and-exceptions.md
       - security.md
       - scopes.md
+      - federation.md
       - operation-catalog.md
       - testing.md
   - Reference:

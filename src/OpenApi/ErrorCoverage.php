@@ -101,6 +101,7 @@ final class ErrorCoverage
     private const PAGE_PARTITION_CURSOR = 'page-partition-cursor';
     private const COUNT = 'count';
     private const SCOPE = 'scope';
+    private const REMOTE = 'remote';
 
     /**
      * The rule each of core's codes follows. Every class core discovers in `src/Exception`
@@ -181,6 +182,8 @@ final class ErrorCoverage
         Exception\PagePartitionCursorUnsupported::class => self::PAGE_PARTITION_CURSOR,
         Exception\RelationshipCountNotAllowed::class => self::COUNT,
         Exception\InsufficientScope::class => self::SCOPE,
+        Exception\RemoteUnavailable::class => self::REMOTE,
+        Exception\RemoteContractMismatch::class => self::REMOTE,
     ];
 
     /**
@@ -437,6 +440,10 @@ final class ErrorCoverage
             ],
             self::COUNT => [static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => OperationFacts::rendersDocument($type, $operation, $server), $always],
             self::SCOPE => self::scopeRule($server),
+            self::REMOTE => [
+                static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::readsRemote($type, $operation, $server),
+                $never,
+            ],
             default => throw new \LogicException(\sprintf('No error coverage rule is named "%s".', $rule)),
         };
 
@@ -472,6 +479,37 @@ final class ErrorCoverage
         \sort($covered, \SORT_STRING);
 
         return $covered;
+    }
+
+    /**
+     * `REMOTE_UNAVAILABLE` and `REMOTE_CONTRACT_MISMATCH`: a related read of a remote type,
+     * or an operation rendering a document whose `include` paths reach one.
+     */
+    private static function readsRemote(TypeMetadataInterface $type, EnumeratedOperation $operation, ServerMetadataInterface $server): bool
+    {
+        $remote = RemoteTypes::of($server);
+        if ($remote === []) {
+            return false;
+        }
+
+        $related = $operation->key->kind === OperationKind::FetchRelated ? $operation->relation?->relatedTypes() ?? [] : null;
+        foreach ($related ?? [] as $relatedType) {
+            if (isset($remote[$relatedType])) {
+                return true;
+            }
+        }
+        if (!OperationFacts::rendersDocument($type, $operation, $server)) {
+            return false;
+        }
+
+        $byType = IncludeReachability::byType($server);
+        foreach (IncludeReachability::includedTypes($related ?? [$type->type()], self::includablePaths($type, $operation), $byType) as $reached) {
+            if (isset($remote[$reached])) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

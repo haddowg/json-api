@@ -66,7 +66,8 @@ final class ProjectedTypes
      * The types a relation exposes its **related** endpoint to without the server
      * registering them — a fault, and exactly the set
      * {@see OpenApiProjector::project()} throws {@see RelatedTypeNotRegistered} over.
-     * Deduped, in first-encountered order; empty for a server that projects.
+     * Deduped, in first-encountered order; empty for a server that projects. A remote
+     * type the server declares ({@see Metadata\DeclaresRemoteTypes}) counts as registered.
      *
      * Call it to fail a build before the export runs. The exception carries the parent
      * type and relation as well, which is what makes it the better diagnostic once
@@ -76,7 +77,7 @@ final class ProjectedTypes
      */
     public static function relatedOnly(ServerMetadataInterface $server): array
     {
-        $seen = \array_fill_keys(self::registered($server), true);
+        $seen = [...\array_fill_keys(self::registered($server), true), ...\array_fill_keys(\array_keys(RemoteTypes::of($server)), true)];
 
         // Accumulated as a list rather than read back off the dedup map's keys: a
         // numerically-named type ("2024") is a legal JSON:API member name and would come

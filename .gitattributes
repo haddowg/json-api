@@ -7,7 +7,8 @@
 
 # Exclude development & meta files from the Composer dist archive
 /.github/                export-ignore
-/bin/                    export-ignore
+/bin/contract-guard.php  export-ignore
+/bin/export-contract-witness.php export-ignore
 /docs/                   export-ignore
 /tests/                  export-ignore
 /benchmarks/             export-ignore

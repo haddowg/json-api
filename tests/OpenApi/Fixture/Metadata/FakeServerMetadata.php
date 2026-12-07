@@ -38,7 +38,7 @@ use haddowg\JsonApi\Resource\Through\PivotRowRelations;
  * validated, a server maximum include depth is set, and every relation's data can be
  * withheld.
  */
-final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExampleGeneration, DeclaresOperationSecurity, DeclaresThroughReadSecurity, DeclaresRelationDataWithholding, DeclaresStrictQueryParameters, DeclaresDocumentValidation, DeclaresMaxIncludeDepth, PivotRowRelations
+final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExampleGeneration, DeclaresOperationSecurity, DeclaresThroughReadSecurity, DeclaresRelationDataWithholding, DeclaresStrictQueryParameters, DeclaresDocumentValidation, DeclaresMaxIncludeDepth, PivotRowRelations, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRemoteTypes
 {
     /**
      * @param list<TypeMetadataInterface>      $types
@@ -51,6 +51,7 @@ final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExamp
      * @param (\Closure(?TypeMetadataInterface, OperationKey): bool)|null $canRequireAuthentication `null` for every operation
      * @param (\Closure(RelationHop): bool)|null                          $canRefuseThrough         `null` for no relation
      * @param (\Closure(TypeMetadataInterface, RelationMetadataInterface): bool)|null $canWithholdRelationData `null` for every relation
+     * @param list<\haddowg\JsonApi\Remote\RemoteTypeDescriptor>                        $remoteTypes
      */
     public function __construct(
         private readonly string $title,
@@ -78,7 +79,13 @@ final class FakeServerMetadata implements ServerMetadataInterface, DeclaresExamp
         private readonly ?\Closure $canRefuseThrough = null,
         private readonly ?PivotRowRelations $pivotRows = null,
         private readonly ?\Closure $canWithholdRelationData = null,
+        private readonly array $remoteTypes = [],
     ) {}
+
+    public function remoteTypes(): array
+    {
+        return $this->remoteTypes;
+    }
 
     public function canWithholdRelationData(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
     {

@@ -21,12 +21,13 @@ final class ToManyRelationship extends AbstractRelationship
      * Renders `$members` in order as the linkage without reading their targets. Each
      * member's `target` runs only when the relationship is included, to supply the
      * object `included` renders with the member's `resource`; `$resource` is the
-     * relationship's own serializer.
+     * relationship's own serializer. A member's `withheld`, asked after its target was
+     * read or not, leaves the member out of the linkage when it answers `true`.
      *
      * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphToMany} for a
      *           relation declared with `identifiedBy()`.
      *
-     * @param list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>}> $members
+     * @param list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>, withheld?: \Closure(): bool}> $members
      *
      * @return $this
      */
@@ -79,6 +80,9 @@ final class ToManyRelationship extends AbstractRelationship
             $result = [];
             foreach ($members as $member) {
                 $this->includeStoredTarget($transformation, $resourceTransformer, $data, $member['type'], $member['resource'], $member['target'], $defaultRelationships);
+                if (isset($member['withheld']) && ($member['withheld'])()) {
+                    continue;
+                }
                 $identifier = ['type' => $member['type'], 'id' => $member['id']];
                 if (($member['meta'] ?? []) !== []) {
                     $identifier['meta'] = $member['meta'];
