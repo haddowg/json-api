@@ -567,6 +567,22 @@ decorates the server's should implement it and delegate. For the generated
 document, have the type's OpenAPI metadata implement `OpenApi\Metadata\DeclaresRelatedOnly`
 (see [OpenAPI](openapi.md)).
 
+## Remote types
+
+A type another server owns can be rendered here as a remote type, registered from the
+descriptor `bin/json-api remote:import` writes:
+
+```php
+$server = $server
+    ->withRemoteType(RemoteTypeDescriptor::fromFile('config/remote/contacts.json'))
+    ->withRemoteTargetLoader($remoteProvider);
+```
+
+A remote type is related-only: it serves no endpoint and no convention link points at one.
+It renders through a `Remote\RemoteSerializer`, has no Resource class or hydrator, and is
+left out of `resources()->types()`; `remoteTypes()` lists the descriptors. See
+[Federation](federation.md).
+
 ## Singleton types
 
 A [singleton type](resources.md#singleton-types) serves the caller's one resource at
@@ -674,3 +690,4 @@ never mutated.
 - [Middleware](middleware.md) — the PSR-15 suite and the recommended order.
 - [Responses](responses.md) — the value objects a handler returns.
 - [Testing](testing.md) — `JsonApiOperationBuilder` for `dispatch()` tests.
+- [Federation](federation.md) for rendering types another server owns.

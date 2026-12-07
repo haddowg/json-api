@@ -752,6 +752,19 @@ The code is catalogued only for a server whose OpenAPI metadata implements
 that leaves these requests to its framework's own error page publishes the same document
 it did before.
 
+### Remote types
+
+| Exception | Status | Error code | Source | Thrown when |
+|---|---|---|---|---|
+| `RemoteUnavailable` | 502 | `REMOTE_UNAVAILABLE` | parameter (`include`), when an include needed the read | The server owning a [remote type](federation.md) the response needs didn't answer, or answered with a server error. |
+| `RemoteContractMismatch` | 502 | `REMOTE_CONTRACT_MISMATCH` | parameter (`include`), when an include needed the read | That server refused the read with a client error other than `401`, so its descriptor no longer matches it. |
+
+Core doesn't send remote reads, so it never throws them itself; `RemoteDocument::orFail()`
+does, for the adapter's remote provider. An owner's `401` becomes `AuthenticationRequired`
+instead. Both carry the include path in `meta.include`, and keep the owner's name and
+answer on the exception for your logs rather than in the error document. The codes are
+catalogued only for a server whose metadata lists remote types.
+
 ### Resource & lifecycle
 
 | Exception | Status | Error code | Source | Thrown when |

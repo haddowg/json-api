@@ -332,6 +332,22 @@ links-only linkage, or at its own endpoint — negotiate the
 [profiles](profiles.md#the-bundled-relationship-queries-profile) and the
 [profile specification](profiles/relationship-queries.md).
 
+## Relations to a remote type
+
+A relation may point at a [remote type](federation.md), one another server owns. Declare it
+read-only, since the type can't be written here:
+
+```php
+HasMany::make('contacts', 'contacts')->readOnly(),
+```
+
+Its related endpoint is the handler's to serve, as for any relation: it loads the members
+through the remote provider, by the parent's key or by id, and returns them in a
+`RelatedResponse` with the remote type's serializer. `?include` on it walks the remote type's descriptor, and paths
+under the remote type go to its owner as far as the owner serves them. The relationship
+endpoint renders the linkage and takes no mutation. A failed remote read answers
+`502 REMOTE_UNAVAILABLE`.
+
 ## Next / See also
 
 - [relations](relations.md) — declaring relations, linkage rendering, and

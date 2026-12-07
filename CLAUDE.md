@@ -386,6 +386,14 @@ resources; a missing type throws `NoResourceRegistered` (500), a duplicate type 
 `\LogicException` (wiring bug). `dispatch(JsonApiOperation)` invokes the handler
 directly (no PSR-15 chain).
 
+### Remote types
+`src/Remote` → [federation](docs/federation.md). A remote type is a registry entry holding a
+`RemoteTypeDescriptor`, rendered by `RemoteSerializer`; `IncludePathGuard`, `ScopeEnforcer`,
+`ScopeTableBuilder` and `ThroughPathResolver` read its relations and scopes from the
+descriptor. Core ships the seams, not a loader or an HTTP client: the remote data provider
+and HTTP transport are the adapters'
+([ADR 0180](docs/adr/0180-a-remote-type-is-registered-from-a-descriptor-that-vendors-the-owners-schema.md)–[0183](docs/adr/0183-include-push-down-stops-at-the-first-type-the-owner-does-not-serve.md)).
+
 ### OpenAPI projection & the generator contract
 `src/OpenApi` → [openapi](docs/openapi.md). A **pure** projector: `ServerMetadataInterface`
 in, an immutable `OpenApi` VO tree out, no I/O and no framework.

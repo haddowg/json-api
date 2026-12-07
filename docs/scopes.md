@@ -81,12 +81,36 @@ The table holds only strings, so you can cache it with `toArray()` and load it w
 
 ## Turning enforcement on
 
+The grant provider is yours to write, since only your framework knows where the verified
+token's scopes are. This one reads a `scope` claim your authentication middleware stored
+on the request:
+
+```php
+use haddowg\JsonApi\Scope\GrantedScopesProviderInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+final class TokenClaimScopes implements GrantedScopesProviderInterface
+{
+    public function granted(ServerRequestInterface $request): ?array
+    {
+        $claims = $request->getAttribute('token_claims');
+        if (!\is_array($claims) || !\is_string($claims['scope'] ?? null)) {
+            return null;                 // no scoped token: the check is skipped
+        }
+
+        return \array_values(\array_filter(\explode(' ', $claims['scope'])));
+    }
+}
+```
+
+Then build the enforcer and hand it to the server:
+
 ```php
 use haddowg\JsonApi\Scope\ScopeEnforcer;
 use haddowg\JsonApi\Scope\ScopeTableBuilder;
 
 $enforcer = new ScopeEnforcer(
-    granted: new BearerTokenScopes(),
+    granted: new TokenClaimScopes(),
     builder: new ScopeTableBuilder($metadata, new ReadWriteScopes()),
     table: $cachedTable,          // optional; built on first use when null
     logger: $logger,
@@ -118,6 +142,22 @@ request does not fail. A hop to a type the server does not describe is checked a
 the scopes the resolver gives that type by name. When the walk cannot see past a hop
 because the type is not declared on a resource, it stops checking that path, logs at debug
 level, and the render drops whatever the caller may not read.
+
+## Remote types
+
+A [remote type](federation.md) is checked like any other type, with the scopes its owner
+requires. Its descriptor copies the `fetchOne` and `fetchCollection` scopes from the owner's
+document, and the table builder writes them into the table when the server metadata lists
+the type through `OpenApi\Metadata\DeclaresRemoteTypes`. The resolver is never asked for
+them. A related read into a remote type needs those scopes too, as it would for a local
+one.
+
+The include walk reads a remote type's relations from its descriptor, so it checks every
+hop of a path that crosses into a remote type and every hop past it. A boundary hop the
+token can't read is refused with `403 INSUFFICIENT_SCOPE` before any remote read. When the
+table has no entry for a registered remote type, the enforcer takes the scopes from the
+descriptor the server registered it from. The owner checks the forwarded token again on
+its side, so the check runs twice on purpose.
 
 ## Atomic Operations
 

@@ -1,0 +1,3 @@
+# Credentials are forwarded, never substituted
+
+A remote read carries the caller's own `Authorization`, with the W3C trace context and `Accept-Language`, captured per request in a `FederationContext`, and never a service credential, so the owner applies its own access and tenant rules and returns exactly what the caller could read directly; reading on the caller's behalf with a stronger credential would make the caller a confused deputy. Scopes are therefore enforced twice on purpose: the caller refuses a boundary hop with `403 INSUFFICIENT_SCOPE` from the descriptor's scopes before any remote read, and the owner checks the forwarded token again.
