@@ -1,0 +1,5 @@
+# A merged document unions the error catalogue and requires every other shared component to match
+
+`openapi:merge` requires each component two documents share to match once normalised, which is what catches a stale remote type descriptor, but each server projects `ErrorDocument`, its `ErrorDocument<status>` narrowings, the `Error<status>…` shapes and `JsonApi` from the codes, profiles and extensions it alone has, so two real servers never agree on them. The merge unions those lists, and lets a shared error response take the status's narrowing over the generic document, while everything else in them, and every other component, must still match. Requiring the catalogue to match would refuse any two servers with different filters or endpoints, and keeping the first copy would drop the other servers' codes from the one document clients generate from.
+
+A schema component's own top-level `example` and `examples` are left out of the comparison for the same reason: core's `LinkObject` illustrates a link to the server's first type.
