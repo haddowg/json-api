@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\Remote\Fixture;
 
+use haddowg\JsonApi\Exception\ErrorCatalogSourceInterface;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKey;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKind;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
@@ -20,6 +21,7 @@ use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Resource\Filter\WhereIdIn;
 use haddowg\JsonApi\Resource\Filter\WhereIn;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ContributingServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
@@ -83,9 +85,10 @@ final class Federation
 
     /**
      * The crm server's metadata: `contacts`, filtered by id and by the campaigns that
-     * target them, and `organisations`, with each read scoped.
+     * target them, and `organisations`, with each read scoped. `$campaigns` replaces the
+     * hand-written campaigns descriptor, and `$errorSources` add codes of crm's own.
      */
-    public static function crm(): ServerMetadataInterface
+    public static function crm(?RemoteTypeDescriptor $campaigns = null, ErrorCatalogSourceInterface ...$errorSources): ServerMetadataInterface
     {
         $page = PagePaginator::make()->describePageSchema();
         $reads = [OperationType::FetchCollection, OperationType::FetchOne];
@@ -114,11 +117,11 @@ final class Federation
                     filters: [WhereIdIn::make()->build()],
                 ),
             ],
-            remoteTypes: [self::campaigns()],
+            remoteTypes: [$campaigns ?? self::campaigns()],
         );
 
         return new ScopeDeclaringServerMetadata(
-            $server,
+            $errorSources === [] ? $server : new ContributingServerMetadata($server, ...$errorSources),
             ScopeTables::of($server, static fn(string $type, OperationKey $operation): array => match ($operation->kind) {
                 OperationKind::FetchOne => [$type . ':read'],
                 OperationKind::FetchCollection => [$type . ':list'],
@@ -131,9 +134,28 @@ final class Federation
     /**
      * The crm server's OpenAPI document, as it would serve it.
      */
-    public static function crmDocument(): string
+    public static function crmDocument(?RemoteTypeDescriptor $campaigns = null, ErrorCatalogSourceInterface ...$errorSources): string
     {
-        return (new OpenApiProjector())->project(self::crm())->toJsonString();
+        return (new OpenApiProjector())->project(self::crm($campaigns, ...$errorSources))->toJsonString();
+    }
+
+    /**
+     * The marketing server's OpenAPI document, as it would serve it.
+     */
+    public static function marketingDocument(bool $strictQueryParameters = true): string
+    {
+        return (new OpenApiProjector())->project(self::marketing($strictQueryParameters))->toJsonString();
+    }
+
+    /**
+     * The campaigns descriptor imported from marketing's document, which unlike the
+     * hand-written one matches what marketing emits.
+     */
+    public static function importedCampaigns(): RemoteTypeDescriptor
+    {
+        [$campaigns] = (new RemoteTypeImporter())->import(self::marketingDocument(), ['campaigns'], 'marketing');
+
+        return $campaigns;
     }
 
     /**
@@ -148,9 +170,9 @@ final class Federation
 
     /**
      * The marketing server's metadata: `campaigns`, relating read-only to the remote
-     * `contacts`.
+     * `contacts`. Without `$strictQueryParameters` it ignores an unknown fieldset member.
      */
-    public static function marketing(): ServerMetadataInterface
+    public static function marketing(bool $strictQueryParameters = true): ServerMetadataInterface
     {
         return new FakeServerMetadata(
             title: 'Marketing',
@@ -167,6 +189,7 @@ final class Federation
                     includablePaths: ['contacts', 'lead', 'contacts.organisation', 'contacts.campaign', 'lead.organisation'],
                 ),
             ],
+            strictQueryParameters: $strictQueryParameters,
             remoteTypes: self::marketingDescriptors(),
         );
     }

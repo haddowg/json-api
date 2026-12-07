@@ -2402,8 +2402,10 @@ name:
 ```
 
 A generator reads a stamped component as an ordinary type. The stamp says the shape belongs
-to another server, so a document merge can drop the copy wherever the owner's own
-definition is present, and a difference between the two is a stale descriptor. A component
+to another server, so [`openapi:merge`](federation.md#merging-documents) drops the copy
+wherever the owner's own definition is present, and a difference between the two is a stale
+descriptor. The merged document drops every stamp, so it doesn't publish which server owns
+a type. A component
 of the same name the server emits itself wins over the copy, and a component the owner had
 itself copied from a third server keeps that server's stamp.
 

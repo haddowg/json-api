@@ -424,3 +424,8 @@ _Avoid_: remote schema, stub, generated resource
 An `include` segment whose related type is a **Remote type**.
 _Avoid_: remote include, cross-service hop
 
+**Merged document**:
+The one OpenAPI document of an API several federated **Servers** serve, combined from each
+**Server**'s **Projection** by `openapi:merge`. Clients generate from it.
+_Avoid_: gateway document, combined spec, stitched schema
+

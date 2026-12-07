@@ -393,6 +393,9 @@ directly (no PSR-15 chain).
 descriptor. Core ships the seams, not a loader or an HTTP client: the remote data provider
 and HTTP transport are the adapters'
 ([ADR 0180](docs/adr/0180-a-remote-type-is-registered-from-a-descriptor-that-vendors-the-owners-schema.md)–[0183](docs/adr/0183-include-push-down-stops-at-the-first-type-the-owner-does-not-serve.md)).
+`OpenApi\DocumentMerger` (`openapi:merge`) combines the servers' documents: the error catalogue
+unions and every other shared component must match
+([ADR 0184](docs/adr/0184-a-merged-document-unions-the-error-catalogue-and-requires-every-other-shared-component-to-match.md)).
 
 ### OpenAPI projection & the generator contract
 `src/OpenApi` → [openapi](docs/openapi.md). A **pure** projector: `ServerMetadataInterface`

@@ -297,6 +297,159 @@ types. The projector then:
 - offers `REMOTE_UNAVAILABLE` and `REMOTE_CONTRACT_MISMATCH` on the operations whose
   `include` paths, or related reads, reach a remote type
 
+## Merging documents
+
+Each server's document describes only its own endpoints. Clients generate from one
+document for the whole API, so combine every server's with `bin/json-api openapi:merge`:
+
+```bash
+vendor/bin/json-api openapi:merge crm.json https://marketing.internal/openapi.json \
+    --out=public/openapi.json --title="Acme API" --version=2.4.0 --server=https://api.acme.test
+```
+
+Each document is a file or a URL. `--out` is required; `--title`, `--version`,
+`--server` and `--strict` are optional. When two documents conflict, the command writes
+nothing and exits `1` with a message naming both.
+
+In code, `OpenApi\DocumentMerger` does the same. It takes each document's JSON keyed by
+the name its errors use, and returns the merged JSON:
+
+```php
+use haddowg\JsonApi\OpenApi\DocumentMerger;
+
+$merged = (new DocumentMerger(title: 'Acme API', version: '2.4.0', serverUrl: 'https://api.acme.test'))
+    ->merge(['crm' => $crmJson, 'marketing' => $marketingJson], pretty: true);
+```
+
+A conflict throws `OpenApi\DocumentMergeConflict`. Its `$first` and `$second` name the two
+documents, and `$subject` what they disagree on, such as `paths./contacts` or
+`components.schemas.ContactsResource`. A document that isn't valid JSON or has no `openapi`
+version throws `OpenApi\DocumentMergeInputInvalid`. Both extend
+`OpenApi\DocumentMergeFailed`.
+
+### A missing server
+
+The merge can't tell whether you gave it every server's document. Say crm imports
+marketing's `campaigns`, and marketing imports `vouchers` from a third server. Merging crm
+and marketing alone leaves `vouchers` as marketing's `x-remote` copy, with no paths. So the
+merge looks for two gaps:
+
+- a type whose `<Type>Resource` schema is present only as copies stamped `x-remote`. Its
+  owner's document is missing.
+- a type a relation targets that no document describes with a `<Type>Resource` schema at
+  all
+
+`openapi:merge` writes the document anyway and prints a warning to stderr for each gap,
+naming the type and the documents it came from:
+
+```text
+Warning: Type "vouchers" is described only by copies stamped x-remote in "marketing.json". Its owner "rewards" is missing from the merge.
+```
+
+With `--strict` it writes nothing and exits `1` instead, which suits a CI job that builds
+the published document.
+
+In code, `$merger->gaps($documents)` returns the gaps as a list of
+`OpenApi\DocumentMergeGap`, each with the `$type`, the `$sources` it came from, the
+`$owner` the copies name (`null` for a relation target) and a `$message`. A merger
+constructed with `strict: true` throws `OpenApi\DocumentMergeIncomplete` from `merge()`
+when there is any gap. Its `$gaps` lists them, and it extends `OpenApi\DocumentMergeFailed`.
+A conflict still wins over a gap.
+
+### Paths and operations
+
+The merged `paths` hold every document's paths. Two documents with the same path conflict,
+comparing templates with parameter names ignored, so `/contacts/{id}` and
+`/contacts/{contact}` are the same path. So do two operations with the same `operationId`.
+Every path belongs to exactly one server.
+
+### Components
+
+Each `components` section (`schemas`, `responses`, `parameters`, `examples`,
+`securitySchemes` and the rest) holds one copy of each name. When several documents hold a
+component of one name, the copies must match after normalisation:
+
+- objects compare with their members in any order, and lists in order
+- a schema component's own top-level `example` and `examples` aren't compared, because a
+  server illustrates a shared component from its own types. Core's `LinkObject` shows a
+  link to the server's first type, for one. The kept copy keeps its own.
+- everything else counts, descriptions and titles included. A copy with a different
+  description is a stale copy.
+
+A copy stamped [`x-remote`](openapi.md#remote-types-x-remote) is dropped when another
+document holds the unstamped definition, its owner's. It must still match that definition,
+stamp aside. A difference fails as a stale descriptor: import it again with `remote:import`
+and review the change. When only stamped copies of a component are present, because its
+owner isn't in the merge, the first is kept, and the others must match it, stamp included.
+
+The merged document carries no `x-remote` stamp. It would tell anyone reading the public
+document which server owns each type, and the merged document describes one API. The
+[missing-server warnings](#merging-documents) still name the owner, since they come from the
+input documents.
+
+Security schemes follow the same rule, so two servers can share an `oauth2` scheme only
+when they describe it the same way.
+
+### Error codes
+
+The error catalogue is the one exception to matching, because each server projects its
+error components from the codes it can raise. Two servers' copies of `Error409` differ
+when only one registers an unscoped `409` of its own, and their `Error400Parameter` differ
+when only one rejects unknown fieldset members. The merge keeps each server's codes on that
+server's operations:
+
+- a shared `Error<status>…` shape keeps the codes every copy has. Each server whose copy
+  has more gets a shape of its own for them, named as a scoped shape is named after its
+  first code, such as `Error409OrderLocked`. When the copies share no code, the shared
+  shape is dropped and each server gets its own.
+- a shared `ErrorDocument<status>` keeps the shapes every copy references
+- a shared error response, such as `Conflict`, keeps the narrowing when every copy
+  references it. When one server points it at the generic `ErrorDocument`, because that
+  server raises no `409` code, the merged response does too. Its `examples` keep the codes
+  it still offers.
+- an operation whose shared response lost codes of its server answers with an error
+  document of its own, as the projector writes one for scoped codes, named for its type
+  and operation: `OrdersUpdate409`. An operation that already has its own document at that
+  status gains its server's new shapes there.
+
+So every operation advertises the codes its own server's document did, and no other
+server's. The merge names an operation's document after the operation's own error
+document at another status, or else from its `operationId`. Two servers producing a shape
+of one name with different codes, or an operation's document taking a name another
+component already has, is a conflict.
+
+The generic `ErrorDocument`, the API-wide catalogue no operation references, lists every
+server's shapes, and `JsonApi` unions its `ext` and `profile` enums. A server that lists
+none leaves the merged enum open. Anything else in these components must still match.
+
+### Info, servers, security and tags
+
+- `info` is the first document's, with `title` and `version` replaced when you pass them.
+  Its `x-generator` contract is the highest of the inputs', since the merged document holds
+  every structure any of them uses. An input without a stamp counts as contract 1, and when
+  no input has a stamp the merged document has none.
+- `servers` is the one `--server` URL when you pass it. Without it, every document must
+  list the same servers, and the merged document keeps them.
+- top-level `security` stays when every document has the same. Otherwise each document's
+  is copied onto its own operations that declare none, and the merged document has no
+  top-level `security`.
+- `tags` are unioned by name. Two tags with one name must match.
+- `externalDocs` is the first document's that has one. Any other top-level member, such as
+  `jsonSchemaDialect` or an extension, must match wherever two documents have it.
+
+The merge adds no structure the projector doesn't already emit, so a generator reads the
+merged document under the same contract as its inputs.
+
+### Routing
+
+A merged document has one base URL, so the API works only when one host routes each request
+by type. `/{type}` and every path under it go to the server that owns that type. Build the
+edge's route table from the `paths`. The merged document lists every path the API serves,
+each server's own document lists the ones it owns, and the merge has already refused a
+path two servers claim. Routed this way, every `self`,
+`related` and pagination link any server renders is valid as given, which is why a remote
+resource keeps its owner's links and renders no `self` of its own.
+
 ## Related pages
 
 - [Server](server.md): registration and related-only types
