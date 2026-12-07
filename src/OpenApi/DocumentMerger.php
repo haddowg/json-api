@@ -15,11 +15,12 @@ namespace haddowg\JsonApi\OpenApi;
  *   normalised (see {@see self::normalised()}). A copy stamped `x-remote` is dropped when a
  *   document holds the unstamped definition, and must match it; with only stamped copies,
  *   the first is kept and the rest must match it, stamp included.
- * - The error catalogue is the one exception: each server projects `ErrorDocument`, its
- *   `ErrorDocument<status>` narrowings, the `Error<status>…` shapes and `JsonApi` from what
- *   it can raise and advertise, so their branches and enums are unioned, and a shared error
- *   response referencing the generic `ErrorDocument` gives way to one referencing the
- *   status's narrowing. Everything else in them must match.
+ * - The error catalogue is the one exception, since each server projects it from the codes
+ *   it can raise. A shared `Error<status>…` shape, `ErrorDocument<status>` narrowing or
+ *   error response keeps the codes every copy has, and a server's other codes stay on that
+ *   server's operations, through shapes and per-operation documents of their own
+ *   ({@see ErrorCatalogueMerge}). The generic `ErrorDocument` and the `JsonApi` enums are
+ *   unioned. Everything else in them must match.
  * - `info` is the first document's, with `title` and `version` replaced when given, and
  *   its `x-generator` contract the highest of the inputs', an absent stamp counting as 1.
  * - `servers` is the one `$serverUrl` when given, else the documents' `servers`, which must
@@ -37,8 +38,6 @@ final readonly class DocumentMerger
     private const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 
     private const JSON_FLAGS = \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_PRESERVE_ZERO_FRACTION;
-
-    private const GENERIC_ERROR_DOCUMENT = '"#/components/schemas/ErrorDocument"';
 
     public function __construct(
         public ?string $title = null,
@@ -77,6 +76,7 @@ final readonly class DocumentMerger
             $merged->servers = $servers;
         }
 
+        ErrorCatalogueMerge::apply($decoded);
         $security = self::hoistSecurity($decoded);
         $paths = self::paths($decoded);
         if (\get_object_vars($paths) !== []) {
@@ -366,7 +366,7 @@ final readonly class DocumentMerger
             if (self::normalised($section, $component) === self::normalised($section, $kept)) {
                 continue;
             }
-            $kept = self::catalogueUnion($section, $name, $kept, $component)
+            $kept = ErrorCatalogueMerge::union($section, $name, $kept, $component)
                 ?? throw DocumentMergeConflict::componentsDiffer($section, $name, $ownerSource, $source);
         }
 
@@ -379,164 +379,6 @@ final readonly class DocumentMerger
         }
 
         return $kept;
-    }
-
-    /**
-     * Two servers' copies of an error catalogue component merged, or `null` when they
-     * differ in more than the catalogue.
-     */
-    private static function catalogueUnion(string $section, string $name, mixed $kept, mixed $other): mixed
-    {
-        if ($section === 'responses') {
-            return self::narrowestErrorResponse($kept, $other);
-        }
-        if ($section !== 'schemas') {
-            return null;
-        }
-
-        return match (true) {
-            \preg_match('/^ErrorDocument(\d{3})?$/', $name) === 1 => self::unionLists($kept, $other, [['properties', 'errors', 'items', 'anyOf']], false),
-            \preg_match('/^Error\d{3}/', $name) === 1 => self::unionLists($kept, $other, [['allOf', 1, 'properties', 'code', 'anyOf']], false),
-            $name === 'JsonApi' => self::unionLists($kept, $other, [['properties', 'ext', 'items', 'enum'], ['properties', 'profile', 'items', 'enum']], true),
-            default => null,
-        };
-    }
-
-    /**
-     * Of two copies of an error response that differ only in referencing the generic
-     * `ErrorDocument` or the status's narrowing, the one with the narrowing. The narrowing
-     * leads with the generic `Error`, so it still describes the other server's errors.
-     */
-    private static function narrowestErrorResponse(mixed $kept, mixed $other): mixed
-    {
-        $generic = static fn(string $json): string => \preg_replace('~"#/components/schemas/ErrorDocument\d{3}"~', self::GENERIC_ERROR_DOCUMENT, $json) ?? $json;
-        $keptJson = self::canonical($kept);
-        $otherJson = self::canonical($other);
-        if ($generic($keptJson) !== $generic($otherJson)) {
-            return null;
-        }
-
-        $keptIsGeneric = \str_contains($keptJson, self::GENERIC_ERROR_DOCUMENT);
-        if ($keptIsGeneric === \str_contains($otherJson, self::GENERIC_ERROR_DOCUMENT)) {
-            return null;
-        }
-
-        return $keptIsGeneric ? $other : $kept;
-    }
-
-    /**
-     * `$kept` with the list at each of `$paths` widened by `$other`'s, or `null` when the
-     * two differ anywhere else. With `$absentIsOpen`, a list one copy lacks (an enum that
-     * doesn't restrict) leaves the merged copy without it.
-     *
-     * @param list<list<string|int>> $paths
-     */
-    private static function unionLists(mixed $kept, mixed $other, array $paths, bool $absentIsOpen): mixed
-    {
-        $keptRest = $kept;
-        $otherRest = $other;
-        $lists = [];
-        foreach ($paths as $path) {
-            [$keptRest, $keptList] = self::take($keptRest, $path);
-            [$otherRest, $otherList] = self::take($otherRest, $path);
-            $lists[] = [$keptList, $otherList];
-        }
-        if (self::normalised('schemas', $keptRest) !== self::normalised('schemas', $otherRest)) {
-            return null;
-        }
-
-        $merged = $kept;
-        foreach ($lists as $index => [$keptList, $otherList]) {
-            if ($keptList === null || $otherList === null) {
-                if (!$absentIsOpen) {
-                    return null;
-                }
-                $merged = self::put($merged, $paths[$index], null);
-
-                continue;
-            }
-
-            $seen = \array_map(self::canonical(...), $keptList);
-            foreach ($otherList as $item) {
-                if (!\in_array(self::canonical($item), $seen, true)) {
-                    $keptList[] = $item;
-                    $seen[] = self::canonical($item);
-                }
-            }
-            $merged = self::put($merged, $paths[$index], $keptList);
-        }
-
-        return $merged;
-    }
-
-    /**
-     * `$value` without the list at `$path`, and that list, or `null` when there is none.
-     *
-     * @param list<string|int> $path
-     *
-     * @return array{mixed, list<mixed>|null}
-     */
-    private static function take(mixed $value, array $path): array
-    {
-        $key = $path[0];
-        $child = self::child($value, $key);
-        if (\count($path) > 1) {
-            [$rest, $list] = self::take($child, \array_slice($path, 1));
-
-            return $list === null ? [$value, null] : [self::put($value, [$key], $rest), $list];
-        }
-
-        if (!\is_array($child) || !\array_is_list($child)) {
-            return [$value, null];
-        }
-
-        return [self::put($value, [$key], null), $child];
-    }
-
-    private static function child(mixed $value, string|int $key): mixed
-    {
-        if ($value instanceof \stdClass && \is_string($key)) {
-            return $value->{$key} ?? null;
-        }
-        if (\is_array($value)) {
-            return $value[$key] ?? null;
-        }
-
-        return null;
-    }
-
-    /**
-     * A copy of `$value` with the member at `$path` set to `$replacement`, or removed when
-     * it is `null`. Only the containers along the path are copied.
-     *
-     * @param list<string|int> $path
-     */
-    private static function put(mixed $value, array $path, mixed $replacement): mixed
-    {
-        $key = $path[0];
-        if (\count($path) > 1) {
-            $replacement = self::put(self::child($value, $key), \array_slice($path, 1), $replacement);
-        }
-
-        if ($value instanceof \stdClass && \is_string($key)) {
-            $copy = clone $value;
-            if ($replacement === null) {
-                unset($copy->{$key});
-            } else {
-                $copy->{$key} = $replacement;
-            }
-
-            return $copy;
-        }
-        if (\is_array($value)) {
-            if ($replacement === null) {
-                unset($value[$key]);
-            } else {
-                $value[$key] = $replacement;
-            }
-        }
-
-        return $value;
     }
 
     /**

@@ -357,19 +357,37 @@ stamp included.
 Security schemes follow the same rule, so two servers can share an `oauth2` scheme only
 when they describe it the same way.
 
-The error catalogue is the one exception. Each server projects its error components from
-the codes it can raise, so these merge by union instead of having to match:
+### Error codes
 
-- `ErrorDocument` and each `ErrorDocument<status>`: the branches of `errors.items.anyOf`
-- each `Error<status>…` shape: the `code` branches
-- `JsonApi`: the `ext` and `profile` enums. A server that lists none leaves the merged
-  enum open.
-- a shared error response, such as `Unauthorized`, that one server points at the generic
-  `ErrorDocument` and another at `ErrorDocument401`: the merged response takes the
-  narrowing, which still leads with the generic `Error`
+The error catalogue is the one exception to matching, because each server projects its
+error components from the codes it can raise. Two servers' copies of `Error409` differ
+when only one registers an unscoped `409` of its own, and their `Error400Parameter` differ
+when only one rejects unknown fieldset members. The merge keeps each server's codes on that
+server's operations:
 
-The branches keep the first document's order, with each later document's new ones after.
-Anything else in these components must still match.
+- a shared `Error<status>…` shape keeps the codes every copy has. Each server whose copy
+  has more gets a shape of its own for them, named as a scoped shape is named after its
+  first code, such as `Error409OrderLocked`. When the copies share no code, the shared
+  shape is dropped and each server gets its own.
+- a shared `ErrorDocument<status>` keeps the shapes every copy references
+- a shared error response, such as `Conflict`, keeps the narrowing when every copy
+  references it. When one server points it at the generic `ErrorDocument`, because that
+  server raises no `409` code, the merged response does too. Its `examples` keep the codes
+  it still offers.
+- an operation whose shared response lost codes of its server answers with an error
+  document of its own, as the projector writes one for scoped codes, named for its type
+  and operation: `OrdersUpdate409`. An operation that already has its own document at that
+  status gains its server's new shapes there.
+
+So every operation advertises the codes its own server's document did, and no other
+server's. The merge names an operation's document after the operation's own error
+document at another status, or else from its `operationId`. Two servers producing a shape
+of one name with different codes, or an operation's document taking a name another
+component already has, is a conflict.
+
+The generic `ErrorDocument`, the API-wide catalogue no operation references, lists every
+server's shapes, and `JsonApi` unions its `ext` and `profile` enums. A server that lists
+none leaves the merged enum open. Anything else in these components must still match.
 
 ### Info, servers, security and tags
 
@@ -386,8 +404,8 @@ Anything else in these components must still match.
 - `externalDocs` is the first document's that has one. Any other top-level member, such as
   `jsonSchemaDialect` or an extension, must match wherever two documents have it.
 
-The merge adds no structure of its own, so a generator reads the merged document under the
-same contract as its inputs.
+The merge adds no structure the projector doesn't already emit, so a generator reads the
+merged document under the same contract as its inputs.
 
 ### Routing
 

@@ -65,6 +65,41 @@ final class DocumentMergeConflict extends DocumentMergeFailed
     }
 
     /**
+     * Codes only `$first` raises and codes only `$second` raises would go in two different
+     * shapes of one name.
+     */
+    public static function ownCodesClash(string $shape, string $first, string $second): self
+    {
+        return new self(
+            \sprintf('The codes only "%s" raises and the codes only "%s" raises would each go in an error shape named "%s", and the two differ. Rename one server\'s first code in it so their names differ.', $first, $second, $shape),
+            'components.schemas.' . $shape,
+            $first,
+            $second,
+        );
+    }
+
+    /**
+     * The error document an operation of `$second` needs for its own codes is already a
+     * component of `$first`, or the document of another operation.
+     */
+    public static function operationDocumentClaimed(string $document, string $operationId, ?string $otherOperationId, string $first, string $second): self
+    {
+        return new self(
+            \sprintf(
+                'The operation "%s" in "%s" needs an error document of its own named "%s", but %s in "%s" already has that name. Rename a type, relation or action so their names differ.',
+                $operationId,
+                $second,
+                $document,
+                $otherOperationId === null ? 'a component' : 'the operation "' . $otherOperationId . '"',
+                $first,
+            ),
+            'components.schemas.' . $document,
+            $first,
+            $second,
+        );
+    }
+
+    /**
      * Two documents disagree on a top-level member, or a member of `info`, that the merged
      * document can hold only one of.
      */
