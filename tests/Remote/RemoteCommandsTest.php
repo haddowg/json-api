@@ -93,6 +93,33 @@ final class RemoteCommandsTest extends TestCase
         self::assertIsArray($merged);
         self::assertSame(['title' => 'Acme', 'version' => '2.0.0'], \array_intersect_key((array) $merged['info'], ['title' => true, 'version' => true]));
         self::assertSame([['url' => 'https://api.acme.test']], $merged['servers']);
+
+        // crm's contacts relate to notes, which neither server serves.
+        self::assertSame(
+            \sprintf("Warning: Type \"notes\" is the target of a relation in \"%1\$s/crm-current.json\", \"%1\$s/marketing.json\", but no document describes it as a resource.\n", $this->directory),
+            $this->written($this->stderr),
+        );
+    }
+
+    #[Test]
+    public function mergeWarnsOfAMissingServerOrWithStrictFails(): void
+    {
+        \file_put_contents($this->directory . '/marketing.json', Federation::marketingDocument());
+        $arguments = ['openapi:merge', $this->directory . '/marketing.json', '--out=' . $this->directory . '/api.json'];
+
+        self::assertSame(1, $this->command(...[...$arguments, '--strict']));
+        self::assertFileDoesNotExist($this->directory . '/api.json');
+        $failure = $this->written($this->stderr);
+        self::assertStringStartsWith("The merge is missing a server:\n- Type \"contacts\" is described only by copies stamped x-remote in", $failure);
+        self::assertStringContainsString('Its owner "crm" is missing from the merge.', $failure);
+
+        self::assertSame(0, $this->command(...$arguments));
+        self::assertFileExists($this->directory . '/api.json');
+        $warnings = \explode("\n", \trim(\substr($this->written($this->stderr), \strlen($failure))));
+        self::assertCount(3, $warnings, 'contacts, organisations and notes');
+        foreach ($warnings as $warning) {
+            self::assertStringStartsWith('Warning: Type "', $warning);
+        }
     }
 
     #[Test]

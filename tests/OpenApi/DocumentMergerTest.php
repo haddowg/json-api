@@ -6,8 +6,11 @@ namespace haddowg\JsonApi\Tests\OpenApi;
 
 use haddowg\JsonApi\Exception\ClassListErrorSource;
 use haddowg\JsonApi\OpenApi\DocumentMergeConflict;
+use haddowg\JsonApi\OpenApi\DocumentMergeGap;
+use haddowg\JsonApi\OpenApi\DocumentMergeIncomplete;
 use haddowg\JsonApi\OpenApi\DocumentMergeInputInvalid;
 use haddowg\JsonApi\OpenApi\DocumentMerger;
+use haddowg\JsonApi\OpenApi\ErrorCatalogueMerge;
 use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\LedgerUnavailable;
 use haddowg\JsonApi\Tests\Remote\Fixture\Federation;
@@ -19,6 +22,9 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(DocumentMerger::class)]
 #[CoversClass(DocumentMergeConflict::class)]
 #[CoversClass(DocumentMergeInputInvalid::class)]
+#[CoversClass(DocumentMergeGap::class)]
+#[CoversClass(DocumentMergeIncomplete::class)]
+#[CoversClass(ErrorCatalogueMerge::class)]
 final class DocumentMergerTest extends TestCase
 {
     use ReadsDocuments;
@@ -339,6 +345,76 @@ final class DocumentMergerTest extends TestCase
     }
 
     #[Test]
+    public function gapsListTheTypesNoGivenDocumentServes(): void
+    {
+        $crm = Federation::crmDocument(Federation::importedCampaigns());
+        $marketing = Federation::marketingDocument();
+
+        self::assertSame(
+            [
+                ['contacts', ['marketing.json'], 'crm'],
+                ['organisations', ['marketing.json'], 'crm'],
+                ['notes', ['marketing.json'], null],
+            ],
+            self::described((new DocumentMerger())->gaps(['marketing.json' => $marketing])),
+        );
+        self::assertSame([['notes', ['crm.json', 'marketing.json'], null]], self::described((new DocumentMerger())->gaps(['crm.json' => $crm, 'marketing.json' => $marketing])));
+        self::assertSame('Type "notes" is the target of a relation in "crm.json", "marketing.json", but no document describes it as a resource.', (new DocumentMerger())->gaps(['crm.json' => $crm, 'marketing.json' => $marketing])[0]->message);
+    }
+
+    #[Test]
+    public function aChainMergedWithoutItsLastServerHasAGap(): void
+    {
+        $resource = static fn(string $type, ?string $owner = null, ?string $relatesTo = null): array => [
+            'type' => 'object',
+            'properties' => [
+                'type' => ['type' => 'string', 'const' => $type],
+                ...($relatesTo === null ? [] : ['relationships' => ['properties' => ['next' => ['$ref' => '#/components/schemas/' . \ucfirst($type) . 'NextRelationship']]]]),
+            ],
+            ...($owner === null ? [] : ['x-remote' => $owner]),
+        ];
+        $relationship = static fn(string $target): array => ['type' => 'object', 'properties' => ['data' => ['oneOf' => [['$ref' => '#/components/schemas/' . \ucfirst($target) . 'ResourceIdentifier'], ['type' => 'null']]]]];
+        $identifier = static fn(string $type): array => ['type' => 'object', 'properties' => ['type' => ['type' => 'string', 'const' => $type], 'id' => ['type' => 'string']]];
+
+        // a relates to b's type, and b to c's.
+        $documents = [
+            'a' => self::document(components: ['schemas' => [
+                'AsResource' => $resource('as', relatesTo: 'bs'),
+                'AsNextRelationship' => $relationship('bs'),
+                'BsResource' => $resource('bs', 'b', relatesTo: 'cs'),
+                'BsNextRelationship' => $relationship('cs') + ['x-remote' => 'b'],
+                'BsResourceIdentifier' => $identifier('bs') + ['x-remote' => 'b'],
+                'CsResourceIdentifier' => $identifier('cs') + ['x-remote' => 'c'],
+            ]]),
+            'b' => self::document(components: ['schemas' => ['BsResource' => $resource('bs', relatesTo: 'cs'), 'BsNextRelationship' => $relationship('cs'), 'BsResourceIdentifier' => $identifier('bs'), 'CsResourceIdentifier' => $identifier('cs') + ['x-remote' => 'c'], 'CsResource' => $resource('cs', 'c')]]),
+        ];
+
+        // a holds only cs's identifier; b holds cs's resource schema, copied from c.
+        self::assertSame([['cs', ['b'], 'c']], self::described((new DocumentMerger())->gaps($documents)));
+        self::assertArrayHasKey('CsResource', self::arrayAt(self::merge($documents), 'components', 'schemas'), 'a merge that isn\'t strict still writes the document');
+
+        try {
+            (new DocumentMerger(strict: true))->merge($documents);
+            self::fail('Expected a DocumentMergeIncomplete.');
+        } catch (DocumentMergeIncomplete $incomplete) {
+            self::assertSame([['cs', ['b'], 'c']], self::described($incomplete->gaps));
+            self::assertSame("The merge is missing a server:\n- Type \"cs\" is described only by copies stamped x-remote in \"b\". Its owner \"c\" is missing from the merge.", $incomplete->getMessage());
+        }
+
+        $relationshipToNothing = $documents;
+        $relationshipToNothing['a'] = self::document(components: ['schemas' => ['AsResource' => $resource('as', relatesTo: 'ds'), 'AsNextRelationship' => $relationship('ds'), 'DsResourceIdentifier' => $identifier('ds')]]);
+        self::assertSame([['cs', ['b'], 'c'], ['ds', ['a'], null]], self::described((new DocumentMerger())->gaps($relationshipToNothing)));
+        self::assertSame([], (new DocumentMerger(strict: true))->gaps(['b' => self::document()]));
+    }
+
+    #[Test]
+    public function aConflictWinsOverAGap(): void
+    {
+        $this->expectException(DocumentMergeConflict::class);
+        (new DocumentMerger(strict: true))->merge(['crm.json' => Federation::crmDocument(), 'marketing.json' => Federation::marketingDocument()]);
+    }
+
+    #[Test]
     public function infoIsTheFirstDocumentsWithTheHighestContract(): void
     {
         $merged = self::merge([
@@ -627,6 +703,16 @@ final class DocumentMergerTest extends TestCase
     private static function operation(string $operationId, array $responses): array
     {
         return ['operationId' => $operationId, 'responses' => ['200' => ['description' => 'OK']] + $responses];
+    }
+
+    /**
+     * @param list<DocumentMergeGap> $gaps
+     *
+     * @return list<array{string, list<string>, ?string}>
+     */
+    private static function described(array $gaps): array
+    {
+        return \array_map(static fn(DocumentMergeGap $gap): array => [$gap->type, $gap->sources, $gap->owner], $gaps);
     }
 
     /**

@@ -32,6 +32,11 @@ namespace haddowg\JsonApi\OpenApi;
  *   match wherever two documents have it.
  *
  * Every disagreement throws a {@see DocumentMergeConflict} naming both documents.
+ *
+ * The merge can't tell whether it was given every server's document, so {@see gaps()} lists
+ * the types the documents use that none of them serves: a type known only from copies
+ * stamped `x-remote`, and the target of a relation no document describes as a resource.
+ * A `$strict` merger refuses such a merge with a {@see DocumentMergeIncomplete}.
  */
 final readonly class DocumentMerger
 {
@@ -43,6 +48,7 @@ final readonly class DocumentMerger
         public ?string $title = null,
         public ?string $version = null,
         public ?string $serverUrl = null,
+        public bool $strict = false,
     ) {}
 
     /**
@@ -51,18 +57,13 @@ final readonly class DocumentMerger
      * @param array<string, string> $documents each document's JSON, keyed by the name errors
      *                                         give it, such as its file
      *
-     * @throws DocumentMergeFailed
+     * @throws DocumentMergeFailed     a {@see DocumentMergeIncomplete} when `$strict` and
+     *                                  {@see gaps()} lists any
      */
     public function merge(array $documents, bool $pretty = false): string
     {
-        if ($documents === []) {
-            throw new DocumentMergeInputInvalid('Give at least one document to merge.', '');
-        }
-
-        $decoded = [];
-        foreach ($documents as $source => $json) {
-            $decoded[(string) $source] = self::decode((string) $source, $json);
-        }
+        $decoded = self::decodeAll($documents);
+        $gaps = $this->strict ? self::findGaps($decoded) : [];
 
         $merged = new \stdClass();
         $merged->openapi = self::agreed('openapi', $decoded);
@@ -100,7 +101,28 @@ final readonly class DocumentMerger
             }
         }
 
+        if ($gaps !== []) {
+            throw new DocumentMergeIncomplete($gaps);
+        }
+
         return \json_encode($merged, $pretty ? self::JSON_FLAGS | \JSON_PRETTY_PRINT : self::JSON_FLAGS);
+    }
+
+    /**
+     * The types `$documents` use that none of them serves, which suggests the merge is
+     * missing a server's document: each type whose resource schema is present only as
+     * copies stamped `x-remote`, then each relation target no document describes with a
+     * resource schema.
+     *
+     * @param array<string, string> $documents as {@see merge()} takes them
+     *
+     * @return list<DocumentMergeGap>
+     *
+     * @throws DocumentMergeInputInvalid
+     */
+    public function gaps(array $documents): array
+    {
+        return self::findGaps(self::decodeAll($documents));
     }
 
     /**
@@ -118,6 +140,121 @@ final readonly class DocumentMerger
         }
 
         return self::canonical($component);
+    }
+
+    /**
+     * @param array<string, string> $documents
+     *
+     * @return non-empty-array<string, \stdClass>
+     *
+     * @throws DocumentMergeInputInvalid
+     */
+    private static function decodeAll(array $documents): array
+    {
+        $decoded = [];
+        foreach ($documents as $source => $json) {
+            $decoded[(string) $source] = self::decode((string) $source, $json);
+        }
+        if ($decoded === []) {
+            throw new DocumentMergeInputInvalid('Give at least one document to merge.', '');
+        }
+
+        return $decoded;
+    }
+
+    /**
+     * @param non-empty-array<string, \stdClass> $documents
+     *
+     * @return list<DocumentMergeGap>
+     */
+    private static function findGaps(array $documents): array
+    {
+        $stamped = [];
+        $described = [];
+        $targets = [];
+        foreach ($documents as $source => $document) {
+            $schemas = $document->components->schemas ?? null;
+            if (!$schemas instanceof \stdClass) {
+                continue;
+            }
+            foreach (\get_object_vars($schemas) as $name => $schema) {
+                $type = $schema instanceof \stdClass ? ($schema->properties->type->const ?? null) : null;
+                if (!\is_string($type) || $name !== ComponentNaming::base($type) . 'Resource') {
+                    continue;
+                }
+
+                $owner = $schema->{'x-remote'} ?? null;
+                if (\is_string($owner) && !isset($described[$type])) {
+                    $stamped[$type] ??= [$owner, []];
+                    $stamped[$type][1][] = $source;
+                } else {
+                    unset($stamped[$type]);
+                    $described[$type] = true;
+                }
+
+                $relationships = $schema->properties->relationships->properties ?? null;
+                foreach ($relationships instanceof \stdClass ? \get_object_vars($relationships) : [] as $relationship) {
+                    $object = self::resolve($relationship, $schemas);
+                    $data = $object instanceof \stdClass ? ($object->properties->data ?? null) : null;
+                    foreach (self::identifierTypes($data, $schemas) as $target) {
+                        if (!\in_array($source, $targets[$target] ?? [], true)) {
+                            $targets[$target][] = $source;
+                        }
+                    }
+                }
+            }
+        }
+
+        $gaps = [];
+        foreach ($stamped as $type => [$owner, $sources]) {
+            $gaps[] = DocumentMergeGap::ownerMissing($type, $owner, $sources);
+        }
+        foreach ($targets as $type => $sources) {
+            if (!isset($described[$type]) && !isset($stamped[$type])) {
+                $gaps[] = DocumentMergeGap::targetUndescribed($type, $sources);
+            }
+        }
+
+        return $gaps;
+    }
+
+    /**
+     * The `type` constants of the resource identifiers a linkage schema reaches.
+     *
+     * @return list<string>
+     */
+    private static function identifierTypes(mixed $schema, \stdClass $schemas, int $depth = 0): array
+    {
+        $schema = self::resolve($schema, $schemas);
+        if (!$schema instanceof \stdClass || $depth > 8) {
+            return [];
+        }
+
+        $type = $schema->properties->type->const ?? null;
+        $types = \is_string($type) ? [$type] : [];
+        $children = isset($schema->items) ? [$schema->items] : [];
+        foreach (['anyOf', 'oneOf', 'allOf'] as $keyword) {
+            $children = [...$children, ...(\is_array($schema->{$keyword} ?? null) ? $schema->{$keyword} : [])];
+        }
+        foreach ($children as $child) {
+            $types = [...$types, ...self::identifierTypes($child, $schemas, $depth + 1)];
+        }
+
+        return \array_values(\array_unique($types));
+    }
+
+    /**
+     * The schema component `$schema` references, or `$schema` itself when it is no
+     * reference.
+     */
+    private static function resolve(mixed $schema, \stdClass $schemas): mixed
+    {
+        $ref = $schema instanceof \stdClass ? ($schema->{'$ref'} ?? null) : null;
+        if (!\is_string($ref) || !\str_starts_with($ref, '#/components/schemas/')) {
+            return $schema;
+        }
+
+        return $schemas->{\substr($ref, \strlen('#/components/schemas/'))} ?? null;
     }
 
     /**

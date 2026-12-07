@@ -17,14 +17,16 @@ use haddowg\JsonApi\Remote\RemoteTypeImporter;
  * ```
  * json-api remote:import <openapi-url-or-file> --types=contacts,organisations --owner=crm --out=config/remote/
  * json-api remote:verify <openapi-url-or-file> <descriptor-file-or-directory>...
- * json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>]
+ * json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>] [--strict]
  * ```
  *
  * `remote:import` writes one `<type>.json` descriptor per type into `--out`.
  * `remote:verify` imports each given descriptor's type again from the owner's document and
  * fails when the result differs, which is how a consumer's CI catches an owner's contract
  * drifting. `openapi:merge` writes the documents of several servers as one, through
- * {@see DocumentMerger}. A URL is fetched with `file_get_contents()`.
+ * {@see DocumentMerger}, and warns on stderr of each type no given document serves
+ * ({@see DocumentMerger::gaps()}); with `--strict` such a type fails the merge instead. A
+ * URL is fetched with `file_get_contents()`.
  *
  * @internal
  */
@@ -34,7 +36,10 @@ final class RemoteCommands
         Usage:
           json-api remote:import <openapi-url-or-file> --types=<type,...> --owner=<name> --out=<directory>
           json-api remote:verify <openapi-url-or-file> <descriptor-file-or-directory>...
-          json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>]
+          json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>] [--strict]
+
+        openapi:merge warns of each type the documents use that none of them serves, which
+        suggests a server's document is missing. --strict fails the merge instead.
 
         TXT;
 
@@ -165,8 +170,11 @@ final class RemoteCommands
                 ?? throw new DocumentMergeInputInvalid(\sprintf('Cannot read the OpenAPI document from "%s".', $source), $source);
         }
 
-        $merger = new DocumentMerger($options['title'] ?? null, $options['version'] ?? null, $options['server'] ?? null);
+        $merger = new DocumentMerger($options['title'] ?? null, $options['version'] ?? null, $options['server'] ?? null, isset($options['strict']));
         $merged = $merger->merge($documents, true);
+        foreach ($merger->gaps($documents) as $gap) {
+            \fwrite($this->stderr, 'Warning: ' . $gap->message . "\n");
+        }
         if (@\file_put_contents($out, $merged . "\n") === false) {
             throw new DocumentMergeInputInvalid(\sprintf('Cannot write "%s".', $out), $out);
         }
@@ -263,7 +271,8 @@ final class RemoteCommands
     }
 
     /**
-     * The positional arguments and the `--name=value` options.
+     * The positional arguments and the `--name=value` options, a bare `--name` having the
+     * empty value.
      *
      * @param list<string> $arguments
      *
@@ -274,8 +283,8 @@ final class RemoteCommands
         $positional = [];
         $options = [];
         foreach ($arguments as $argument) {
-            if (\preg_match('/^--([a-z-]+)=(.*)$/', $argument, $match) === 1) {
-                $options[$match[1]] = $match[2];
+            if (\preg_match('/^--([a-z-]+)(?:=(.*))?$/', $argument, $match) === 1) {
+                $options[$match[1]] = $match[2] ?? '';
             } else {
                 $positional[] = $argument;
             }

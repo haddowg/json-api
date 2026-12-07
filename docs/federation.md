@@ -307,9 +307,9 @@ vendor/bin/json-api openapi:merge crm.json https://marketing.internal/openapi.js
     --out=public/openapi.json --title="Acme API" --version=2.4.0 --server=https://api.acme.test
 ```
 
-Each document is a file or a URL. `--out` is required; `--title`, `--version` and
-`--server` are optional. When two documents conflict, the command writes nothing and exits
-`1` with a message naming both.
+Each document is a file or a URL. `--out` is required; `--title`, `--version`,
+`--server` and `--strict` are optional. When two documents conflict, the command writes
+nothing and exits `1` with a message naming both.
 
 In code, `OpenApi\DocumentMerger` does the same. It takes each document's JSON keyed by
 the name its errors use, and returns the merged JSON:
@@ -326,6 +326,35 @@ documents, and `$subject` what they disagree on, such as `paths./contacts` or
 `components.schemas.ContactsResource`. A document that isn't valid JSON or has no `openapi`
 version throws `OpenApi\DocumentMergeInputInvalid`. Both extend
 `OpenApi\DocumentMergeFailed`.
+
+### A missing server
+
+The merge can't tell whether you gave it every server's document. Say crm imports
+marketing's `campaigns`, and marketing imports `vouchers` from a third server. Merging crm
+and marketing alone leaves `vouchers` as marketing's `x-remote` copy, with no paths. So the
+merge looks for two gaps:
+
+- a type whose `<Type>Resource` schema is present only as copies stamped `x-remote`. Its
+  owner's document is missing.
+- a type a relation targets that no document describes with a `<Type>Resource` schema at
+  all
+
+`openapi:merge` writes the document anyway and prints a warning to stderr for each gap,
+naming the type and the documents it came from:
+
+```text
+Warning: Type "vouchers" is described only by copies stamped x-remote in "marketing.json". Its owner "rewards" is missing from the merge.
+```
+
+With `--strict` it writes nothing and exits `1` instead, which suits a CI job that builds
+the published document.
+
+In code, `$merger->gaps($documents)` returns the gaps as a list of
+`OpenApi\DocumentMergeGap`, each with the `$type`, the `$sources` it came from, the
+`$owner` the copies name (`null` for a relation target) and a `$message`. A merger
+constructed with `strict: true` throws `OpenApi\DocumentMergeIncomplete` from `merge()`
+when there is any gap. Its `$gaps` lists them, and it extends `OpenApi\DocumentMergeFailed`.
+A conflict still wins over a gap.
 
 ### Paths and operations
 
