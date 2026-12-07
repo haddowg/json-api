@@ -119,7 +119,16 @@ HasMany::make('contacts', 'contacts')->readOnly(),
 BelongsTo::make('lead', 'contacts')->readOnly(),
 ```
 
-`Remote\RemoteRelationValidator` refuses a writable one with a `\LogicException`. Run it at
+A to-many read through a foreign key names one of the owner's list filters, which the
+descriptor lists, and the remote provider reads it as the owner's rows filtered by the
+parents' ids:
+
+```php
+HasMany::make('contacts', 'contacts', 'campaign')->readOnly(),
+```
+
+`Remote\RemoteRelationValidator` refuses a writable one with a `\LogicException`, and a
+foreign key that names none of the owner's list filters. Run it at
 boot or container warm-up beside the other relation validators, or over a whole server with
 `RemoteRelationValidator::validateServer($server)`. The OpenAPI projection refuses one too.
 
