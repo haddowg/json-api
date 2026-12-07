@@ -13,6 +13,7 @@ use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
+use haddowg\JsonApi\Tests\Remote\Fixture\Federation;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -159,6 +160,24 @@ final class ProjectedTypesTest extends TestCase
         self::assertSame([], ProjectedTypes::relatedOnly($server));
         self::assertSame(['articles'], ProjectedTypes::forServer($server));
         self::assertSame(['articles'], $this->resourceObjectTypes($server));
+    }
+
+    /**
+     * A remote type the server declares has a resource object of its own, copied from
+     * its owner, so a related endpoint into it is no fault.
+     */
+    #[Test]
+    public function itOmitsARelatedRemoteType(): void
+    {
+        $leads = FakeTypeMetadata::resource(
+            type: 'leads',
+            fields: [Id::make()->build()],
+            relations: [new FakeRelationMetadata('campaign', ['campaigns'], false)],
+        );
+
+        $server = new FakeServerMetadata(title: 'API', version: '1.0.0', types: [$leads], remoteTypes: [Federation::campaigns()]);
+
+        self::assertSame([], ProjectedTypes::relatedOnly($server));
     }
 
     /**
