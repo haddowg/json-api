@@ -215,16 +215,19 @@ final class ContractWitnessServer
      *                              relationship objects require `data`, and a queried
      *                              `MorphToMany`, which never renders it on a parent, all of
      *                              which the baseline witness leaves out too
+     * @param bool $partitionedPages whether articles partition their page-or-cursor menu by the
+     *                               categories list filter and tags their cursor pages by label,
+     *                               which the baseline witness leaves out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $partitionedPages = true): ServerMetadataInterface
     {
         $server = new FakeServerMetadata(
             title: 'Contract Witness API',
             version: '3.4.1',
             types: [
-                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage),
+                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $partitionedPages),
                 self::people(),
-                self::tags($deprecations),
+                self::tags($deprecations, $partitionedPages),
                 self::images($declaredLinks),
                 // Names one video in prose through the opt-in singular-name seam.
                 new SingularNameTypeMetadata(self::videos($relatedOnly), 'video clip'),
@@ -354,7 +357,7 @@ final class ContractWitnessServer
         )->component('Reviewer');
     }
 
-    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage): FakeTypeMetadata
+    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage, bool $partitionedPages): FakeTypeMetadata
     {
         return FakeTypeMetadata::resource(
             type: 'articles',
@@ -692,6 +695,9 @@ final class ContractWitnessServer
             ],
             // The default order, shown as the sort parameter's example.
             defaultSort: [new SortDirective(SortByField::make('wordCount'), true)],
+            // The first page of articles per category, from the categories list filter, by
+            // either arm of a page-or-cursor menu.
+            pageSchema: $partitionedPages && $listFilters ? MultiPaginator::make(PagePaginator::make(), CursorPaginator::make())->partitionableBy('categories')->describePageSchema() : null,
             actions: [
                 ...($deprecations ? [new FakeActionMetadata('retract', ['POST'], ActionScope::Resource, ActionInputMode::None, tags: ['Articles'], example: false, deprecated: true)] : []),
                 new FakeActionMetadata('publish', ['POST'], ActionScope::Resource, ActionInputMode::None, outputType: 'articles', secured: true, tags: ['Articles'], summary: 'Publish the article', example: false),
@@ -814,7 +820,7 @@ final class ContractWitnessServer
      * already knows the id it sent, so there is no resource document to echo — and
      * therefore nothing for `?include` / `fields[…]` to shape.
      */
-    private static function tags(bool $deprecations): FakeTypeMetadata
+    private static function tags(bool $deprecations, bool $partitionedPages): FakeTypeMetadata
     {
         return FakeTypeMetadata::resource(
             type: 'tags',
@@ -831,7 +837,7 @@ final class ContractWitnessServer
             tags: ['Tags'],
             allowsClientId: true,
             requiresClientId: true,
-            pageSchema: CursorPaginator::make()->describePageSchema(),
+            pageSchema: ($partitionedPages ? CursorPaginator::make()->partitionableBy('label') : CursorPaginator::make())->describePageSchema(),
             filters: [
                 // Defaults: a scalar one the articles' tags relation drops, and a list one
                 // it keeps, documented in both of the list's forms.

@@ -291,6 +291,13 @@ The value object holding one slice of results with its pagination links and meta
 What a paginated to-many's relationship object holds wherever its linkage renders, included or
 declared `withData()`: the first **Page** its related endpoint serves, with links to the rest.
 
+**Partitioned page**:
+A collection read that returns one **Page** per distinct value of one **List filter**, such as
+the first 10 contacts of each of campaigns 1, 2 and 3, in one request with `page[partition]`. Its
+`data` holds each member once, and `meta.partitions` lists each value's member ids and page meta.
+It is a capability of a **Paginator**, never a **Paginator kind** of its own.
+_Avoid_: grouped page, per-parent page
+
 ### The request lifecycle
 
 **Server**:

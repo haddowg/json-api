@@ -39,6 +39,12 @@ enum ErrorFeature: string
     case PaginationMenu = 'pagination-menu';
 
     /**
+     * At least one collection partitions its pages by a key, so `page[partition]` can be
+     * sent and therefore rejected.
+     */
+    case PagePartitions = 'page-partitions';
+
+    /**
      * At least one relation declares `cannotChangeMembership()`, so a replacement that
      * changes its members can be refused.
      */

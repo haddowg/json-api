@@ -96,6 +96,9 @@ final class ErrorCoverage
     private const FILTER_VALUE = 'filter-value';
     private const CURSOR = 'cursor';
     private const PAGINATION_MENU = 'pagination-menu';
+    private const PAGE_PARTITION_KEY = 'page-partition-key';
+    private const PAGE_PARTITION = 'page-partition';
+    private const PAGE_PARTITION_CURSOR = 'page-partition-cursor';
     private const COUNT = 'count';
     private const SCOPE = 'scope';
 
@@ -172,6 +175,10 @@ final class ErrorCoverage
         Exception\CursorMalformed::class => self::CURSOR,
         Exception\CursorStale::class => self::CURSOR,
         Exception\PaginationKindUnknown::class => self::PAGINATION_MENU,
+        Exception\PagePartitionUnrecognized::class => self::PAGE_PARTITION_KEY,
+        Exception\PagePartitionFilterMissing::class => self::PAGE_PARTITION,
+        Exception\PagePartitionLimitExceeded::class => self::PAGE_PARTITION,
+        Exception\PagePartitionCursorUnsupported::class => self::PAGE_PARTITION_CURSOR,
         Exception\RelationshipCountNotAllowed::class => self::COUNT,
         Exception\InsufficientScope::class => self::SCOPE,
     ];
@@ -409,6 +416,23 @@ final class ErrorCoverage
             ],
             self::PAGINATION_MENU => [
                 static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::pages($type, $operation, static fn(Schema $page): bool => \is_array($page->get('oneOf'))),
+                $never,
+            ],
+            // A collection partitioning by some key refuses a key it does not offer; any other
+            // collection ignores `page[partition]`.
+            self::PAGE_PARTITION_KEY => [
+                static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => $operation->key->kind === OperationKind::FetchCollection
+                    && PagePartitions::keys($type->pageSchema()) !== [],
+                $never,
+            ],
+            self::PAGE_PARTITION => [
+                static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => $operation->key->kind === OperationKind::FetchCollection
+                    && PagePartitions::keys($type->pageSchema()) !== [],
+                $never,
+            ],
+            self::PAGE_PARTITION_CURSOR => [
+                static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => $operation->key->kind === OperationKind::FetchCollection
+                    && PagePartitions::byCursor($type->pageSchema()),
                 $never,
             ],
             self::COUNT => [static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => OperationFacts::rendersDocument($type, $operation, $server), $always],

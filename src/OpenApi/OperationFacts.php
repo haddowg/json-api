@@ -43,8 +43,8 @@ final class OperationFacts
 
         return match ($operation->key->kind) {
             OperationKind::FetchCollection => $type->pageSchema(),
-            OperationKind::FetchRelated => $relation !== null && $relation->isToMany() ? $relation->pageSchema() : null,
-            OperationKind::FetchRelationship => $relation !== null && self::pagesLinkage($relation) ? $relation->pageSchema() : null,
+            OperationKind::FetchRelated => $relation !== null && $relation->isToMany() ? PagePartitions::without($relation->pageSchema()) : null,
+            OperationKind::FetchRelationship => $relation !== null && self::pagesLinkage($relation) ? PagePartitions::without($relation->pageSchema()) : null,
             default => null,
         };
     }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Pagination;
 
+use haddowg\JsonApi\Collection\PartitionedCollectionResult;
+use haddowg\JsonApi\Exception\PagePartitionUnrecognized;
 use haddowg\JsonApi\Exception\PaginationKindUnknown;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
@@ -37,8 +39,12 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
  * `additionalProperties: false`, so a unique-key object matches exactly one branch
  * while a shared-key-only object matches several and is invalid until `page[kind]`
  * disambiguates it.
+ *
+ * A partitioned page is cut by the selected child. {@see partitionableBy()} opts every
+ * child that can partition into the same keys, and `page[partition]` never selects a child
+ * on its own.
  */
-final class MultiPaginator implements PaginatorInterface
+final class MultiPaginator implements PartitionablePaginatorInterface
 {
     /**
      * The reserved discriminator key: `page[kind]` names the strategy directly.
@@ -138,6 +144,90 @@ final class MultiPaginator implements PaginatorInterface
     public function kind(): string
     {
         return $this->kind;
+    }
+
+    /**
+     * A copy whose children that can partition do so by `$keys`. A child that cannot is
+     * left as it is.
+     */
+    public function partitionableBy(string ...$keys): static
+    {
+        $self = clone $this;
+        foreach ($self->children as $childKind => $child) {
+            if ($child instanceof PartitionablePaginatorInterface) {
+                $self->children[$childKind] = $child->partitionableBy(...$keys);
+            }
+        }
+
+        return $self;
+    }
+
+    /**
+     * The keys any child partitions by, in declaration order.
+     */
+    public function partitionKeys(): array
+    {
+        $keys = [];
+        foreach ($this->children as $child) {
+            if ($child instanceof PartitionablePaginatorInterface) {
+                $keys = [...$keys, ...$child->partitionKeys()];
+            }
+        }
+
+        return \array_values(\array_unique($keys));
+    }
+
+    /**
+     * The selected child's partitioned window. A menu with no partition keys ignores
+     * `page[partition]`; one with keys refuses it when the selected child partitions by none.
+     */
+    public function partitionedWindow(JsonApiRequestInterface $request): ?PartitionedWindow
+    {
+        if (PartitionRequest::key($request) === null || $this->partitionKeys() === []) {
+            return null;
+        }
+
+        return $this->partitioningChild($request)->partitionedWindow($request);
+    }
+
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    {
+        return $this->partitioningChild($request)->paginatePartitions($request, $result);
+    }
+
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    {
+        return $this->partitioningChild($request)->paginatePartitionsWithoutCount($request, $result);
+    }
+
+    /**
+     * Any of the page meta the children that partition render.
+     */
+    public function describePageMetaSchema(): Schema
+    {
+        $schemas = [];
+        foreach ($this->children as $child) {
+            if ($child instanceof PartitionablePaginatorInterface && $child->partitionKeys() !== []) {
+                $schemas[] = $child->describePageMetaSchema();
+            }
+        }
+
+        return \count($schemas) === 1 ? $schemas[0] : Schema::create()->withAnyOf($schemas);
+    }
+
+    /**
+     * The child the request selects, which must partition by some key.
+     *
+     * @throws PagePartitionUnrecognized when the selected child cannot partition
+     */
+    private function partitioningChild(JsonApiRequestInterface $request): PartitionablePaginatorInterface
+    {
+        $child = $this->resolve($request);
+        if (!$child instanceof PartitionablePaginatorInterface || $child->partitionKeys() === []) {
+            throw new PagePartitionUnrecognized(PartitionRequest::key($request) ?? '', []);
+        }
+
+        return $child;
     }
 
     /**
@@ -298,7 +388,7 @@ final class MultiPaginator implements PaginatorInterface
 
         $keys = [];
         foreach (\array_keys($properties) as $key) {
-            if (\is_string($key) && $key !== self::KIND_KEY) {
+            if (\is_string($key) && $key !== self::KIND_KEY && $key !== self::PARTITION_KEY) {
                 $keys[] = $key;
             }
         }

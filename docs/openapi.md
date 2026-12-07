@@ -615,7 +615,8 @@ The catalogue is registration-aware, like the rest of the document: a code that 
 on a capability your server does not offer is left out entirely. The atomic and local-id
 codes need the [Atomic Operations](atomic-operations.md) extension; `CURSOR_MALFORMED` /
 `CURSOR_STALE` need a cursor-paginated collection; `PAGINATION_KIND_UNKNOWN` needs a
-`MultiPaginator` menu; `RELATIONSHIP_COUNT_NOT_ALLOWED` needs the Countable profile;
+`MultiPaginator` menu; the `PAGE_PARTITION_*` codes need a collection that
+[partitions its pages](pagination.md#partitioned-pages); `RELATIONSHIP_COUNT_NOT_ALLOWED` needs the Countable profile;
 the client-id codes need a type that permits one; and the whole request-document family
 (bad JSON, missing `data`, an unacceptable `type`, …) needs a server that accepts a
 request body somewhere — a CRUD write, a mutable relationship endpoint, an action taking a
@@ -644,6 +645,8 @@ raise is left out, such as `FILTER_VALUE_INVALID` on a server that declares no f
 | `RELATIONSHIP_COUNT_NOT_ALLOWED` | every operation rendering a document: the reads, a create or update answering with its resource, a relationship mutation echoing its linkage, an action answering with a resource, and the atomic batch |
 | `CURSOR_MALFORMED`, `CURSOR_STALE` | a collection read, or a to-many's related or relationship read, whose `page` pages by cursor, bare or as a menu arm |
 | `PAGINATION_KIND_UNKNOWN` | the reads whose `page` is a `MultiPaginator` menu |
+| `PAGE_PARTITION_UNRECOGNIZED`, `PAGE_PARTITION_FILTER_MISSING`, `PAGE_PARTITION_LIMIT_EXCEEDED` | a collection read whose `page` partitions by some key |
+| `PAGE_PARTITION_CURSOR_UNSUPPORTED` | a collection read whose cursor strategy partitions, bare or as a menu arm |
 | `INSUFFICIENT_SCOPE` | an operation needing scopes of its own, a read, create, update or related read with a path to include, and the batch when it or a write it runs needs scopes |
 | `RESOURCE_NOT_FOUND` | every operation addressing a resource, a create of a type with a relation it may set whose linkage can name a missing resource, and an action on a resource or taking a document; never a collection read |
 | `RELATIONSHIP_NOT_EXISTS` | the relationship mutations, and the related and relationship reads of a relation that a `hidden(when:)` or `writeOnly(when:)` predicate can hide, or, on the relationship read, that renders only when `fields[<type>]` names it |
@@ -2354,6 +2357,22 @@ generator infers from its key names.
 
 Each built-in member also carries the paginator's `default` and, for the page size, its cap
 as `maximum`. See [In OpenAPI](pagination.md#in-openapi) on the pagination page.
+
+A strategy that [partitions its pages](pagination.md#partitioned-pages) adds a `partition`
+member, an `enum` of its keys, and lists the keys under `partitions`. Only a collection read's
+`page` parameter carries them; a relation's related and relationship reads never do:
+
+```json
+"x-paginator": { "strategy": "page", "keys": { "number": "number", "size": "size" }, "partitions": ["campaign"] }
+```
+
+Its collection read then answers `200` with an `anyOf` of `<Type>Collection` and
+`<Type>PartitionedCollection`. The second is the collection document with a required
+`meta.partitions`: an object keyed by value whose entries hold `ids`, a list of strings, and
+`page`, typed as the strategy's own `meta.page`. A menu whose arms both partition types `page`
+as an `anyOf` of the two.
+A document with a partitioned collection declares the `PARTITIONED_PAGES` contract tier in its
+[`x-generator`](#the-generator-contract-x-generator) stamp.
 
 ### Queried linkage for MCP servers: `x-mcp`
 

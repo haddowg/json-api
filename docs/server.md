@@ -76,6 +76,7 @@ and `withProfile` add to a registry. All of them return a new server.
 | `withDefaultMeta(array)` | The default `jsonapi.meta` object. |
 | `withEncodeOptions(int)` | Flags passed to `json_encode()` when rendering (e.g. `\JSON_PRETTY_PRINT`), on top of `\JSON_THROW_ON_ERROR` and `\JSON_PRESERVE_ZERO_FRACTION`, which always apply. |
 | `withDefaultPaginator(?PaginatorInterface)` | The fallback [paginator](pagination.md) for collections. |
+| `withMaxPagePartitions(int)` | The most partitions one [partitioned page](pagination.md#partitioned-pages) may ask for. The default is 50; a larger request is a `400`. |
 | `withMaxIncludeDepth(?int)` | The default [maximum include depth](sparse-fieldsets-and-includes.md#maximum-include-depth) (hops from the primary resource). `null` (the default) or `<= 0` means unlimited; a resource can override it. |
 | `withOutputTimezone(?string)` | The zone every `DateTime` attribute [renders in](#output-timezone) unless the field sets its own (default `null`, no conversion). |
 | `withStrictQueryParameters(bool)` | Whether to reject an [unrecognized query-parameter family](content-negotiation.md#strict-query-parameter-validation-on-by-default) with a `400` (default `true`). `false` ignores unknown families. |

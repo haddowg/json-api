@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty-three scoped
+ * is warned only by the documents that contain it. There are thirty-four scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -79,8 +79,9 @@ namespace haddowg\JsonApi\OpenApi;
  * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META}),
  * an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}), a
  * value whose repeated constraints hold through more than one condition
- * ({@see COMBINED_CONSTRAINTS}) and a to-many relationship object requiring its `data`
- * ({@see RENDERED_LINKAGE}).
+ * ({@see COMBINED_CONSTRAINTS}), a to-many relationship object requiring its `data`
+ * ({@see RENDERED_LINKAGE}) and a collection partitioning its pages by a filter
+ * ({@see PARTITIONED_PAGES}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -95,7 +96,7 @@ final class GeneratorContract
      * per release; see the class docblock for what warrants it and `docs/openapi.md`
      * for the discipline around it.
      */
-    public const CONTRACT = 50;
+    public const CONTRACT = 51;
 
     /**
      * The contract a document carries when it uses none of the scoped structures below:
@@ -446,6 +447,16 @@ final class GeneratorContract
     public const RENDERED_LINKAGE = 50;
 
     /**
+     * The contract that introduced partitioned pages: a collection whose page strategy
+     * partitions by a list filter takes `page[partition]`, an enum of the keys, its page
+     * schema's `x-paginator` lists them under `partitions`, and its `200` answers with an
+     * `anyOf` of the collection document and a `<Type>PartitionedCollection`, whose
+     * `meta.partitions` holds per requested value the members' `ids` and the strategy's page
+     * meta. A document carries it only when some collection partitions its pages.
+     */
+    public const PARTITIONED_PAGES = 51;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -484,6 +495,7 @@ final class GeneratorContract
         bool $narrowedEnums = false,
         bool $combinedConstraints = false,
         bool $renderedLinkage = false,
+        bool $partitionedPages = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -520,6 +532,7 @@ final class GeneratorContract
             $narrowedEnums ? self::NARROWED_ENUMS : self::BASELINE,
             $combinedConstraints ? self::COMBINED_CONSTRAINTS : self::BASELINE,
             $renderedLinkage ? self::RENDERED_LINKAGE : self::BASELINE,
+            $partitionedPages ? self::PARTITIONED_PAGES : self::BASELINE,
         )];
     }
 }

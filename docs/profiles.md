@@ -361,6 +361,27 @@ the server registers it. A request narrowing nothing gets an unchanged response.
 profile reserves no query parameter, so `keywords()` is empty. The rules a request follows
 are on [sparse fieldsets](sparse-fieldsets-and-includes.md#nested-fieldsets).
 
+## The bundled partitioned pages profile
+
+The library also ships `Schema\Profile\PartitionedPagesProfile`, whose canonical URI is
+[`https://haddowg.github.io/json-api/profiles/partitioned-pages/`](profiles/partitioned-pages.md),
+which resolves to the profile's specification (see the
+[Partitioned Pages profile spec](profiles/partitioned-pages.md)). The profile describes a
+collection read sent with `page[partition]=<key>`, which returns one page per value of the
+list filter `<key>`:
+
+```
+GET /contacts?filter[campaign]=1,3,2&page[partition]=campaign
+```
+
+Each member renders once in `data`, and `meta.partitions` lists each value's member ids and
+page meta. Like nested fieldsets it is never negotiated. A client sends plain
+`Accept: application/vnd.api+json`, and a response to a partitioned request applies the
+profile and advertises it, through `jsonapi.profile`, the `Content-Type` `profile` parameter
+and `Vary: Accept`, when the server registers it. `page[…]` members are the server's to
+define, so the profile reserves no query parameter and `keywords()` is empty. How a
+collection opts in is on [partitioned pages](pagination.md#partitioned-pages).
+
 ## Registering profiles
 
 A profile becomes active once registered on a [`Server`](server.md). "Recognising" a

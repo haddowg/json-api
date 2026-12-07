@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Response;
 
 use haddowg\JsonApi\Pagination\Page;
+use haddowg\JsonApi\Pagination\PartitionedPage;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Response\Internal\RenderedDocument;
 use haddowg\JsonApi\Schema\Document\CollectionDocument;
@@ -67,6 +68,9 @@ final class DataResponse extends AbstractResponse
      * `meta.page` the {@see Page} emits. A page that activates a profile (e.g.
      * cursor pagination) causes the response to advertise it.
      *
+     * A {@see PartitionedPage} renders each member once in `data`, however many partitions
+     * hold it, and each partition's member ids and page meta in `meta.partitions`.
+     *
      * @template T
      *
      * @param \haddowg\JsonApi\Pagination\PageInterface<T> $page
@@ -90,9 +94,21 @@ final class DataResponse extends AbstractResponse
             return $this->data === null ? [] : [$this->data];
         }
 
+        if ($this->page instanceof PartitionedPage) {
+            return $this->page->union($this->identity(...));
+        }
+
         \assert(\is_iterable($this->data));
 
         return \is_array($this->data) ? \array_values($this->data) : \iterator_to_array($this->data, false);
+    }
+
+    /**
+     * A member's `type` and `id`, which name one resource object in a document.
+     */
+    private function identity(mixed $object): string
+    {
+        return $this->resource->getType($object) . "\0" . $this->resource->getId($object);
     }
 
     /**
@@ -147,7 +163,7 @@ final class DataResponse extends AbstractResponse
 
         $transformation = new ResourceDocumentTransformation(
             $document,
-            $this->data,
+            $this->page instanceof PartitionedPage ? $this->page->union($this->identity(...)) : $this->data,
             $request,
             '',
             '',
@@ -166,6 +182,13 @@ final class DataResponse extends AbstractResponse
             $result = $this->applyPagination($result, $server, $request, $this->page);
         }
 
+        if ($this->page instanceof PartitionedPage) {
+            /** @var array<string, mixed> $meta */
+            $meta = $result['meta'] ?? [];
+            $meta['partitions'] = $this->page->partitionsMeta($this->resource->getId(...));
+            $result['meta'] = $meta;
+        }
+
         $result = $this->applyTopLevelSelf($result, $server, $request);
 
         return new RenderedDocument($result, 200);
@@ -177,6 +200,11 @@ final class DataResponse extends AbstractResponse
      */
     protected function appliedProfiles(ServerInterface $server, JsonApiRequestInterface $request): array
     {
-        return $this->withNestedFieldsetsProfile($this->appliedPageProfiles(parent::appliedProfiles($server, $request), $server, $this->page), $server, $request);
+        $profiles = $this->appliedPageProfiles(parent::appliedProfiles($server, $request), $server, $this->page);
+        if ($this->page instanceof PartitionedPage) {
+            $profiles = $this->mergeAppliedProfile($profiles, $server, $this->page->strategyProfile());
+        }
+
+        return $this->withNestedFieldsetsProfile($profiles, $server, $request);
     }
 }

@@ -459,6 +459,7 @@ final class ErrorCatalogProjector
                 $server,
                 static fn(Schema $page): bool => \is_array($page->get('oneOf')),
             ),
+            ErrorFeature::PagePartitions => PagePartitions::any($server),
             ErrorFeature::RelationshipCounts => \in_array(CountableProfile::URI, $server->profiles(), true),
             ErrorFeature::ClientGeneratedIds => $this->anyType(
                 $server,

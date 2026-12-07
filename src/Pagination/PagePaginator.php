@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Pagination;
 
+use haddowg\JsonApi\Collection\CollectionResult;
+use haddowg\JsonApi\Collection\PartitionedCollectionResult;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 
@@ -22,9 +24,14 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
  *
  * Its {@see kind()} is `page`; rename it with {@see withKind()} when composing two
  * page strategies in one {@see MultiPaginator} menu.
+ *
+ * {@see partitionableBy()} lets a request cut one page per value of a list filter with
+ * `page[partition]`; later pages of every partition are `page[number]` as usual.
  */
-final readonly class PagePaginator implements PaginatorInterface, SelectableFromMenuInterface
+final readonly class PagePaginator implements PartitionablePaginatorInterface, SelectableFromMenuInterface
 {
+    use PartitionsPagesTrait;
+
     /**
      * The default page-size cap, applied unless overridden with
      * {@see withMaxPerPage()}. Protects every store against an over-large
@@ -32,6 +39,9 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
      */
     public const int DEFAULT_MAX_PER_PAGE = 100;
 
+    /**
+     * @param list<string> $partitionKeys the list filter keys a page can be partitioned by
+     */
     public function __construct(
         public string $pageKey = 'number',
         public string $perPageKey = 'size',
@@ -41,6 +51,7 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
         public bool $wantsCount = false,
         public string $kind = 'page',
         public bool $linksCarryKind = false,
+        public array $partitionKeys = [],
     ) {}
 
     public static function make(): self
@@ -50,22 +61,22 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
 
     public function withPageKey(string $pageKey): self
     {
-        return new self($pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withPerPageKey(string $perPageKey): self
     {
-        return new self($this->pageKey, $perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->pageKey, $perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withDefaultPage(int $defaultPage): self
     {
-        return new self($this->pageKey, $this->perPageKey, $defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->pageKey, $this->perPageKey, $defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     public function withDefaultPerPage(int $defaultPerPage): self
     {
-        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -75,7 +86,7 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
      */
     public function withMaxPerPage(int $max): self
     {
-        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, \max(0, $max), $this->wantsCount, $this->kind, $this->linksCarryKind);
+        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, \max(0, $max), $this->wantsCount, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -86,7 +97,7 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
      */
     public function withCount(): self
     {
-        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, true, $this->kind, $this->linksCarryKind);
+        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, true, $this->kind, $this->linksCarryKind, $this->partitionKeys);
     }
 
     /**
@@ -96,7 +107,12 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
      */
     public function withKind(string $kind): self
     {
-        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $kind, $this->linksCarryKind);
+        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $kind, $this->linksCarryKind, $this->partitionKeys);
+    }
+
+    public function partitionableBy(string ...$keys): static
+    {
+        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, $this->linksCarryKind, self::normalisePartitionKeys($keys));
     }
 
     public function wantsCount(): bool
@@ -112,7 +128,7 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
      */
     public function selectedFromMenu(): static
     {
-        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, true);
+        return new self($this->pageKey, $this->perPageKey, $this->defaultPage, $this->defaultPerPage, $this->maxPerPage, $this->wantsCount, $this->kind, true, $this->partitionKeys);
     }
 
     private function linkKind(): ?string
@@ -132,10 +148,19 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
             ? $size->withDefault(\min(\max(0, $this->defaultPerPage), $this->maxPerPage))->withMaximum($this->maxPerPage)
             : $size->withDefault(\max(0, $this->defaultPerPage));
 
-        return Schema::ofType('object')
-            ->withProperty($this->pageKey, Schema::ofType('integer')->withMinimum(1)->withDefault(\max(1, $this->defaultPage))->withDescription('The page number to retrieve.'))
-            ->withProperty($this->perPageKey, $size)
-            ->withExtension('paginator', ['strategy' => 'page', 'keys' => ['number' => $this->pageKey, 'size' => $this->perPageKey]]);
+        return PartitionSchema::describe(
+            Schema::ofType('object')
+                ->withProperty($this->pageKey, Schema::ofType('integer')->withMinimum(1)->withDefault(\max(1, $this->defaultPage))->withDescription('The page number to retrieve.'))
+                ->withProperty($this->perPageKey, $size),
+            ['strategy' => 'page', 'keys' => ['number' => $this->pageKey, 'size' => $this->perPageKey]],
+            $this->partitionKeys,
+            $this->describePageMetaSchema(),
+        );
+    }
+
+    public function describePageMetaSchema(): Schema
+    {
+        return PartitionSchema::integers(['currentPage', 'perPage', 'from', 'to', 'total', 'lastPage'], ['currentPage', 'perPage', 'from']);
     }
 
     public function resolve(JsonApiRequestInterface $request): PaginatorInterface
@@ -148,6 +173,23 @@ final readonly class PagePaginator implements PaginatorInterface, SelectableFrom
         [$page, $size] = $this->resolvePage($request);
 
         return new OffsetWindow(($page - 1) * $size, $size);
+    }
+
+    public function partitionedWindow(JsonApiRequestInterface $request): ?PartitionedWindow
+    {
+        return $this->partitionedWindowAround($request, fn(): OffsetWindow => $this->window($request));
+    }
+
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    {
+        return $this->partitionedPage($request, $result, fn(CollectionResult $partition): PageBasedPage => $partition->total !== null
+            ? $this->paginate($request, $partition->items, $partition->total)
+            : $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
+    }
+
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    {
+        return $this->partitionedPage($request, $result, fn(CollectionResult $partition): PageBasedPage => $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
     }
 
     /**

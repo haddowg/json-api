@@ -291,9 +291,15 @@ duplicate-URI registration throws `ProfileAlreadyRegistered`, a `\LogicException
 ### Pagination
 `src/Pagination` → [pagination](docs/pagination.md). **Replaced** yin's
 `PaginationLinkProviderInterface` and the separate request-side paginator classes
-(both **deleted** — there is no `Request\Pagination`). Count-based strategies
-(`Page`/`Offset`/`FixedPage`Paginator) implement `PaginatorInterface`; `CursorPaginator` is
-**standalone** (a cursor page has no total and its boundaries are caller-supplied).
+(both **deleted** — there is no `Request\Pagination`). Every strategy implements
+`PaginatorInterface`, `CursorPaginator` included: its window is a `CursorWindow` and its real
+render path is `fromBoundaries()`, since a cursor page has no total and only the provider can
+mint its boundaries. The four built-ins and `MultiPaginator` also implement
+`PartitionablePaginatorInterface`: partitioning is a capability of a strategy, never a
+`page[kind]` of its own, and a partitioned page's `data` is the deduplicated union with
+membership in `meta.partitions`
+([ADR 0178](docs/adr/0178-a-partitioned-page-is-a-capability-of-the-existing-strategies.md),
+[ADR 0179](docs/adr/0179-a-partitioned-pages-data-is-the-deduplicated-union-and-membership-lives-in-meta.md)).
 `Page` VOs are `final readonly`, **generic** (`@template T`), iterable via
 `AbstractPage`. `CursorBasedPage` **omits `last` by design** and returns the cursor
 profile from `profile()` so the response advertises it. `@internal QueryParam::int`
