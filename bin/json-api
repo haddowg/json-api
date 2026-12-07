@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  * Usage:  vendor/bin/json-api remote:import <openapi-url-or-file> --types=<type,...> --owner=<name> --out=<directory>
  *         vendor/bin/json-api remote:verify <openapi-url-or-file> <descriptor-file-or-directory>...
+ *         vendor/bin/json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>]
  */
 
 use haddowg\JsonApi\Remote\Console\RemoteCommands;

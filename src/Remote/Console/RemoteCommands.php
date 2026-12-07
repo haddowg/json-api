@@ -4,22 +4,27 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Remote\Console;
 
+use haddowg\JsonApi\OpenApi\DocumentMergeFailed;
+use haddowg\JsonApi\OpenApi\DocumentMergeInputInvalid;
+use haddowg\JsonApi\OpenApi\DocumentMerger;
 use haddowg\JsonApi\Remote\RemoteDescriptorInvalid;
 use haddowg\JsonApi\Remote\RemoteTypeDescriptor;
 use haddowg\JsonApi\Remote\RemoteTypeImporter;
 
 /**
- * The `remote:import` and `remote:verify` commands `bin/json-api` runs.
+ * The commands `bin/json-api` runs: `remote:import`, `remote:verify` and `openapi:merge`.
  *
  * ```
  * json-api remote:import <openapi-url-or-file> --types=contacts,organisations --owner=crm --out=config/remote/
  * json-api remote:verify <openapi-url-or-file> <descriptor-file-or-directory>...
+ * json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>]
  * ```
  *
  * `remote:import` writes one `<type>.json` descriptor per type into `--out`.
  * `remote:verify` imports each given descriptor's type again from the owner's document and
  * fails when the result differs, which is how a consumer's CI catches an owner's contract
- * drifting. A URL is fetched with `file_get_contents()`.
+ * drifting. `openapi:merge` writes the documents of several servers as one, through
+ * {@see DocumentMerger}. A URL is fetched with `file_get_contents()`.
  *
  * @internal
  */
@@ -29,6 +34,7 @@ final class RemoteCommands
         Usage:
           json-api remote:import <openapi-url-or-file> --types=<type,...> --owner=<name> --out=<directory>
           json-api remote:verify <openapi-url-or-file> <descriptor-file-or-directory>...
+          json-api openapi:merge <openapi-url-or-file>... --out=<file> [--title=<title>] [--version=<version>] [--server=<url>]
 
         TXT;
 
@@ -56,9 +62,10 @@ final class RemoteCommands
             return match ($command) {
                 'remote:import' => $this->import($arguments),
                 'remote:verify' => $this->verify($arguments),
+                'openapi:merge' => $this->merge($arguments),
                 default => $this->usage($command === null ? 'Name a command.' : \sprintf('Unknown command "%s".', $command)),
             };
-        } catch (RemoteDescriptorInvalid $exception) {
+        } catch (RemoteDescriptorInvalid|DocumentMergeFailed $exception) {
             \fwrite($this->stderr, $exception->getMessage() . "\n");
 
             return 1;
@@ -85,7 +92,7 @@ final class RemoteCommands
             throw new RemoteDescriptorInvalid(\sprintf('Cannot create the directory "%s".', $out));
         }
 
-        foreach ($this->importer->import(self::read($source), $types, $owner) as $descriptor) {
+        foreach ($this->importer->import(self::readOwner($source), $types, $owner) as $descriptor) {
             $path = \rtrim($out, '/') . '/' . $descriptor->type . '.json';
             if (@\file_put_contents($path, $descriptor->toJson()) === false) {
                 throw new RemoteDescriptorInvalid(\sprintf('Cannot write "%s".', $path));
@@ -109,7 +116,7 @@ final class RemoteCommands
             return $this->usage('remote:verify needs the owner\'s document and at least one descriptor.');
         }
 
-        $document = self::read($source);
+        $document = self::readOwner($source);
         $failed = 0;
         foreach (self::descriptorFiles($positional) as $path) {
             $committed = RemoteTypeDescriptor::fromFile($path);
@@ -134,6 +141,38 @@ final class RemoteCommands
         }
 
         return $failed === 0 ? 0 : 1;
+    }
+
+    /**
+     * @param list<string> $arguments
+     *
+     * @throws DocumentMergeFailed
+     */
+    private function merge(array $arguments): int
+    {
+        [$sources, $options] = self::parse($arguments);
+        $out = $options['out'] ?? '';
+        if ($sources === [] || $out === '') {
+            return $this->usage('openapi:merge needs at least one document and --out.');
+        }
+        if (\count(\array_unique($sources)) !== \count($sources)) {
+            return $this->usage('openapi:merge names a document twice.');
+        }
+
+        $documents = [];
+        foreach ($sources as $source) {
+            $documents[$source] = self::read($source)
+                ?? throw new DocumentMergeInputInvalid(\sprintf('Cannot read the OpenAPI document from "%s".', $source), $source);
+        }
+
+        $merger = new DocumentMerger($options['title'] ?? null, $options['version'] ?? null, $options['server'] ?? null);
+        $merged = $merger->merge($documents, true);
+        if (@\file_put_contents($out, $merged . "\n") === false) {
+            throw new DocumentMergeInputInvalid(\sprintf('Cannot write "%s".', $out), $out);
+        }
+        \fwrite($this->stdout, \sprintf("Merged %d documents into %s.\n", \count($documents), $out));
+
+        return 0;
     }
 
     /**
@@ -198,11 +237,20 @@ final class RemoteCommands
     }
 
     /**
-     * The document at `$source`, a URL or a file.
+     * The owner's document at `$source`, a URL or a file.
      *
      * @throws RemoteDescriptorInvalid
      */
-    private static function read(string $source): string
+    private static function readOwner(string $source): string
+    {
+        return self::read($source)
+            ?? throw new RemoteDescriptorInvalid(\sprintf('Cannot read the owner\'s OpenAPI document from "%s".', $source));
+    }
+
+    /**
+     * The document at `$source`, a URL or a file, or `null` when it can't be read.
+     */
+    private static function read(string $source): ?string
     {
         $remote = \preg_match('#^https?://#i', $source) === 1;
         $context = $remote
@@ -210,11 +258,8 @@ final class RemoteCommands
             : null;
 
         $contents = @\file_get_contents($source, false, $context);
-        if ($contents === false) {
-            throw new RemoteDescriptorInvalid(\sprintf('Cannot read the owner\'s OpenAPI document from "%s".', $source));
-        }
 
-        return $contents;
+        return $contents === false ? null : $contents;
     }
 
     /**

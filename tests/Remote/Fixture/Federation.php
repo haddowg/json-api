@@ -83,9 +83,10 @@ final class Federation
 
     /**
      * The crm server's metadata: `contacts`, filtered by id and by the campaigns that
-     * target them, and `organisations`, with each read scoped.
+     * target them, and `organisations`, with each read scoped. `$campaigns` replaces the
+     * hand-written campaigns descriptor.
      */
-    public static function crm(): ServerMetadataInterface
+    public static function crm(?RemoteTypeDescriptor $campaigns = null): ServerMetadataInterface
     {
         $page = PagePaginator::make()->describePageSchema();
         $reads = [OperationType::FetchCollection, OperationType::FetchOne];
@@ -114,7 +115,7 @@ final class Federation
                     filters: [WhereIdIn::make()->build()],
                 ),
             ],
-            remoteTypes: [self::campaigns()],
+            remoteTypes: [$campaigns ?? self::campaigns()],
         );
 
         return new ScopeDeclaringServerMetadata(
@@ -131,9 +132,28 @@ final class Federation
     /**
      * The crm server's OpenAPI document, as it would serve it.
      */
-    public static function crmDocument(): string
+    public static function crmDocument(?RemoteTypeDescriptor $campaigns = null): string
     {
-        return (new OpenApiProjector())->project(self::crm())->toJsonString();
+        return (new OpenApiProjector())->project(self::crm($campaigns))->toJsonString();
+    }
+
+    /**
+     * The marketing server's OpenAPI document, as it would serve it.
+     */
+    public static function marketingDocument(): string
+    {
+        return (new OpenApiProjector())->project(self::marketing())->toJsonString();
+    }
+
+    /**
+     * The campaigns descriptor imported from marketing's document, which unlike the
+     * hand-written one matches what marketing emits.
+     */
+    public static function importedCampaigns(): RemoteTypeDescriptor
+    {
+        [$campaigns] = (new RemoteTypeImporter())->import(self::marketingDocument(), ['campaigns'], 'marketing');
+
+        return $campaigns;
     }
 
     /**
