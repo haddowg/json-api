@@ -105,6 +105,25 @@ final class RemoteSerializerTest extends TestCase
     }
 
     #[Test]
+    public function aTargetLoadedAsNoneIsLeftOutOfTheLinkage(): void
+    {
+        $index = new IncludedIndex([
+            ['type' => 'articles', 'id' => 'a9', 'relationships' => [
+                'reviewer' => ['data' => ['type' => 'editors', 'id' => 'e1']],
+                'tags' => ['data' => [['type' => 'tags', 'id' => 't1'], ['type' => 'tags', 'id' => 't2']]],
+            ]],
+        ]);
+        // A host loaded both targets ahead of rendering, and the caller may read neither e1 nor t2.
+        $index->remember('editors', 'e1', null);
+        $index->remember('tags', 't2', null);
+
+        $document = $this->render(new RemoteResourceObject($index->all()[0], $index), '');
+
+        self::assertNull(self::at($document, 'data', 'relationships', 'reviewer', 'data'));
+        self::assertSame([['type' => 'tags', 'id' => 't1']], self::at($document, 'data', 'relationships', 'tags', 'data'));
+    }
+
+    #[Test]
     public function withoutALoaderAMissingTargetRendersAsLinkageOnly(): void
     {
         $document = $this->render(self::articles()[1], 'tags');

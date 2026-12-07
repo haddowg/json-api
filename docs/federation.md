@@ -182,8 +182,12 @@ interface TargetLoaderInterface
 A target of a local type always goes through the loader, which is how a path that leaves
 the owner and comes back works: for `campaigns.contacts.campaign` read from the server that
 owns `campaigns`, the contacts owner returns contact linkage to `campaigns`, and the caller
-loads those campaigns through its own provider. With no loader, or for an id the loader
-leaves out, the linkage still renders and nothing is included for it.
+loads those campaigns through its own provider. With no loader the linkage still renders
+and nothing is included for it. An id the loader was asked for and left out, because the
+caller may not read that row, is left out of the linkage too, as a local relation leaves out
+a row the caller can't read: a to-one renders `null` and a to-many drops the member. A host
+that loads the targets before rendering, as the adapters' include walks do, has this applied
+to every resource of the response.
 
 ## Reading from the owner
 

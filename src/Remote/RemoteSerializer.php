@@ -29,7 +29,8 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  *   resolve by type and id: from the owner response's included resources first, else
  *   through the server's {@see TargetLoaderInterface}, once per response, relation and
  *   related type. A target of a local type is always loaded, since the owner's copy can't
- *   be rendered by the local serializer.
+ *   be rendered by the local serializer. A target loaded for the response that came back
+ *   as none is left out of the linkage: `null` for a to-one, no member for a to-many.
  *
  * A relation the owner doesn't let be included is refused when a request names it.
  */
@@ -190,6 +191,9 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
                     continue;
                 }
                 [$type, $id, $identifierMeta] = $identifier;
+                if (self::isWithheld($object, $type, $id)) {
+                    continue;
+                }
                 $member = [
                     'type' => $type,
                     'id' => $id,
@@ -211,6 +215,9 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
         }
 
         [$type, $id, $identifierMeta] = $identifier;
+        if (self::isWithheld($object, $type, $id)) {
+            return $relationship->setData(null, $this);
+        }
         $relationship->setStoredIdentifier($type, $id, fn(): mixed => $this->target($object, $name, $type, $id, $request), $this->serializerOf($type));
         if ($identifierMeta !== []) {
             $relationship->withIdentifierMeta(static fn(mixed $related): array => $identifierMeta);
@@ -281,6 +288,16 @@ final class RemoteSerializer implements SerializerInterface, SelfLinkAwareInterf
         foreach ($ids as $loaded) {
             $parent->index->remember($type, $loaded, $found[$loaded] ?? null);
         }
+    }
+
+    /**
+     * Whether the target of `$type` and `$id` was loaded for the response and none came
+     * back: its type's provider doesn't show it to the caller. Its linkage is then left
+     * out, as a local relation leaves out a row the caller can't read.
+     */
+    private static function isWithheld(RemoteResourceObject $parent, string $type, string $id): bool
+    {
+        return $parent->index->hasLoaded($type, $id) && $parent->index->loaded($type, $id) === null;
     }
 
     /**
