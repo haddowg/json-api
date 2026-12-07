@@ -190,14 +190,14 @@ final class MultiPaginator implements PartitionablePaginatorInterface
         return $this->partitioningChild($request)->partitionedWindow($request);
     }
 
-    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
     {
-        return $this->partitioningChild($request)->paginatePartitions($request, $result);
+        return $this->partitioningChild($request)->paginatePartitions($request, $result, $id);
     }
 
-    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
     {
-        return $this->partitioningChild($request)->paginatePartitionsWithoutCount($request, $result);
+        return $this->partitioningChild($request)->paginatePartitionsWithoutCount($request, $result, $id);
     }
 
     /**

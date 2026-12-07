@@ -145,14 +145,14 @@ final readonly class FixedPagePaginator implements PartitionablePaginatorInterfa
         return $this->partitionedWindowAround($request, fn(): OffsetWindow => $this->window($request));
     }
 
-    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
     {
         return $this->partitionedPage($request, $result, fn(CollectionResult $partition): FixedPagePage => $partition->total !== null
             ? $this->paginate($request, $partition->items, $partition->total)
             : $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
     }
 
-    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
     {
         return $this->partitionedPage($request, $result, fn(CollectionResult $partition): FixedPagePage => $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
     }

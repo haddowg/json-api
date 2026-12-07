@@ -268,6 +268,20 @@ final class PartitionedPageTest extends TestCase
     }
 
     #[Test]
+    public function aCursorPartitionTakesItsFromAndToFromTheMembersIds(): void
+    {
+        $request = StubJsonApiRequest::create(['page' => ['partition' => 'campaign', 'size' => '2'], 'filter' => ['campaign' => '1,2']]);
+
+        $page = CursorPaginator::make()->partitionableBy('campaign')->paginatePartitions($request, new PartitionedCollectionResult([
+            '1' => new CursorCollectionResult([(object) ['id' => 'c9'], (object) ['id' => 'c4']], 'before-token', 'after-token', hasPrevious: false, hasMore: true),
+            '2' => new CursorCollectionResult([]),
+        ]), static fn(mixed $member): string => \is_object($member) && \is_string($member->id ?? null) ? $member->id : '');
+
+        self::assertSame(['perPage' => 2, 'from' => 'c9', 'to' => 'c4', 'hasMore' => true], $page->partition('1')->pageMeta());
+        self::assertSame(['perPage' => 2, 'hasMore' => false], $page->partition('2')->pageMeta());
+    }
+
+    #[Test]
     public function aPartitionedPageNeedsAPartitionedRequest(): void
     {
         $this->expectException(\LogicException::class);

@@ -56,27 +56,32 @@ interface PartitionablePaginatorInterface extends PaginatorInterface
 
     /**
      * Builds the partitioned page from each value's result. A value whose result carries a
-     * `total` gets a counted page, the rest count-free pages driven by `hasMore`.
+     * `total` gets a counted page, the rest count-free pages driven by `hasMore`. A cursor
+     * strategy takes each partition's boundary cursors from its
+     * {@see \haddowg\JsonApi\Collection\CursorCollectionResult}, and its `from` and `to`
+     * from `$id`, as a plain cursor page takes them.
      *
-     * @param PartitionedCollectionResult<object> $result
+     * @param PartitionedCollectionResult<object>     $result
+     * @param (\Closure(mixed): (int|string))|null    $id     a member's resource id, for a cursor page's `from` and `to`
      *
      * @return PartitionedPage<mixed>
      *
      * @throws \LogicException when the request does not partition its page
      */
-    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage;
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage;
 
     /**
      * Builds the partitioned page without counts: every partition's page is count-free and
      * driven by its result's `hasMore`, whatever `total` it carries.
      *
-     * @param PartitionedCollectionResult<object> $result
+     * @param PartitionedCollectionResult<object>     $result
+     * @param (\Closure(mixed): (int|string))|null    $id     a member's resource id, for a cursor page's `from` and `to`
      *
      * @return PartitionedPage<mixed>
      *
      * @throws \LogicException when the request does not partition its page
      */
-    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage;
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage;
 
     /**
      * The object schema of the `meta.page` this strategy's pages render, which types each

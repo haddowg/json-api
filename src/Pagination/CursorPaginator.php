@@ -225,16 +225,31 @@ final readonly class CursorPaginator implements PartitionablePaginatorInterface,
      * is a {@see CursorCollectionResult}. A cursor page never counts, so this is
      * {@see paginatePartitionsWithoutCount()}.
      */
-    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    public function paginatePartitions(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
     {
-        return $this->paginatePartitionsWithoutCount($request, $result);
+        return $this->paginatePartitionsWithoutCount($request, $result, $id);
     }
 
-    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result): PartitionedPage
+    public function paginatePartitionsWithoutCount(JsonApiRequestInterface $request, PartitionedCollectionResult $result, ?\Closure $id = null): PartitionedPage
     {
-        return $this->partitionedPage($request, $result, fn(CollectionResult $partition): CursorBasedPage => $partition instanceof CursorCollectionResult
-            ? $this->fromBoundaries($request, $partition->items, $partition->cursorBefore ?? '', $partition->cursorAfter ?? '', $partition->hasMore, false)
-            : $this->paginateWithoutCount($request, $partition->items, $partition->hasMore));
+        return $this->partitionedPage($request, $result, function (CollectionResult $partition) use ($request, $id): CursorBasedPage {
+            if (!$partition instanceof CursorCollectionResult) {
+                return $this->paginateWithoutCount($request, $partition->items, $partition->hasMore);
+            }
+
+            $items = \is_array($partition->items) ? \array_values($partition->items) : \iterator_to_array($partition->items, false);
+
+            return $this->fromBoundaries(
+                $request,
+                $items,
+                $partition->cursorBefore ?? '',
+                $partition->cursorAfter ?? '',
+                $partition->hasMore,
+                $partition->hasPrevious,
+                $id !== null && $items !== [] ? $id($items[0]) : null,
+                $id !== null && $items !== [] ? $id($items[\array_key_last($items)]) : null,
+            );
+        });
     }
 
     /**

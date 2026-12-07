@@ -103,7 +103,7 @@ final class PartitionedPagesTest extends TestCase
 
         self::assertSame(['c1'], self::ids($body['data'] ?? null));
         self::assertSame([3, 1], \array_keys(self::arr(self::dig($body, 'meta', 'partitions'))));
-        self::assertSame(['ids' => ['c1'], 'page' => ['perPage' => 1, 'hasMore' => true]], self::dig($body, 'meta', 'partitions', '3'));
+        self::assertSame(['ids' => ['c1'], 'page' => ['perPage' => 1, 'from' => 'c1', 'to' => 'c1', 'hasMore' => true]], self::dig($body, 'meta', 'partitions', '3'));
         self::assertSame([CursorPaginationProfile::URI, PartitionedPagesProfile::URI], self::dig($body, 'jsonapi', 'profile'));
     }
 
@@ -417,7 +417,7 @@ final class InMemoryContactsHandler implements OperationHandlerInterface
                 $partitions[$value] = $this->fetch($this->sorted($request, \array_filter(self::ROWS, static fn(array $row): bool => \in_array($value, $row['campaigns'], true))), $window->window);
             }
 
-            return DataResponse::fromPage($paginator->paginatePartitions($request, new PartitionedCollectionResult($partitions)), $serializer);
+            return DataResponse::fromPage($paginator->paginatePartitions($request, new PartitionedCollectionResult($partitions), $serializer->getId(...)), $serializer);
         }
 
         $campaigns = $request->getFiltering()['campaign'] ?? null;

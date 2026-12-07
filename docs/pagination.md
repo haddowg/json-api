@@ -789,14 +789,16 @@ if ($window !== null) {
         $partitions[$value] = $this->fetchPartition($request, $window->key, $value, $window->window);
     }
 
-    $page = $paginator->paginatePartitions($request, new PartitionedCollectionResult($partitions));
+    $page = $paginator->paginatePartitions($request, new PartitionedCollectionResult($partitions), $serializer->getId(...));
 
     return DataResponse::fromPage($page, $serializer);
 }
 ```
 
 `paginatePartitions()` gives a value whose result carries a `total` a counted page and the rest
-count-free pages. `paginatePartitionsWithoutCount()` makes every partition count-free. A value
+count-free pages. A cursor strategy takes each partition's cursors from its
+`CursorCollectionResult`, and its `meta.page` `from` and `to` from the ids the optional third
+argument reads, as a plain cursor page renders them. `paginatePartitionsWithoutCount()` makes every partition count-free. A value
 the data layer leaves out reads as an empty partition.
 
 The rules:
