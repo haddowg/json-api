@@ -35,9 +35,10 @@ final class IncludePushDownTest extends TestCase
     {
         $split = $this->pushDown()->split(self::descriptors()['contacts'], ['partner.owner', 'organisation.owner.manager']);
 
-        // partners belong to erp, so crm can't continue past them; managers aren't described here.
-        self::assertSame(['partner', 'organisation.owner.manager'], $split->include);
-        self::assertSame(['partner.owner'], $split->kept);
+        // partners belong to erp and managers aren't described here, so the caller loads
+        // both itself.
+        self::assertSame(['organisation.owner'], $split->include);
+        self::assertSame(['partner.owner', 'organisation.owner.manager'], $split->kept);
     }
 
     #[Test]

@@ -6,6 +6,7 @@ namespace haddowg\JsonApi\Remote;
 
 use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\Field\AdmitsLinkageInterface;
+use haddowg\JsonApi\Resource\Field\ForeignKey;
 use haddowg\JsonApi\Resource\Field\RelationInterface;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
 use haddowg\JsonApi\Serializer\SerializerInterface;
@@ -14,7 +15,8 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  * Refuses, at boot or container warm-up, a writable relation to a remote type. Writes
  * across servers are out of scope, so a relation to a type another server owns must be
  * declared `readOnly()`: a create or update can't set it and its relationship endpoint
- * takes no mutation. It also refuses `admitsLinkage()` on a relation to no remote type.
+ * takes no mutation. It also refuses a foreign key into a remote type that names none of
+ * the owner's list filters, and `admitsLinkage()` on a relation to no remote type.
  *
  * A host invokes it once per registered resource, beside the other relation validators.
  * {@see validateServer()} runs it over every resource a server registers.
@@ -42,8 +44,9 @@ final class RemoteRelationValidator
      * Validates the relations `$serializer` declares for the resource `$type`. A
      * serializer that is not an {@see AbstractResource} declares none and passes.
      *
-     * @throws \LogicException when a relation to a remote type is writable, or one to no
-     *                         remote type declares `admitsLinkage()`
+     * @throws \LogicException when a relation to a remote type is writable or reads through
+     *                         a foreign key its owner can't filter by, or one to no remote
+     *                         type declares `admitsLinkage()`
      */
     public function validate(string $type, SerializerInterface $serializer): void
     {
@@ -67,6 +70,17 @@ final class RemoteRelationValidator
                     $field->name(),
                     $type,
                     $remote[0],
+                ));
+            }
+
+            $foreignKey = ForeignKey::nameOf($field);
+            if ($remote !== [] && $foreignKey !== null && ForeignKey::of($field, $this->resolver) === null) {
+                throw new \LogicException(\sprintf(
+                    'Relation "%s" on type "%s" reads the remote type "%s" through the foreign key "%s", but its owner takes no list filter of that name. A foreign key into a remote type names one of the list filters in its descriptor.',
+                    $field->name(),
+                    $type,
+                    $remote[0],
+                    $foreignKey,
                 ));
             }
 

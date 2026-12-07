@@ -79,7 +79,8 @@ final class IncludePushDown
                     break;
                 }
 
-                $pushed[] = $segment;
+                // The caller renders the owner's copy only of a type it holds as a remote
+                // type of the same owner; it loads any other type itself.
                 $next = [];
                 foreach (\array_keys($relatedTypes) as $relatedType) {
                     $descriptor = ($this->descriptorOf)((string) $relatedType);
@@ -89,14 +90,18 @@ final class IncludePushDown
                         break;
                     }
                     $next[] = $descriptor;
-                    if (!\in_array($descriptor->type, $types, true)) {
-                        $types[] = $descriptor->type;
-                    }
                 }
                 if ($next === null) {
                     $stopped = true;
 
                     break;
+                }
+
+                $pushed[] = $segment;
+                foreach ($next as $descriptor) {
+                    if (!\in_array($descriptor->type, $types, true)) {
+                        $types[] = $descriptor->type;
+                    }
                 }
                 $current = $next;
             }

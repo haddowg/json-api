@@ -16,6 +16,7 @@ use haddowg\JsonApi\Remote\TargetLoaderInterface;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\Field\BelongsTo;
+use haddowg\JsonApi\Resource\Field\ForeignKey;
 use haddowg\JsonApi\Resource\Field\HasMany;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Filter\ThroughPathResolver;
@@ -42,6 +43,13 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ThroughPathResolver::class)]
 final class RemoteRegistrationTest extends TestCase
 {
+    private static function campaignsByLead(): RemoteTypeDescriptor
+    {
+        $campaigns = Federation::campaigns();
+
+        return new RemoteTypeDescriptor($campaigns->type, $campaigns->owner, $campaigns->relations, $campaigns->components, 'id', ['id', 'lead'], ['lead']);
+    }
+
     #[Test]
     public function aRemoteTypeHasASerializerButNoResourceHydratorOrEndpoints(): void
     {
@@ -117,6 +125,26 @@ final class RemoteRegistrationTest extends TestCase
         $this->expectExceptionMessage('Relation "campaign" on type "drafts" relates to the remote type "campaigns"');
 
         RemoteRelationValidator::validateServer(Server::make()->withRemoteType(Federation::campaigns())->register(Draft::class));
+    }
+
+    #[Test]
+    public function aForeignKeyIntoARemoteTypeIsOneOfItsOwnersListFilters(): void
+    {
+        $server = Server::make()->withRemoteType(self::campaignsByLead())->register(Owner::class);
+        RemoteRelationValidator::validateServer($server);
+
+        $relation = $server->resourceFor('owners')->allFields()[1];
+        self::assertInstanceOf(HasMany::class, $relation);
+        self::assertEquals(new ForeignKey('lead', 'lead'), ForeignKey::of($relation, $server));
+    }
+
+    #[Test]
+    public function aForeignKeyIntoARemoteTypeItsOwnerCannotFilterByIsRefused(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Relation "campaigns" on type "owners" reads the remote type "campaigns" through the foreign key "lead", but its owner takes no list filter of that name');
+
+        RemoteRelationValidator::validateServer(Server::make()->withRemoteType(Federation::campaigns())->register(Owner::class));
     }
 
     #[Test]
@@ -237,5 +265,15 @@ final class Admitting extends AbstractResource
     public function fields(): array
     {
         return [Id::make(), BelongsTo::make('campaign', 'campaigns')->readOnly()->admitsLinkage()];
+    }
+}
+
+final class Owner extends AbstractResource
+{
+    public static string $type = 'owners';
+
+    public function fields(): array
+    {
+        return [Id::make(), HasMany::make('campaigns', 'campaigns', 'lead')->readOnly()];
     }
 }
