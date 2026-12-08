@@ -31,7 +31,6 @@ final readonly class ServeArtifactCodec
         PruneBaseline::class,
         OpenApi\Components::class,
         OpenApi\Contact::class,
-        OpenApi\EmptyListExample::class,
         OpenApi\ExternalDocumentation::class,
         OpenApi\Header::class,
         OpenApi\Info::class,

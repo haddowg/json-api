@@ -1107,7 +1107,9 @@ The examples show what the server sends and accepts:
   children; a `serializeUsing()` hook shapes the value itself, so that field needs its own
   example. A structured `ArrayList` shows one element built the same way from its `Obj`
   or `OneOf`. A scalar `ArrayList` or an `ArrayHash` has no children and needs its own
-  example. A declared `null` example stays `null`.
+  example. A declared `null` example stays `null`. A declared empty array follows the
+  field's schema: `[]` on an `ArrayList`, `{}` on an `Obj`, `Map`, `ArrayHash` or `OneOf`,
+  member by member inside an object's or a list's own example.
 - Linkage is built from the related type's `Id` example. Where the related type gives
   none, because the server does not register it or its `Id` declares no example, the
   relation's own [`exampleId()`](relations.md#example-ids-for-linkage) is used. A
@@ -1191,7 +1193,8 @@ public function operationExamples(): array
 ```
 
 `request` takes the request document, or `false` for none. `responses` maps a success
-status to its document, or to `false`. A name the type does not expose, or a status the
+status to its document, or to `false`. The documents encode as `json_encode()` would, so an
+empty array is `[]`; write `new \stdClass()` for an empty object. A name the type does not expose, or a status the
 operation does not answer with a JSON:API document, fails the projection. These names are
 the ones `OperationKey::fromName()` parses, so an integration that checks its own override
 keys at boot can call it, or `OperationKey::tryFromName()` for `null` instead of a
