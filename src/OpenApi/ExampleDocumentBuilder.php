@@ -217,8 +217,9 @@ final class ExampleDocumentBuilder
     }
 
     /**
-     * The example of a pivot-backed relation's relationship object: `{data: [<member>]}`,
-     * its member carrying the `meta.pivot` and declared identifier meta a read renders.
+     * The example of a relationship object whose identifiers carry `meta`: `{data: <member>}`
+     * for a to-one and `{data: [<member>]}` for a to-many, its member carrying the
+     * `meta.pivot` and declared identifier meta a read renders.
      * `null` when the member has no id or a value it renders has no example.
      *
      * @return array{data: array<string, mixed>|list<array<string, mixed>>}|null

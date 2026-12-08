@@ -1359,7 +1359,7 @@ final class OpenApiProjector
         $examples = null;
         foreach ($type->relations() as $relation) {
             $relBase = $name . $this->componentBase($relation->name());
-            if (RelationFacts::hasPivot($relation)) {
+            if (RelationFacts::hasPivot($relation) || RelationFacts::hasIdentifierMeta($relation)) {
                 $examples ??= new ExampleDocumentBuilder($server, $links);
             }
             $schemas[$relBase . 'Relationship'] = $this->relationshipObjectSchema($server, $type, $relation, $relBase, $byType, $examples);
@@ -2490,8 +2490,9 @@ final class OpenApiProjector
      * members an `identifierMeta()` resolver declares.
      *
      * Its example is the linkage of one member, {@see RelationFacts::relationshipExample()}.
-     * A pivot-backed relation's member carries the `meta.pivot` its identifiers require,
-     * built as the operation examples build it, and has no example when a value has none.
+     * A pivot-backed relation's member carries the `meta.pivot` its identifiers require, and
+     * a relation declaring identifier meta carries those members, both built as the
+     * operation examples build them, with no example when a value has none.
      *
      * It requires `data` when a parent's document renders the relation's linkage every
      * time it renders the relationship ({@see RelationFacts::alwaysRendersData()}).
@@ -2512,7 +2513,7 @@ final class OpenApiProjector
         // A queried relation shows no `data` in a parent's document, so no example does.
         $example = match (true) {
             RelationFacts::queriesMembers($relation) => null,
-            RelationFacts::hasPivot($relation) => $examples?->relationshipObject($owner, $relation),
+            RelationFacts::hasPivot($relation), RelationFacts::hasIdentifierMeta($relation) => $examples?->relationshipObject($owner, $relation),
             default => RelationFacts::relationshipExample($relation, $byType),
         };
         if ($example !== null) {
