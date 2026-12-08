@@ -124,6 +124,15 @@ final class ArrayFilterHandlerTest extends TestCase
     }
 
     #[Test]
+    public function whereInTrimsOnlySpacesAndTabsFromEachMember(): void
+    {
+        $handler = new ArrayFilterHandler();
+
+        self::assertSame(['1', '2', '3'], $this->ids($handler->apply(WhereIn::make('status')->build(), $this->data(), "draft,\tpublished ")));
+        self::assertSame(['1'], $this->ids($handler->apply(WhereIn::make('status')->build(), $this->data(), "draft,published\n")));
+    }
+
+    #[Test]
     public function whereNotIn(): void
     {
         $result = (new ArrayFilterHandler())->apply(WhereNotIn::make('status')->build(), $this->data(), 'draft');

@@ -1319,8 +1319,9 @@ you:
 
 - The array form is always accepted. Its members must be single values, and a member
   keyed by name (`filter[genres][x]=a`) is a `400` `FilterValueInvalid`.
-- A delimited list also accepts one string, split on the filter's `delimiter()` and
-  trimmed.
+- A delimited list also accepts one string, split on the filter's `delimiter()`. Each
+  member loses its spaces and tabs, so `1, 3` is two members, but a newline stays part of
+  the member and a pattern or `integer()` check refuses it.
 - With `delimited: false` a single string is a `400` `FilterValueInvalid` rather than
   split, so `filter[columns][]=last,first` asks for the one column named `last,first`.
 

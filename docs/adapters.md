@@ -152,7 +152,8 @@ Before comparing, `Where`'s optional `deserialize` closure transforms the
 incoming value — that is how `->asBoolean()` coerces `filter[explicit]=true` to a
 real `bool`. The set filters (`WhereIn` and friends) split the value into a list
 with `toList()`: an array passes through, a string splits on the filter's
-`delimiter` (defaulting to a comma) with each element trimmed. `WhereHas` /
+`delimiter` (defaulting to a comma) with spaces and tabs trimmed from each element
+([`ListValue::split()`](../src/Resource/Filter/ListValue.php)). A newline stays part of the element. `WhereHas` /
 `WhereDoesntHave` are pure existence tests via `hasRelation()` — a non-empty
 related collection or a non-null to-one — and ignore the request value entirely.
 `WhereSet` compares the column with `null` as `WhereSet::match()` says, and `WhereMorph`

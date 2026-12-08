@@ -203,7 +203,7 @@ final readonly class WhereMorph implements \haddowg\JsonApi\Resource\Deprecatabl
     private function wireIds(mixed $id): array
     {
         if (\is_string($id)) {
-            $id = \array_map('\trim', \explode(',', $id));
+            $id = ListValue::split(',', $id);
         }
         if (!\is_array($id) || !\array_is_list($id)) {
             throw new FilterValueInvalid($this->key . '][id', [\sprintf('Send the ids as filter[%1$s][id]=a,b or filter[%1$s][id][]=a.', $this->key)]);
