@@ -12,6 +12,7 @@ use haddowg\JsonApi\Resource\Field\StoredIdForms;
 use haddowg\JsonApi\Resource\Filter\DateRange;
 use haddowg\JsonApi\Resource\Filter\FilterHandlerInterface;
 use haddowg\JsonApi\Resource\Filter\FilterInterface;
+use haddowg\JsonApi\Resource\Filter\ListValue;
 use haddowg\JsonApi\Resource\Filter\MorphSelection;
 use haddowg\JsonApi\Resource\Filter\Range;
 use haddowg\JsonApi\Resource\Filter\ThroughPath;
@@ -780,7 +781,7 @@ final class ArrayFilterHandler implements FilterHandlerInterface
         if (\is_string($value)) {
             $separator = $delimiter !== null && $delimiter !== '' ? $delimiter : ',';
 
-            return \array_values(\array_map('\trim', \explode($separator, $value)));
+            return ListValue::split($separator, $value);
         }
 
         return [$value];

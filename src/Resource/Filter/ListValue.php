@@ -22,6 +22,24 @@ final readonly class ListValue
     ) {}
 
     /**
+     * The padding trimmed from each member of a delimited string, so `1, 2` reads as two
+     * members. A newline or any other whitespace stays part of the member.
+     */
+    public const string MEMBER_PADDING = " \t";
+
+    /**
+     * Splits a delimited string into its members, each trimmed of {@see MEMBER_PADDING}.
+     *
+     * @param non-empty-string $delimiter
+     *
+     * @return list<string>
+     */
+    public static function split(string $delimiter, string $value): array
+    {
+        return \array_map(static fn(string $member): string => \trim($member, self::MEMBER_PADDING), \explode($delimiter, $value));
+    }
+
+    /**
      * A list sent as an array or as one string split on `$delimiter`.
      */
     public static function delimited(string $delimiter = ','): self
@@ -47,8 +65,8 @@ final readonly class ListValue
     }
 
     /**
-     * The members of a requested value: each element of the array form, or each trimmed
-     * token of a delimited string. A value of any other shape is a `400`.
+     * The members of a requested value: each element of the array form, or each token of a
+     * delimited string with its spaces and tabs trimmed. A value of any other shape is a `400`.
      *
      * @return list<mixed>
      *
@@ -76,7 +94,7 @@ final readonly class ListValue
                 throw new FilterValueInvalid($key, [\sprintf('Send a list as filter[%s][]=…; a single string is not split.', $key)]);
             }
 
-            return \array_map('\trim', \explode($this->delimiter, $value));
+            return self::split($this->delimiter, $value);
         }
 
         return [$value];
@@ -96,7 +114,7 @@ final readonly class ListValue
         }
 
         if (\is_string($value) && $this->delimiter !== null) {
-            return \array_map('\trim', \explode($this->delimiter, $value));
+            return self::split($this->delimiter, $value);
         }
 
         return [$value];

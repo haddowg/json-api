@@ -34,7 +34,7 @@ final class FilterLeafValues
 
         $members = $list?->members($value) ?? match (true) {
             \is_array($value) => \array_values($value),
-            \is_string($value) => \array_map('\trim', \explode($delimiter !== null && $delimiter !== '' ? $delimiter : ',', $value)),
+            \is_string($value) => ListValue::split($delimiter !== null && $delimiter !== '' ? $delimiter : ',', $value),
             default => [$value],
         };
 
