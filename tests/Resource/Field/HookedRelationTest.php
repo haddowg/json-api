@@ -46,7 +46,22 @@ final class HookedRelationTest extends TestCase
 
         self::assertInstanceOf(HookedRelationInterface::class, $relation);
         self::assertFalse($relation->extractsValue());
+        self::assertFalse($relation->fillsValue());
         self::assertFalse($relation->resolvesIdentifierMeta());
+    }
+
+    /**
+     * @param \Closure(): AbstractRelationBuilder $make
+     */
+    #[Test]
+    #[DataProvider('relations')]
+    public function aRelationReportsItsFillUsingClosure(\Closure $make): void
+    {
+        $relation = $make()->fillUsing(static fn(mixed $model): mixed => $model)->build();
+
+        self::assertInstanceOf(HookedRelationInterface::class, $relation);
+        self::assertTrue($relation->fillsValue());
+        self::assertFalse($relation->extractsValue());
     }
 
     /**
@@ -60,6 +75,7 @@ final class HookedRelationTest extends TestCase
 
         self::assertInstanceOf(HookedRelationInterface::class, $relation);
         self::assertTrue($relation->extractsValue());
+        self::assertFalse($relation->fillsValue());
         self::assertFalse($relation->resolvesIdentifierMeta());
     }
 

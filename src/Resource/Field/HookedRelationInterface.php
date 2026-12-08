@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Resource\Field;
 
 /**
- * A relation that says which of its read hooks it declares, so a data layer can tell
- * how its value and its identifier meta are produced without running them. Every core
- * relation implements it.
+ * A relation that says which of its hooks it declares, so a data layer can tell how its
+ * value and identifier meta are produced, and whether a closure owns its write, without
+ * running them. Every core relation implements it.
  *
  * A separate interface rather than methods on {@see RelationInterface}, so a host's own
  * relation implementation keeps compiling.
@@ -20,6 +20,13 @@ interface HookedRelationInterface extends RelationInterface
      * of the backing property.
      */
     public function extractsValue(): bool;
+
+    /**
+     * Whether an {@see AbstractRelationBuilder::fillUsing()} closure writes the parsed
+     * relationship into the domain object instead of the default apply, so it owns how
+     * the relationship is written.
+     */
+    public function fillsValue(): bool;
 
     /**
      * Whether an {@see AbstractRelationBuilder::identifierMeta()} resolver adds `meta` to

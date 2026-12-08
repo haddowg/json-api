@@ -302,6 +302,11 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         return $this->state->extractUsing !== null;
     }
 
+    public function fillsValue(): bool
+    {
+        return $this->state->fillUsing !== null;
+    }
+
     public function resolvesIdentifierMeta(): bool
     {
         return $this->relationState->identifierMetaResolver !== null;
