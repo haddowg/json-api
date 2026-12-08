@@ -851,6 +851,13 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
             ));
         }
 
+        if ($this->guaranteed && $this->buildsToMany()) {
+            throw new \LogicException(\sprintf(
+                'Relation "%s" is a to-many, so it has no null linkage to rule out; guaranteed() is for to-one relations only.',
+                $this->name,
+            ));
+        }
+
         if ((!$this->allowsMembershipChange || $this->cannotChangeMembershipWhen !== null) && !$this->buildsToMany()) {
             throw new \LogicException(\sprintf(
                 'Relation "%s" is a to-one, so it has no members to fix; cannotChangeMembership() is for to-many relations only.',

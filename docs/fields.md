@@ -371,6 +371,9 @@ Str::make('status')->guaranteed(),  // the entity defaults it to 'draft'
 create and update schemas still follow `nullable()`. Declared on a field that can render
 `null`, it makes the document lie to every client generated from it.
 
+A to-one relation takes `guaranteed()` too, which drops `null` from its read linkage; see
+[a to-one that is always set](relations.md#a-to-one-that-is-always-set).
+
 On a field no write can set, `nullable()` has no write to describe, so it describes the
 rendered value and the read schema admits `null` even beside `guaranteed()`. That holds
 for every member of a read-only or computed value too, because no write reaches them:

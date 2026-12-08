@@ -56,7 +56,7 @@ final class StandaloneResourceObject
         foreach ($metadata->relations() as $relation) {
             $identifierMeta = self::identifierMeta($relation, $schemas);
             if ($identifierMeta !== null) {
-                $relationships[$relation->name()] = Schema::ofType('object')->withProperty('data', self::linkage($relation, $identifierMeta, RelationFacts::hasPivot($relation)));
+                $relationships[$relation->name()] = Schema::ofType('object')->withProperty('data', self::linkage($relation, $identifierMeta, RelationFacts::hasPivot($relation), RelationFacts::guaranteesLinkage($metadata, $relation)));
             }
         }
 
@@ -111,14 +111,15 @@ final class StandaloneResourceObject
 
     /**
      * The relationship's `data`: identifiers whose `meta` is `$meta`, required when
-     * `$metaRequired`, a list for a to-many and one or `null` for a to-one.
+     * `$metaRequired`, a list for a to-many and one or `null` for a to-one, never `null`
+     * when it is `$guaranteed`.
      */
-    private static function linkage(RelationMetadataInterface $relation, Schema $meta, bool $metaRequired): Schema
+    private static function linkage(RelationMetadataInterface $relation, Schema $meta, bool $metaRequired, bool $guaranteed): Schema
     {
         $required = $metaRequired ? ['meta'] : [];
 
         return $relation->isToMany()
             ? Schema::ofType('array')->withItems(Schema::ofType('object')->withProperty('meta', $meta)->withRequired($required))
-            : Schema::create()->withType('object', nullable: true)->withProperty('meta', $meta)->withRequired($required);
+            : Schema::create()->withType('object', nullable: !$guaranteed)->withProperty('meta', $meta)->withRequired($required);
     }
 }

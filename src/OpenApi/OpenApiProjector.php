@@ -304,7 +304,7 @@ final class OpenApiProjector
         $scopes = OperationScopes::of($server);
 
         $document = new OpenApi(
-            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums(), $collector->combinesConstraints() || $filterEnums->combinesConstraints(), RelationFacts::anyAlwaysRendersData($server)),
+            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums(), $collector->combinesConstraints() || $filterEnums->combinesConstraints(), RelationFacts::anyAlwaysRendersData($server), RelationFacts::anyGuaranteesLinkage($server)),
             components: $components,
             servers: $server->servers(),
             security: $server->defaultSecurity(),
@@ -551,7 +551,7 @@ final class OpenApiProjector
      *
      * @param array{filterFamilies: bool, listFilters: bool} $filters
      */
-    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage): Info
+    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage, bool $guaranteedLinkage): Info
     {
         $actions = $this->actionStructures($server);
 
@@ -595,6 +595,7 @@ final class OpenApiProjector
             narrowedEnums: $narrowedEnums,
             combinedConstraints: $combinedConstraints,
             renderedLinkage: $renderedLinkage,
+            guaranteedLinkage: $guaranteedLinkage,
         ));
     }
 
@@ -1367,7 +1368,7 @@ final class OpenApiProjector
             // The relationship-linkage endpoint's document envelope — emitted whenever
             // the relationship endpoint is exposed (the path projection $ref's it).
             if ($relation->exposesRelationshipEndpoint()) {
-                $schemas[$relBase . 'RelationshipDocument'] = $this->relationshipDocumentSchema($relation, $relBase);
+                $schemas[$relBase . 'RelationshipDocument'] = $this->relationshipDocumentSchema($type, $relation, $relBase);
             }
 
             // A pivot-backed relation's `meta.pivot` reads differently from how it is
@@ -1382,9 +1383,13 @@ final class OpenApiProjector
                     $collector,
                     RelationFacts::pivotAdditional($relation),
                 );
-                $schemas[$relBase . 'WriteRelationship'] = $this->writeRelationshipObjectSchema($relation, $relBase);
+            }
+            // A write whose linkage differs from a read's, by its pivot or by a `null` a read
+            // never renders, gets request shapes of its own, which the writes $ref.
+            if (RelationFacts::splitsWriteLinkage($type, $relation)) {
+                $schemas[$relBase . 'WriteRelationship'] = $this->writeRelationshipObjectSchema($type, $relation, $relBase);
                 if ($relation->exposesRelationshipEndpoint()) {
-                    $schemas[$relBase . 'RelationshipRequest'] = $this->relationshipRequestSchema($relation, $relBase);
+                    $schemas[$relBase . 'RelationshipRequest'] = $this->relationshipRequestSchema($type, $relation, $relBase);
                 }
             }
 
@@ -1408,7 +1413,7 @@ final class OpenApiProjector
             // to-one is `data: null`), so it needs a per-relation nullable related
             // document — but only when that endpoint is actually exposed.
             if (!$relation->isToMany() && self::exposesRelatedRead($relation)) {
-                $schemas[$relBase . 'RelatedDocument'] = $this->relatedToOneDocumentSchema($relation, IncludeReachability::includedTypes($relation->relatedTypes(), $relation->relatedIncludablePaths(), $byType));
+                $schemas[$relBase . 'RelatedDocument'] = $this->relatedToOneDocumentSchema($type, $relation, IncludeReachability::includedTypes($relation->relatedTypes(), $relation->relatedIncludablePaths(), $byType));
             }
 
             // A to-many related endpoint gets a per-relation related collection, so its
@@ -2269,9 +2274,10 @@ final class OpenApiProjector
     /**
      * The typed `relationships` property for a **write** resource object: a
      * `{type: object, properties}` over the relations settable in that write, each
-     * `$ref`-ing the per-relation relationship-object component the read side uses, or a
-     * pivot-backed relation's `<Type><Rel>WriteRelationship`, whose `meta.pivot` takes the
-     * request pivot shape. A write-only relation's property is marked `writeOnly`. A
+     * `$ref`-ing the per-relation relationship-object component the read side uses, or the
+     * `<Type><Rel>WriteRelationship` of a relation whose write linkage differs from a read's
+     * ({@see RelationFacts::splitsWriteLinkage()}), such as a pivot-backed one, whose
+     * `meta.pivot` takes the request pivot shape. A write-only relation's property is marked `writeOnly`. A
      * **create** sets a relation's initial linkage, so it lists every relation not
      * read-only on create ({@see RelationFacts::isReadOnlyOnCreate()}); an **update**
      * replaces an existing association, so it lists only the relations whose replacement
@@ -2292,7 +2298,7 @@ final class OpenApiProjector
             if ($atomic) {
                 $property = $this->atomicRelationshipObjectSchema($relation, $relBase, $type, $creating);
             } else {
-                $property = Schema::ref('#/components/schemas/' . $relBase . (RelationFacts::hasPivot($relation) ? 'WriteRelationship' : 'Relationship'));
+                $property = Schema::ref('#/components/schemas/' . $relBase . (RelationFacts::splitsWriteLinkage($type, $relation) ? 'WriteRelationship' : 'Relationship'));
                 // The relationship object is shared with the read side, so a write's item
                 // bounds, or its refusal of a null to-one, narrow it here rather than on the
                 // component.
@@ -2504,7 +2510,7 @@ final class OpenApiProjector
     {
         $schema = Schema::ofType('object')
             ->withProperty('links', Schema::ref(ComponentNaming::schemaRef(LinkSchemaProjector::RELATIONSHIP_LINKS)))
-            ->withProperty('data', $this->linkageData($relation, $relBase, writing: false))
+            ->withProperty('data', $this->linkageData($owner, $relation, $relBase, writing: false))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'));
         $rendersData = RelationFacts::alwaysRendersData($server, $owner, $relation);
         if ($rendersData) {
@@ -2533,14 +2539,16 @@ final class OpenApiProjector
     }
 
     /**
-     * The relationship object a create or update request carries for a pivot-backed
-     * relation: the linkage `data` (required in a request) whose identifiers type
-     * `meta.pivot` with the request pivot shape, plus an optional `meta`.
+     * The relationship object a create or update request carries for a relation whose write
+     * linkage differs from a read's ({@see RelationFacts::splitsWriteLinkage()}): the linkage
+     * `data` (required in a request), whose identifiers type a pivot relation's `meta.pivot`
+     * with the request pivot shape and which admits the `null` a guaranteed to-one never
+     * reads, plus an optional `meta`.
      */
-    private function writeRelationshipObjectSchema(RelationMetadataInterface $relation, string $relBase): Schema
+    private function writeRelationshipObjectSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase): Schema
     {
         $schema = Schema::ofType('object')
-            ->withProperty('data', $this->linkageData($relation, $relBase, writing: true))
+            ->withProperty('data', $this->linkageData($owner, $relation, $relBase, writing: true))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withRequired(['data']);
 
@@ -2556,16 +2564,20 @@ final class OpenApiProjector
 
     /**
      * The linkage `data` member for a relation: an array of identifiers for a to-many,
-     * a single nullable identifier for a to-one (the empty to-one is `data: null`).
-     * `$writing` selects the request pivot shape over the response one.
+     * a single nullable identifier for a to-one (the empty to-one is `data: null`), except
+     * on a read of a to-one declared `guaranteed()`, which is never `null`
+     * ({@see RelationFacts::guaranteesLinkage()}). `$writing` selects the request pivot
+     * shape over the response one.
      */
-    private function linkageData(RelationMetadataInterface $relation, string $relBase, bool $writing): Schema
+    private function linkageData(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase, bool $writing): Schema
     {
         $identifier = $this->linkageIdentifierSchema($relation, $relBase, $writing);
 
-        return $relation->isToMany()
-            ? Schema::ofType('array')->withItems($identifier)
-            : $this->nullable($identifier);
+        return match (true) {
+            $relation->isToMany() => Schema::ofType('array')->withItems($identifier),
+            !$writing && RelationFacts::guaranteesLinkage($owner, $relation) => $identifier,
+            default => $this->nullable($identifier),
+        };
     }
 
     /**
@@ -2580,10 +2592,10 @@ final class OpenApiProjector
      * endpoint returns linkage only —
      * never a compound `included` — so no `included` is described here.
      */
-    private function relationshipDocumentSchema(RelationMetadataInterface $relation, string $relBase): Schema
+    private function relationshipDocumentSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase): Schema
     {
         return Schema::ofType('object')
-            ->withProperty('data', $this->linkageData($relation, $relBase, writing: false))
+            ->withProperty('data', $this->linkageData($owner, $relation, $relBase, writing: false))
             ->withProperty('links', Schema::ref(ComponentNaming::schemaRef(LinkSchemaProjector::RELATIONSHIP_DOCUMENT_LINKS)))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withProperty('jsonapi', Schema::ref('#/components/schemas/JsonApi'))
@@ -2591,15 +2603,17 @@ final class OpenApiProjector
     }
 
     /**
-     * The request document a pivot-backed relation's relationship mutations
-     * (`PATCH`/`POST`/`DELETE …/relationships/{rel}`) take: the linkage `data`, typed with
-     * the request pivot shape, plus the optional `meta` and `jsonapi` members. A relation
-     * without pivot data takes its {@see relationshipDocumentSchema()} instead.
+     * The request document the relationship mutations
+     * (`PATCH`/`POST`/`DELETE …/relationships/{rel}`) of a relation whose write linkage
+     * differs from a read's take ({@see RelationFacts::splitsWriteLinkage()}): the linkage
+     * `data`, a pivot relation's typed with the request pivot shape, plus the optional
+     * `meta` and `jsonapi` members. Any other relation takes its
+     * {@see relationshipDocumentSchema()} instead.
      */
-    private function relationshipRequestSchema(RelationMetadataInterface $relation, string $relBase): Schema
+    private function relationshipRequestSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase): Schema
     {
         return Schema::ofType('object')
-            ->withProperty('data', $this->linkageData($relation, $relBase, writing: true))
+            ->withProperty('data', $this->linkageData($owner, $relation, $relBase, writing: true))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withProperty('jsonapi', Schema::ref('#/components/schemas/JsonApi'))
             ->withRequired(['data']);
@@ -2610,14 +2624,17 @@ final class OpenApiProjector
      * (`GET /{type}/{id}/{rel}`) responds with: like the single-resource document but
      * with a **nullable** `data` (an empty to-one renders `data: null`). A monomorphic
      * relation `$ref`s the related type's resource component; a polymorphic one unions
-     * each member's resource (a `oneOf` discriminated by `type`); either way widened with `null`.
+     * each member's resource (a `oneOf` discriminated by `type`); either way widened with
+     * `null`, unless the relation is declared `guaranteed()`.
      *
      * @param list<string> $includedTypes the types its `included` can carry
      */
-    private function relatedToOneDocumentSchema(RelationMetadataInterface $relation, array $includedTypes): Schema
+    private function relatedToOneDocumentSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, array $includedTypes): Schema
     {
+        $resource = $this->relatedResourceSchema($relation);
+
         return $this->withIncluded(
-            Schema::ofType('object')->withProperty('data', $this->nullable($this->relatedResourceSchema($relation))),
+            Schema::ofType('object')->withProperty('data', RelationFacts::guaranteesLinkage($owner, $relation) ? $resource : $this->nullable($resource)),
             $includedTypes,
         )
             ->withProperty('links', Schema::ref(ComponentNaming::schemaRef(LinkSchemaProjector::RELATED_DOCUMENT_LINKS)))

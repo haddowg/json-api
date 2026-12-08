@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty-three scoped
+ * is warned only by the documents that contain it. There are thirty-four scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -79,8 +79,9 @@ namespace haddowg\JsonApi\OpenApi;
  * request, resource object, pivot or identifier `meta` object ({@see TYPED_REQUEST_META}),
  * an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}), a
  * value whose repeated constraints hold through more than one condition
- * ({@see COMBINED_CONSTRAINTS}) and a to-many relationship object requiring its `data`
- * ({@see RENDERED_LINKAGE}).
+ * ({@see COMBINED_CONSTRAINTS}), a to-many relationship object requiring its `data`
+ * ({@see RENDERED_LINKAGE}) and a to-one whose read linkage is never `null`
+ * ({@see GUARANTEED_LINKAGE}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -95,7 +96,7 @@ final class GeneratorContract
      * per release; see the class docblock for what warrants it and `docs/openapi.md`
      * for the discipline around it.
      */
-    public const CONTRACT = 50;
+    public const CONTRACT = 51;
 
     /**
      * The contract a document carries when it uses none of the scoped structures below:
@@ -446,6 +447,17 @@ final class GeneratorContract
     public const RENDERED_LINKAGE = 50;
 
     /**
+     * The contract that introduced guaranteed linkage: a to-one declared `guaranteed()` types
+     * its read linkage as the identifier alone, with no `null` branch, in its relationship
+     * object, its relationship document and its related document's `data`, while its create
+     * and update bodies reference a `<Type><Rel>WriteRelationship` and its relationship
+     * mutations a `<Type><Rel>RelationshipRequest` that still admit `null`. A generator that
+     * recognises a to-one only by an `anyOf` with the `null` type misses the relation. A
+     * document carries it only when some to-one is guaranteed.
+     */
+    public const GUARANTEED_LINKAGE = 51;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -484,6 +496,7 @@ final class GeneratorContract
         bool $narrowedEnums = false,
         bool $combinedConstraints = false,
         bool $renderedLinkage = false,
+        bool $guaranteedLinkage = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -520,6 +533,7 @@ final class GeneratorContract
             $narrowedEnums ? self::NARROWED_ENUMS : self::BASELINE,
             $combinedConstraints ? self::COMBINED_CONSTRAINTS : self::BASELINE,
             $renderedLinkage ? self::RENDERED_LINKAGE : self::BASELINE,
+            $guaranteedLinkage ? self::GUARANTEED_LINKAGE : self::BASELINE,
         )];
     }
 }
