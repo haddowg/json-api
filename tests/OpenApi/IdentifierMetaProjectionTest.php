@@ -154,6 +154,36 @@ final class IdentifierMetaProjectionTest extends TestCase
     }
 
     #[Test]
+    public function theRelationshipComponentExampleCarriesTheDeclaredMeta(): void
+    {
+        $toOne = $this->document(new FakeRelationMetadata('author', ['people'], false, identifierMetaFields: [
+            Str::make('role')->example('lead')->build(),
+        ]));
+        self::assertSame(
+            [['data' => ['type' => 'people', 'id' => 'per-1', 'meta' => ['role' => 'lead']]]],
+            $this->arrAt($toOne, 'components', 'schemas', 'ArticlesAuthorRelationship', 'examples'),
+        );
+
+        $toMany = $this->document(new FakeRelationMetadata('reviewers', ['people'], true, identifierMetaFields: [
+            Str::make('role')->example('lead')->build(),
+        ]));
+        self::assertSame(
+            [['data' => [['type' => 'people', 'id' => 'per-1', 'meta' => ['role' => 'lead']]]]],
+            $this->arrAt($toMany, 'components', 'schemas', 'ArticlesReviewersRelationship', 'examples'),
+        );
+    }
+
+    #[Test]
+    public function aRelationshipComponentHasNoExampleWhenADeclaredMemberHasNone(): void
+    {
+        $schemas = $this->arrAt($this->document(new FakeRelationMetadata('author', ['people'], false, identifierMetaFields: [
+            Str::make('role')->required()->build(),
+        ])), 'components', 'schemas');
+
+        self::assertArrayNotHasKey('examples', $this->arrAt($schemas, 'ArticlesAuthorRelationship'));
+    }
+
+    #[Test]
     public function onlyADocumentDeclaringIdentifierMetaCarriesItsContract(): void
     {
         self::assertSame(\max(GeneratorContract::BASELINE, GeneratorContract::IDENTIFIER_META), $this->contract(new FakeRelationMetadata('author', ['people'], false, identifierMetaFields: [Str::make('role')->build()])));

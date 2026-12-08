@@ -1059,7 +1059,10 @@ render-neutral: the runtime never reads it.
 The same id is the example of the relation's relationship object schema
 (`<Type><Relation>Relationship`): `{"data": {"type": "companies", "id": "co-1"}}` for a
 to-one, and a list of that one identifier for a to-many. A polymorphic relation shows its
-first related type. With no id from either source the schema has no example.
+first related type. With no id from either source the schema has no example. A relation
+declaring [identifier meta](#identifier-meta--parent-aware-per-relation-meta) adds the
+declared members' examples to the identifier's `meta`, and has no example when a member
+the read renders has none.
 
 A relation has no value of its own to exemplify, so calling `example()` on a relation
 builder throws a `\LogicException` pointing at `exampleId()`.

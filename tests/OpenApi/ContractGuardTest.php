@@ -95,6 +95,37 @@ final class ContractGuardTest extends TestCase
     }
 
     #[Test]
+    public function aChangedSchemaExamplesValueIsNotStructure(): void
+    {
+        $link = self::link();
+        $link['examples'] = [['href' => '/articles/1']];
+        $this->writeWitness($link);
+        $this->git('add', '.');
+        $this->git('commit', '-q', '-m', 'release 1.0.1');
+        $this->git('tag', 'v1.0.1');
+
+        $link['examples'] = [['href' => '/articles/2', 'meta' => ['role' => 'lead']]];
+        $this->writeWitness($link);
+
+        [$status, $output] = $this->guard();
+
+        self::assertSame(0, $status, $output);
+    }
+
+    #[Test]
+    public function aSchemaGainingExamplesIsStructure(): void
+    {
+        $link = self::link();
+        $link['examples'] = [['href' => '/articles/1']];
+        $this->writeWitness($link);
+
+        [$status, $output] = $this->guard();
+
+        self::assertSame(1, $status, $output);
+        self::assertStringContainsString('Bump GeneratorContract::CONTRACT to 4', $output);
+    }
+
+    #[Test]
     public function aNamedExamplesValueIsNotStructureButItsNameIs(): void
     {
         $this->writeWitness(self::link(), examples: ['A' => ['summary' => 'A', 'value' => ['n' => 1]]]);
