@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.32.0](https://github.com/haddowg/json-api/compare/v2.31.0...v2.32.0) (2026-12-08)
+
+
+### Features
+
+* let a relation show empty linkage in generated examples ([#491](https://github.com/haddowg/json-api/issues/491)) ([25772a3](https://github.com/haddowg/json-api/commit/25772a302f303211450953f9b7696af0dfcf1a72)), closes [#486](https://github.com/haddowg/json-api/issues/486)
+* report a relation's extractUsing(), fillUsing() and identifierMeta() hooks ([#481](https://github.com/haddowg/json-api/issues/481)) ([269e482](https://github.com/haddowg/json-api/commit/269e482fe5a697b3a63ae0676b9938e678c0e7de))
+* share identifier meta components and require meta a resolver promises; identifier meta that declares required() or guaranteed() members now makes the linkage identifier's meta required, and those relations gain WriteRelationship and RelationshipRequest components that their write bodies reference ([fda878b](https://github.com/haddowg/json-api/commit/fda878bf9f1f4574388578d5d018e64d9d56909b))
+* type a guaranteed to-one's read linkage without null; guaranteed() on a to-many relation now throws when the relation is built ([e7de44f](https://github.com/haddowg/json-api/commit/e7de44f00f1950d58e9f7aa7358a0ccd5f7264c3))
+
+
+### Bug Fixes
+
+* let writeOnly() combine with read-only on a single write context; a predicate restriction with writeOnly(), such as writeOnly()-&gt;readOnly(fn), now builds in either call order instead of throwing ([fa24fe6](https://github.com/haddowg/json-api/commit/fa24fe668e1fff0d934ad1aea9e68bfc3db95486))
+* reference hoisted enum and named components from error meta; a backed enum or named component in an error descriptor's meta now references its shared component, so generated clients type it with the attribute's enum instead of an inline copy ([bab8ced](https://github.com/haddowg/json-api/commit/bab8ced08f2c553e5c6acbf190c561ddcd48d504))
+* render an empty list in an operation example as a list; an empty array inside a hand-written operationExamples() or action example() document now renders as [] rather than {}, so write new \stdClass() for an empty object ([4ed548f](https://github.com/haddowg/json-api/commit/4ed548ff53cdbb861b1e83efbc8e3fdd64aa253a))
+* show declared identifier meta in the relationship component example ([#489](https://github.com/haddowg/json-api/issues/489)) ([d9cadcc](https://github.com/haddowg/json-api/commit/d9cadcc09a4ccc4bf0b8a138229f5023e12dae19))
+* trim only spaces and tabs from delimited filter members; a set filter member with a newline is now refused rather than trimmed ([7c0b0d2](https://github.com/haddowg/json-api/commit/7c0b0d2888b72fec58c6b8b893abc29d3fdb3c8f))
+
 ## [2.31.0](https://github.com/haddowg/json-api/compare/v2.30.0...v2.31.0) (2026-12-03)
 
 
