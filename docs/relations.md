@@ -75,6 +75,33 @@ linkage id on the field's column (`Mode::Replace` semantics). An empty to-one �
 the related value is `null` — renders `data: null` rather than omitting the
 member, which the linkage endpoint requires per the spec.
 
+### A to-one that is always set
+
+Every article has an author, but the [OpenAPI document](openapi.md) can't know that, so it
+types the linkage as an identifier or `null` and a generated client makes callers check for
+a `null` that never arrives. Declare the guarantee with `guaranteed()`, the same method that
+drops `null` from an attribute's read schema:
+
+```php
+BelongsTo::make('author', 'people')->required()->guaranteed(),
+```
+
+Every read schema then types the linkage as the identifier alone: the
+`<Type><Relation>Relationship` component, the relationship endpoint's document and the
+related endpoint's `data`. `HasOne`, `MorphOne` and `MorphTo` take it too. Writes are
+unchanged and still follow `required()` and `nullable()`, so a nullable guaranteed to-one
+can still be cleared with `data: null` on a create, an update or a `PATCH` to its
+relationship endpoint. Since a write's linkage now differs from a read's, the relation's
+create and update bodies reference `<Type><Relation>WriteRelationship` and its relationship
+mutations take `<Type><Relation>RelationshipRequest`, as a pivot relation's do.
+
+`guaranteed()` is a promise about every response, and nothing checks it at runtime. Only
+declare it when no caller can ever be refused the target: a scope or tenant filter that hides
+the related resource, a relation read security rule, or a soft-deleted target would each
+render `null` and break the document. The guarantee holds whatever the adapter reports about
+withholding relationship data. A to-many has no `null` linkage to rule out, so
+`guaranteed()` on one throws a `\LogicException` when the relation is built.
+
 ## HasOne — a to-one foreign key on the related model
 
 `HasOne` extends `BelongsTo` and carries identical metadata; the distinction is
@@ -1090,7 +1117,7 @@ leave the relation out. It wins over the related type's `Id` example and over
 since an empty write changes nothing, and the related endpoint's example still shows a
 related resource.
 
-A [`guaranteed()`](fields.md#null-on-read-guaranteed) to-one is never `null` on a read, so
+A [`guaranteed()`](#a-to-one-that-is-always-set) to-one is never `null` on a read, so
 calling both `exampleNull()` and `guaranteed()` throws a `\LogicException` when the relation
 is built, in either order.
 

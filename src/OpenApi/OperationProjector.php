@@ -1061,15 +1061,15 @@ final class OperationProjector
     }
 
     /**
-     * A relationship mutation's request body. A pivot-backed relation's request linkage
-     * types `meta.pivot` with the request pivot shape, so it takes its own request
-     * document. A full replacement sets the whole membership, so its linkage carries the
+     * A relationship mutation's request body. A relation whose write linkage differs from
+     * a read's, such as a pivot-backed one whose request linkage types `meta.pivot` with the
+     * request pivot shape, takes its own request document. A full replacement sets the whole membership, so its linkage carries the
      * relation's item bounds for an update; an addition or a removal carries a delta and
      * takes none.
      */
     private function relationshipRequestBody(TypeMetadataInterface $type, RelationMetadataInterface $relation, OperationKind $kind, Schema $documentRef): Schema
     {
-        $body = RelationFacts::hasPivot($relation)
+        $body = RelationFacts::splitsWriteLinkage($type, $relation)
             ? Schema::ref(ComponentNaming::schemaRef(ComponentNaming::base($type->type()) . ComponentNaming::base($relation->name()) . 'RelationshipRequest'))
             : $documentRef;
         $body = TypedRequestMeta::reference(

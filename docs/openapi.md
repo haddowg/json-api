@@ -204,7 +204,14 @@ sketch:
   linkage `data` (a single nullable identifier for a to-one, an array for a to-many; a
   polymorphic relation's identifier is a `oneOf` of its members with a `type`
   discriminator, even when it has only one, see
-  [polymorphic relations](#polymorphic-relations-with-one-type)). A write request lists
+  [polymorphic relations](#polymorphic-relations-with-one-type)). A to-one declared
+  [`guaranteed()`](relations.md#a-to-one-that-is-always-set) drops the `null` from every read:
+  its relationship object, its relationship document and its related document's `data`.
+  Its writes still take `null` where `nullable()` allows it, so its create and update bodies
+  reference `<Type><Rel>WriteRelationship` and its relationship mutations
+  `<Type><Rel>RelationshipRequest`, the request shapes a pivot relation has. A document with
+  such a to-one declares the `GUARANTEED_LINKAGE` contract tier in its
+  [`x-generator`](#the-generator-contract-x-generator) stamp. A write request lists
   only the relations settable in that write: a create leaves out a relation that is
   `readOnly()` or `readOnlyOnCreate()`, and an update one whose replacement is refused. A
   relation read-only only by a `when:` predicate stays listed, as such an attribute

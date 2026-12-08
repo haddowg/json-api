@@ -352,6 +352,15 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         return $this->relationState->exampleEmpty;
     }
 
+    /**
+     * Whether the author declared with `guaranteed()` that every read renders this to-one's
+     * linkage as an identifier, never `null`.
+     */
+    public function guaranteesLinkage(): bool
+    {
+        return $this->state->guaranteed;
+    }
+
     public function uriFieldName(): string
     {
         return $this->relationState->uriFieldName ?? $this->state->name;

@@ -202,13 +202,13 @@ final class TypedRequestMeta
 
     /**
      * The shared request document of a relationship mutation: the relation's request
-     * document when it carries pivot data, else its relationship document.
+     * document when its write linkage differs from a read's, else its relationship document.
      */
     public static function relationshipBase(TypeMetadataInterface $type, RelationMetadataInterface $relation): Schema
     {
         $relBase = ComponentNaming::base($type->type()) . ComponentNaming::base($relation->name());
 
-        return Schema::ref(ComponentNaming::schemaRef($relBase . (RelationFacts::hasPivot($relation) ? 'RelationshipRequest' : 'RelationshipDocument')));
+        return Schema::ref(ComponentNaming::schemaRef($relBase . (RelationFacts::splitsWriteLinkage($type, $relation) ? 'RelationshipRequest' : 'RelationshipDocument')));
     }
 
     /**

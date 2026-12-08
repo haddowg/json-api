@@ -197,6 +197,50 @@ final class RelationFacts
     }
 
     /**
+     * Whether the relation is a to-one its definition declares `guaranteed()`, so a read
+     * renders its linkage as an identifier and never `null`. The author vouches that no
+     * caller is refused the target; the projection does not weigh a security layer that
+     * could withhold it.
+     */
+    public static function guaranteesLinkage(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        if ($relation->isToMany()) {
+            return false;
+        }
+        $field = self::field($type, $relation);
+
+        return $field instanceof AbstractRelationValue && $field->guaranteesLinkage();
+    }
+
+    /**
+     * Whether some to-one of some type on `$server` {@see guaranteesLinkage()}.
+     */
+    public static function anyGuaranteesLinkage(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            foreach ($type->relations() as $relation) {
+                if (self::guaranteesLinkage($type, $relation)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a write's linkage for the relation differs from what a read renders, so its
+     * create and update bodies take `<Type><Rel>WriteRelationship` and its relationship
+     * mutations `<Type><Rel>RelationshipRequest` instead of the read shapes: it has a pivot
+     * ({@see hasPivot()}), or it is a to-one whose read never renders `null` while a write
+     * may still send it ({@see guaranteesLinkage()}).
+     */
+    public static function splitsWriteLinkage(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return self::hasPivot($relation) || self::guaranteesLinkage($type, $relation);
+    }
+
+    /**
      * Whether the relation is declared deprecated.
      */
     public static function isDeprecated(RelationMetadataInterface $relation): bool
