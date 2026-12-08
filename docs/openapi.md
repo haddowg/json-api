@@ -1114,6 +1114,9 @@ The examples show what the server sends and accepts:
   polymorphic relation shows its first related type. A relation to an unregistered type
   that declares no `exampleId()` shows its links and no `data` in a read, and is left out of
   a write; its relationship endpoints report the relation as missing an example.
+  A relation declaring [`exampleNull()` or `exampleEmpty()`](relations.md#showing-a-relation-empty)
+  shows `data: null` or `data: []` in every read instead, its relationship endpoint read
+  included, and is left out of a create or update.
 - A collection holds one resource and shows page two of a larger set: the `self`, `first`,
   `prev` and `next` links its paginator renders, and its `meta.page`. A collection whose
   paginator always counts, which type or relation metadata reports through
@@ -1757,10 +1760,12 @@ sort carries the field's description.
 
 [Relations](relations.md) take `describedAs()` as well, and their relationship object's
 schema is exemplified from [`exampleId()`](relations.md#example-ids-for-linkage) or the
-related type's id; a relation builder refuses `example()`. A pivot relation's example member
-also carries its `meta.pivot`, and a relation declaring identifier meta its members, each
-built from the field's example as the operation examples build them, so it has no example
-when one of those fields has none. Beyond fields, every documentable element
+related type's id, or shows the empty linkage a relation declaring
+[`exampleNull()` or `exampleEmpty()`](relations.md#showing-a-relation-empty) has; a relation
+builder refuses `example()`. A pivot relation's example member also carries its
+`meta.pivot`, and a relation declaring identifier meta its members, each built from the
+field's example as the operation examples build them, so it has no example when one of
+those fields has none. Beyond fields, every documentable element
 gets a **generated default description** the author may override declaratively: a type's
 resource object via its `description()`, and each CRUD / related / relationship operation
 via a per-operation description override — the projector emits the author's value when

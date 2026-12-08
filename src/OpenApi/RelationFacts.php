@@ -25,6 +25,7 @@ use haddowg\JsonApi\Resource\Constraint\MinItems;
 use haddowg\JsonApi\Resource\Constraint\Nullable;
 use haddowg\JsonApi\Resource\Constraint\Required;
 use haddowg\JsonApi\Resource\Constraint\When;
+use haddowg\JsonApi\Resource\Field\AbstractRelationValue;
 use haddowg\JsonApi\Resource\Field\ConditionalFieldInterface;
 use haddowg\JsonApi\Resource\Field\ConditionalRelationInterface;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
@@ -171,6 +172,28 @@ final class RelationFacts
         $field = self::field($type, $relation);
 
         return !$field instanceof ConditionalRelationInterface || $field->hasInclusionPredicate();
+    }
+
+    /**
+     * Whether the relation's definition declares that generated examples show its linkage
+     * empty (`exampleNull()` on a to-one, `exampleEmpty()` on a to-many).
+     */
+    public static function exemplifiesEmpty(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        $field = self::field($type, $relation);
+
+        return $field instanceof AbstractRelationValue && $field->exemplifiesEmptyLinkage();
+    }
+
+    /**
+     * The linkage a relation declaring {@see exemplifiesEmpty()} shows: `[]` for a to-many
+     * and `null` for a to-one.
+     *
+     * @return list<never>|null
+     */
+    public static function emptyLinkage(RelationMetadataInterface $relation): ?array
+    {
+        return $relation->isToMany() ? [] : null;
     }
 
     /**

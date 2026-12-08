@@ -2489,7 +2489,8 @@ final class OpenApiProjector
      * {@see linkageMetaNarrowing()}: a `belongsToMany` relation's `pivot` object and the
      * members an `identifierMeta()` resolver declares.
      *
-     * Its example is the linkage of one member, {@see RelationFacts::relationshipExample()}.
+     * Its example is the linkage of one member, {@see RelationFacts::relationshipExample()},
+     * or the empty linkage of a relation declaring {@see RelationFacts::exemplifiesEmpty()}.
      * A pivot-backed relation's member carries the `meta.pivot` its identifiers require, and
      * a relation declaring identifier meta carries those members, both built as the
      * operation examples build them, with no example when a value has none.
@@ -2513,6 +2514,7 @@ final class OpenApiProjector
         // A queried relation shows no `data` in a parent's document, so no example does.
         $example = match (true) {
             RelationFacts::queriesMembers($relation) => null,
+            RelationFacts::exemplifiesEmpty($owner, $relation) => ['data' => RelationFacts::emptyLinkage($relation)],
             RelationFacts::hasPivot($relation), RelationFacts::hasIdentifierMeta($relation) => $examples?->relationshipObject($owner, $relation),
             default => RelationFacts::relationshipExample($relation, $byType),
         };

@@ -1,0 +1,3 @@
+# A relation shows empty in examples through a cardinality-specific declaration
+
+A relation that is usually empty declares `exampleNull()` on a to-one builder or `exampleEmpty()` on a to-many one, rather than `exampleId(null)`, so the method names the value the examples show and a builder cannot offer the wrong one. The empty linkage wins over every id source in each read example, a create or update leaves the relation out, and a relationship write keeps showing one identifier, since an empty write changes nothing. A `guaranteed()` to-one is never `null` on a read, so the two together fail at build.

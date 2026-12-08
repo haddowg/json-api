@@ -19,6 +19,7 @@ use haddowg\JsonApi\Resource\Constraint\MinItems;
 class HasManyBuilder extends AbstractRelationBuilder
 {
     use DeclaresMonomorphicType;
+    use ExemplifiesEmptyLinkage;
 
     /**
      * Starts a to-many relation to `$type`. A `$foreignKey` names the related type's field

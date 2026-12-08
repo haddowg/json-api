@@ -15,6 +15,7 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
 final class MorphToBuilder extends AbstractRelationBuilder
 {
     use DeclaresPolymorphicTypes;
+    use ExemplifiesNullLinkage;
 
     /**
      * Eager by default: the morph id/type sit on the owning model, so resolving the
