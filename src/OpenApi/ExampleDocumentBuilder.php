@@ -15,6 +15,7 @@ use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\Pagination\CursorPaginationProfile;
 use haddowg\JsonApi\Resource\DocumentMeta;
 use haddowg\JsonApi\Resource\Field\AbstractFieldValue;
+use haddowg\JsonApi\Resource\Field\ArrayHash;
 use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\BelongsToMany;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
@@ -198,7 +199,7 @@ final class ExampleDocumentBuilder
         // A read of a relation declared to show empty shows it empty; a write's answer
         // shows the linkage its request sent.
         $empty = $reading && RelationFacts::exemplifiesEmpty($owner, $relation);
-        $linkage = $empty ? self::emptyLinkage($relation) : $this->linkage($owner, $relation, RepresentationContext::Read);
+        $linkage = $empty ? RelationFacts::emptyLinkage($relation) : $this->linkage($owner, $relation, RepresentationContext::Read);
         if ($linkage === false) {
             // The related type is not registered here, so only the relation can name an id.
             $this->miss($owner->type(), $relation->name());
@@ -442,7 +443,7 @@ final class ExampleDocumentBuilder
         $meta = [];
         foreach ($descriptor->meta as $member) {
             if ($member->hasExample()) {
-                $meta[$member->name()] = $member->getExample();
+                $meta[$member->name()] = self::shaped($member, $member->getExample());
             } elseif ($this->schemas->isRequired($member, true)) {
                 $this->miss($descriptor->code, 'meta.' . $member->name());
             }
@@ -487,7 +488,7 @@ final class ExampleDocumentBuilder
             // A queried relation renders its linkage only on its own endpoints.
             $linkage = match (true) {
                 RelationFacts::queriesMembers($relation) => false,
-                RelationFacts::exemplifiesEmpty($type, $relation) => self::emptyLinkage($relation),
+                RelationFacts::exemplifiesEmpty($type, $relation) => RelationFacts::emptyLinkage($relation),
                 default => $this->linkage($type, $relation, RepresentationContext::Read),
             };
             if ($linkage !== false) {
@@ -701,15 +702,6 @@ final class ExampleDocumentBuilder
     }
 
     /**
-     * The linkage of a relation declaring {@see RelationFacts::exemplifiesEmpty()}: an
-     * empty list for a to-many, `null` for a to-one.
-     */
-    private static function emptyLinkage(RelationMetadataInterface $relation): ?EmptyListExample
-    {
-        return $relation->isToMany() ? new EmptyListExample() : null;
-    }
-
-    /**
      * The attributes of `$type` in one representation, keyed by member name.
      *
      * @return array<string, mixed>
@@ -755,7 +747,7 @@ final class ExampleDocumentBuilder
     private function value(FieldInterface $field, RepresentationContext $context, string $type, string $path): mixed
     {
         if ($field->hasExample()) {
-            return $field->getExample();
+            return self::shaped($field, $field->getExample());
         }
 
         // A serialize hook shapes the read value itself, so its children say nothing about
@@ -783,7 +775,11 @@ final class ExampleDocumentBuilder
                 $nested = $this->nested($shape->children(), $context, $type, $path);
                 $discriminator = $field->discriminatorName();
 
-                return $discriminator === null ? $nested : [$discriminator => $variant, ...$nested];
+                return match (true) {
+                    $discriminator !== null => [$discriminator => $variant, ...$nested],
+                    $nested === [] => new \stdClass(),
+                    default => $nested,
+                };
             }
         }
 
@@ -796,6 +792,37 @@ final class ExampleDocumentBuilder
         $this->miss($type, $path);
 
         return null;
+    }
+
+    /**
+     * A declared example in the JSON shape its field's schema gives it. An empty array is an
+     * empty list to the serializer, so an object-shaped field's becomes an empty object, and a
+     * list's elements and an object's members are shaped by their own fields.
+     */
+    private static function shaped(FieldInterface $field, mixed $value): mixed
+    {
+        if (!\is_array($value)) {
+            return $value;
+        }
+        if ($field instanceof ArrayList) {
+            $element = $field->element();
+
+            return $element === null || !\array_is_list($value)
+                ? $value
+                : \array_map(static fn(mixed $item): mixed => self::shaped($element, $item), $value);
+        }
+        if ($value === [] && ($field instanceof Obj || $field instanceof Map || $field instanceof ArrayHash || $field instanceof OneOf)) {
+            return new \stdClass();
+        }
+        if ($field instanceof Obj && !\array_is_list($value)) {
+            foreach ($field->children() as $child) {
+                if (\array_key_exists($child->name(), $value)) {
+                    $value[$child->name()] = self::shaped($child, $value[$child->name()]);
+                }
+            }
+        }
+
+        return $value;
     }
 
     /**

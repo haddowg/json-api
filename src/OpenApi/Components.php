@@ -142,7 +142,7 @@ final readonly class Components implements \JsonSerializable
         if ($this->examples !== []) {
             $examples = new \stdClass();
             foreach ($this->examples as $name => $example) {
-                $examples->{$name} = (object) ['summary' => $example['summary'], 'value' => Serialization::convert($example['value'])];
+                $examples->{$name} = (object) ['summary' => $example['summary'], 'value' => Serialization::convertExample($example['value'])];
             }
             $object->examples = $examples;
         }

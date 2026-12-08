@@ -89,14 +89,14 @@ final readonly class MediaType implements \JsonSerializable
             $object->schema = $this->schema->toJson();
         }
         if ($this->hasExample) {
-            $object->example = Serialization::convert($this->example);
+            $object->example = Serialization::convertExample($this->example);
         }
         if ($this->examples !== []) {
             $examples = new \stdClass();
             foreach ($this->examples as $name => $example) {
                 $examples->{$name} = $example instanceof Reference
                     ? $example->toJson()
-                    : (object) ['summary' => $example['summary'], 'value' => Serialization::convert($example['value'])];
+                    : (object) ['summary' => $example['summary'], 'value' => Serialization::convertExample($example['value'])];
             }
             $object->examples = $examples;
         }
