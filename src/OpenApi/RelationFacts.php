@@ -25,6 +25,7 @@ use haddowg\JsonApi\Resource\Constraint\MinItems;
 use haddowg\JsonApi\Resource\Constraint\Nullable;
 use haddowg\JsonApi\Resource\Constraint\Required;
 use haddowg\JsonApi\Resource\Constraint\When;
+use haddowg\JsonApi\Resource\Field\AbstractFieldValue;
 use haddowg\JsonApi\Resource\Field\AbstractRelationValue;
 use haddowg\JsonApi\Resource\Field\ConditionalFieldInterface;
 use haddowg\JsonApi\Resource\Field\ConditionalRelationInterface;
@@ -229,15 +230,88 @@ final class RelationFacts
     }
 
     /**
+     * The schema component a relation's declared identifier meta projects as: the name its
+     * `identifierMeta()` gives, or `null` when it keeps its own `<Type><Relation>IdentifierMeta`.
+     * A pivot-backed relation's identifier meta lists its `pivot` too, so it always keeps its own.
+     */
+    public static function identifierMetaComponent(TypeMetadataInterface $type, RelationMetadataInterface $relation): ?string
+    {
+        if (self::hasPivot($relation)) {
+            return null;
+        }
+        $field = self::field($type, $relation);
+
+        return $field instanceof AbstractRelationValue ? $field->identifierMetaComponent() : null;
+    }
+
+    /**
+     * Whether every response linkage identifier of the relation carries its `meta`: a
+     * declared identifier meta member that a read always renders is `required()` or
+     * `guaranteed()`, so the resolver promises it on every member.
+     */
+    public static function requiresIdentifierMeta(RelationMetadataInterface $relation): bool
+    {
+        foreach (self::identifierMetaFields($relation) as $field) {
+            if ($field->isHidden() || $field->isWriteOnly() || $field->hasConditionalReadVisibility()) {
+                continue;
+            }
+            if ($field instanceof AbstractFieldValue && $field->readValueGuarantee() === true) {
+                return true;
+            }
+            foreach ($field->constraints() as $constraint) {
+                if ($constraint instanceof Required) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether some relation of some type on `$server` {@see requiresIdentifierMeta()}.
+     */
+    public static function anyRequiresIdentifierMeta(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            foreach ($type->relations() as $relation) {
+                if (self::requiresIdentifierMeta($relation)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether some relation of some type on `$server` projects its identifier meta as a named
+     * component ({@see identifierMetaComponent()}).
+     */
+    public static function anyNamesIdentifierMeta(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            foreach ($type->relations() as $relation) {
+                if (self::hasIdentifierMeta($relation) && self::identifierMetaComponent($type, $relation) !== null) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether a write's linkage for the relation differs from what a read renders, so its
      * create and update bodies take `<Type><Rel>WriteRelationship` and its relationship
      * mutations `<Type><Rel>RelationshipRequest` instead of the read shapes: it has a pivot
-     * ({@see hasPivot()}), or it is a to-one whose read never renders `null` while a write
-     * may still send it ({@see guaranteesLinkage()}).
+     * ({@see hasPivot()}), it is a to-one whose read never renders `null` while a write
+     * may still send it ({@see guaranteesLinkage()}), or its read identifiers require a
+     * `meta` no write carries ({@see requiresIdentifierMeta()}).
      */
     public static function splitsWriteLinkage(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
     {
-        return self::hasPivot($relation) || self::guaranteesLinkage($type, $relation);
+        return self::hasPivot($relation) || self::guaranteesLinkage($type, $relation) || self::requiresIdentifierMeta($relation);
     }
 
     /**

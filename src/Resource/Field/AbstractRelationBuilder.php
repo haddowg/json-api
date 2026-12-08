@@ -158,6 +158,12 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
     protected ?AdditionalProperties $identifierMetaAdditional = null;
 
     /**
+     * The schema component the declared identifier meta projects as, set by the
+     * `component:` argument of {@see identifierMeta()}. `null` keeps the relation's own.
+     */
+    protected ?string $identifierMetaComponent = null;
+
+    /**
      * The entry that opens `meta.pivot` to members the pivot fields do not name, if any.
      */
     protected ?AdditionalProperties $pivotAdditional = null;
@@ -605,6 +611,18 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
      * `$fields` opens it, and since the resolver supplies every value the entry takes no
      * hook.
      *
+     * A member declared `required()` or `guaranteed()` makes the identifier's `meta`
+     * required in the read schema too, so the resolver must return it for every member.
+     * Returning `[]` then contradicts the document.
+     *
+     * `$component` names the schema component the declared members project as,
+     * `#/components/schemas/<$component>`, which every relation declaring the same members
+     * under that name shares. A different shape under one name fails when the document is
+     * built. Without it the relation gets its own `<Type><Relation>IdentifierMeta`. A
+     * `belongsToMany` relation's identifiers carry its pivot beside the members, so its
+     * meta keeps a component of its own either way. A name takes letters, digits, `.`, `-`
+     * and `_`.
+     *
      * @template TParent
      * @template TRelated
      *
@@ -613,8 +631,15 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
      *
      * @return static
      */
-    public function identifierMeta(\Closure $resolver, array $fields = []): static
+    public function identifierMeta(\Closure $resolver, array $fields = [], ?string $component = null): static
     {
+        if ($component !== null && \preg_match('/^[A-Za-z0-9._-]+$/', $component) !== 1) {
+            throw new \LogicException(\sprintf(
+                'Relation "%s" cannot name its identifier meta component "%s": a component name takes only letters, digits, ".", "-" and "_".',
+                $this->name,
+                $component,
+            ));
+        }
         $declared = [];
         $additional = null;
         foreach ($fields as $field) {
@@ -642,6 +667,7 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
         $this->identifierMetaResolver = $resolver;
         $this->identifierMetaFields = $declared;
         $this->identifierMetaAdditional = $additional;
+        $this->identifierMetaComponent = $component;
 
         return $this;
     }
@@ -909,6 +935,7 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
             pivotAdditional: $this->pivotAdditional,
             foreignKeyIsMorph: $this->foreignKeyIsMorph,
             exampleEmpty: $this->exampleEmpty,
+            identifierMetaComponent: $this->identifierMetaComponent,
         );
     }
 }

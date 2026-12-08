@@ -297,6 +297,15 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         return $this->relationState->identifierMetaFields;
     }
 
+    /**
+     * The schema component the declared identifier meta projects as, or `null` when the
+     * relation keeps its own.
+     */
+    public function identifierMetaComponent(): ?string
+    {
+        return $this->relationState->identifierMetaComponent;
+    }
+
     public function extractsValue(): bool
     {
         return $this->state->extractUsing !== null;

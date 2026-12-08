@@ -43,7 +43,8 @@ final class IdentifierMetaProjectionTest extends TestCase
 
         $expected = ['allOf' => [
             ['$ref' => '#/components/schemas/PeopleResourceIdentifier'],
-            ['type' => 'object', 'properties' => ['meta' => ['$ref' => '#/components/schemas/ArticlesAuthorIdentifierMeta']]],
+            // A guaranteed member is on every identifier, so `meta` is too.
+            ['type' => 'object', 'properties' => ['meta' => ['$ref' => '#/components/schemas/ArticlesAuthorIdentifierMeta']], 'required' => ['meta']],
         ]];
         self::assertSame($expected, $this->arrAt($schemas, 'ArticlesAuthorRelationship', 'properties', 'data', 'anyOf', '0'));
         self::assertSame($expected, $this->arrAt($schemas, 'ArticlesAuthorRelationshipDocument', 'properties', 'data', 'anyOf', '0'));
@@ -131,7 +132,7 @@ final class IdentifierMetaProjectionTest extends TestCase
             $this->arrAt($schemas, 'ArticlesSubjectIdentifierMeta'),
         );
         self::assertSame(
-            ['type' => 'object', 'properties' => ['meta' => ['$ref' => '#/components/schemas/ArticlesSubjectIdentifierMeta']]],
+            ['type' => 'object', 'properties' => ['meta' => ['$ref' => '#/components/schemas/ArticlesSubjectIdentifierMeta']], 'required' => ['meta']],
             $this->arrAt($schemas, 'ArticlesSubjectRelationship', 'properties', 'data', 'anyOf', '0', 'allOf', '1'),
         );
     }

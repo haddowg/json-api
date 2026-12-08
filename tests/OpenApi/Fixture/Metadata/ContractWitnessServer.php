@@ -371,6 +371,10 @@ final class ContractWitnessServer
                 ...($narrowedEnums ? [Str::make('reviewStatus')->minLength(5)->in([Status::Published, Status::Draft])->build()] : []),
                 // Always set on a read, though a write may still clear it.
                 ...($guaranteedLinkage ? [BelongsTo::make('owner', 'people')->nullable()->guaranteed()->build()] : []),
+                // Identifier meta projected as a shared, named component.
+                ...($identifierMeta ? [
+                    BelongsTo::make('curator', 'people')->identifierMeta(static fn(): array => ['since' => '2024'], [Str::make('since')->example('2024')], component: 'CuratorMeta')->build(),
+                ] : []),
                 ...($renderedLinkage ? [
                     HasMany::make('coAuthors', 'people')->withData()->exampleEmpty()->build(),
                     MorphToMany::make('mentions', ['people', 'images'])->identifiedBy(static fn(): array => [])->build(),
@@ -590,6 +594,7 @@ final class ContractWitnessServer
                 // Relationship-only: no related endpoint, so no related document envelope.
                 new FakeRelationMetadata('cover', ['images'], false, relatedEndpoint: false),
                 ...($guaranteedLinkage ? [new FakeRelationMetadata('owner', ['people'], false)] : []),
+                ...($identifierMeta ? [new FakeRelationMetadata('curator', ['people'], false, identifierMetaFields: [Str::make('since')->example('2024')->build()])] : []),
                 // Mutation-locked: read-only linkage, omitted from the update request. Its
                 // declared identifier meta types its reads, and no atomic result carries it.
                 new FakeRelationMetadata('locked', ['people'], true, allowsReplace: false, allowsAdd: false, allowsRemove: false, identifierMetaFields: $identifierMeta ? [Str::make('lockedBy')->example('editor')->build()] : []),

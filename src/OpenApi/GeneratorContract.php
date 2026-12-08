@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty-four scoped
+ * is warned only by the documents that contain it. There are thirty-six scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -80,8 +80,10 @@ namespace haddowg\JsonApi\OpenApi;
  * an enum reference narrowed to some of the enum's values ({@see NARROWED_ENUMS}), a
  * value whose repeated constraints hold through more than one condition
  * ({@see COMBINED_CONSTRAINTS}), a to-many relationship object requiring its `data`
- * ({@see RENDERED_LINKAGE}) and a to-one whose read linkage is never `null`
- * ({@see GUARANTEED_LINKAGE}).
+ * ({@see RENDERED_LINKAGE}), a to-one whose read linkage is never `null`
+ * ({@see GUARANTEED_LINKAGE}), a linkage identifier requiring its declared `meta`
+ * ({@see REQUIRED_IDENTIFIER_META}) and identifier meta declared as a shared, named
+ * component ({@see NAMED_IDENTIFIER_META}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -458,6 +460,24 @@ final class GeneratorContract
     public const GUARANTEED_LINKAGE = 51;
 
     /**
+     * The contract that introduced required identifier meta: a response linkage identifier
+     * lists `meta` in `required` when a member its relation's `identifierMeta()` declares is
+     * `required()` or `guaranteed()`, and since a request never carries that `meta`, such a
+     * relation's create and update bodies reference a `<Type><Rel>WriteRelationship` and its
+     * relationship mutations a `<Type><Rel>RelationshipRequest`, as a pivot relation's do. A
+     * document carries it only when some relation requires its identifier meta.
+     */
+    public const REQUIRED_IDENTIFIER_META = 51;
+
+    /**
+     * The contract that introduced named identifier meta: a relation whose `identifierMeta()`
+     * names a component references `#/components/schemas/<Name>`, shared by every relation
+     * naming it, in place of its own `<Type><Rel>IdentifierMeta`. A document carries it only
+     * when some relation names one.
+     */
+    public const NAMED_IDENTIFIER_META = 51;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -497,6 +517,8 @@ final class GeneratorContract
         bool $combinedConstraints = false,
         bool $renderedLinkage = false,
         bool $guaranteedLinkage = false,
+        bool $requiredIdentifierMeta = false,
+        bool $namedIdentifierMeta = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -534,6 +556,8 @@ final class GeneratorContract
             $combinedConstraints ? self::COMBINED_CONSTRAINTS : self::BASELINE,
             $renderedLinkage ? self::RENDERED_LINKAGE : self::BASELINE,
             $guaranteedLinkage ? self::GUARANTEED_LINKAGE : self::BASELINE,
+            $requiredIdentifierMeta ? self::REQUIRED_IDENTIFIER_META : self::BASELINE,
+            $namedIdentifierMeta ? self::NAMED_IDENTIFIER_META : self::BASELINE,
         )];
     }
 }

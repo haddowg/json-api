@@ -1193,6 +1193,29 @@ not name. An `AdditionalProperties::make()` entry among `fields:` opens it, type
 hook. A relation that passes no `fields:` keeps an open `meta`. `MorphTo` and `MorphToMany` accept them too, including
 those whose linkage renders from stored pairs.
 
+A member declared `required()` or `guaranteed()` makes the identifier's `meta` itself
+required in the read schema, so a client can read it without checking for it. Nothing
+checks that promise at runtime: a resolver that returns `[]`, or leaves such a member out,
+for some identifier produces a response that breaks its own document. Leave the members
+optional when the resolver can return nothing.
+
+Two relations declaring the same members produce two identical components and two
+generated client types. Name one shared component instead with `component:`:
+
+```php
+BelongsTo::make('author', 'people')->identifierMeta(
+    fn(object $article, object $author): array => ['role' => $article->roleOf($author)],
+    [Str::make('role')->guaranteed()],
+    component: 'AuthorRoleMeta',
+),
+```
+
+Every relation naming `AuthorRoleMeta` references `#/components/schemas/AuthorRoleMeta`.
+They must declare the same shape: two different shapes under one name, or a name the
+document already generates, fail when the document is built. A `belongsToMany` relation's
+identifiers carry its pivot beside the members, so its `meta` keeps a component of its own,
+`<Type><Relation>IdentifierMeta`, whether or not it names one.
+
 This is distinct from the relationship object's own `meta` (the `meta` sibling of
 `data`/`links`, e.g. a countable relation's `meta.total`) — that describes the
 relationship as a whole, whereas `identifierMeta()` describes each identifier within
