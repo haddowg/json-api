@@ -478,6 +478,10 @@ new ErrorDescriptor(
   member `getErrors()` can put in `meta`.
 - Each member's `example()` feeds the code's example. A required member without one drops
   the code's example and the projector reports the gap; an optional one is simply left out.
+- A member using a backed enum references the enum's component, and an `Obj` (or other
+  shape) declared with `component()` references its named component, the same ones an
+  attribute uses. A member is described as a create describes it, so a named shape whose
+  create body differs from its read references `<Name>Create`.
 - Codes at one status that fill the same `source` and declare the same `meta` share a
   shape. A code with its own `meta` gets a shape of its own, named after it.
 

@@ -563,8 +563,9 @@ are in its entry of the error responses' [examples](#operation-examples), not on
 
 **Meta.** A code whose descriptor [declares its `meta`](errors-and-exceptions.md#declaring-what-an-error-puts-in-meta)
 gets a closed `meta` object built from those members, with the same field builders and the
-same projection an attribute uses. `meta` is required when a member is declared `required()`
-and optional otherwise. `INSUFFICIENT_SCOPE` shows both kinds:
+same projection an attribute uses, so a backed enum or a named shape in it references the
+component the rest of the document uses. `meta` is required when a member is declared
+`required()` and optional otherwise. `INSUFFICIENT_SCOPE` shows both kinds:
 
 ```yaml
     Error403InsufficientScope:

@@ -80,8 +80,6 @@ use haddowg\JsonApi\Schema\Profile\CountableProfile;
  */
 final class ErrorCatalogProjector
 {
-    private readonly SchemaProjector $fields;
-
     private readonly ErrorCoverage $coverage;
 
     /**
@@ -92,9 +90,13 @@ final class ErrorCatalogProjector
      */
     private ?array $memo = null;
 
-    public function __construct()
-    {
-        $this->fields = new SchemaProjector();
+    /**
+     * @param SchemaProjector $fields projects each declared `meta`; pass the document's, so
+     *                                its enum description mode applies
+     */
+    public function __construct(
+        private readonly SchemaProjector $fields = new SchemaProjector(),
+    ) {
         $this->coverage = new ErrorCoverage();
     }
 
@@ -130,16 +132,29 @@ final class ErrorCatalogProjector
     }
 
     /**
+     * The shape component names in catalogue order of each shape's first code.
+     *
+     * @return list<string>
+     */
+    public function componentNames(ServerMetadataInterface $server): array
+    {
+        return \array_keys($this->build($server)['shapes']);
+    }
+
+    /**
      * The shape components, keyed by component name, in catalogue order of each shape's
-     * first code — restricted to the codes this server can actually raise.
+     * first code — restricted to the codes this server can actually raise. A declared
+     * `meta` is projected into the document's `$collector`, so its backed enums and named
+     * shapes are the components the rest of the document references.
      *
      * @return array<string, Schema>
      */
-    public function components(ServerMetadataInterface $server): array
+    public function components(ServerMetadataInterface $server, EnumComponentCollector $collector): array
     {
         $components = [];
         foreach ($this->build($server)['shapes'] as $name => $shape) {
-            $components[$name] = $this->shapeSchema($shape['status'], $shape['source'], $shape['meta'], $shape['scope'] !== null, $shape['descriptors']);
+            $meta = $shape['meta'] === null ? null : $this->metaSchema($shape['descriptors'][0], $collector);
+            $components[$name] = $this->shapeSchema($shape['status'], $shape['source'], $meta, $shape['scope'] !== null, $shape['descriptors']);
         }
 
         return $components;
@@ -329,8 +344,11 @@ final class ErrorCatalogProjector
         $names = [];
         $members = [];
         $scopeOf = [];
+        // Grouping compares the referencing form, so two enums or named shapes with the
+        // same values stay apart, as their components do.
+        $references = new EnumComponentCollector();
         foreach ($descriptors as [$descriptor, $operations, $group]) {
-            $meta = $this->metaSchema($descriptor);
+            $meta = $this->metaSchema($descriptor, $references);
             $scope = $operations === null ? null : \implode("\n", $operations);
             $key = $descriptor->status . "\0" . ($descriptor->source->value ?? '') . "\0"
                 . ($meta === null ? '' : \json_encode($meta->toJson(), \JSON_THROW_ON_ERROR)) . "\0"
@@ -360,13 +378,13 @@ final class ErrorCatalogProjector
      * The closed `meta` object a descriptor declares, or `null` when it declares none. A
      * member declared `required()` is required; any other is optional.
      */
-    private function metaSchema(ErrorDescriptor $descriptor): ?Schema
+    private function metaSchema(ErrorDescriptor $descriptor, EnumComponentCollector $collector): ?Schema
     {
         if ($descriptor->meta === []) {
             return null;
         }
 
-        return $this->fields->projectField(Obj::make('meta')->fields(...$descriptor->meta)->build(), true);
+        return $this->fields->projectField(Obj::make('meta')->fields(...$descriptor->meta)->build(), true, $collector);
     }
 
     /**
