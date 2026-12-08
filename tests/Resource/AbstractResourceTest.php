@@ -311,6 +311,38 @@ final class AbstractResourceTest extends TestCase
     }
 
     #[Test]
+    public function aCreateOnlyWriteOnlyFieldIsHydratedOnCreateAndIgnoredOnUpdate(): void
+    {
+        $resource = new class extends AbstractResource {
+            public static string $type = 'posts';
+
+            public function fields(): array
+            {
+                return [
+                    Id::make(),
+                    Str::make('title'),
+                    Str::make('firstComment')->writeOnly()->readOnlyOnUpdate(),
+                ];
+            }
+        };
+
+        $created = $resource->hydrate($this->createRequest('POST', [
+            'data' => ['type' => 'posts', 'attributes' => ['title' => 'T', 'firstComment' => 'First!']],
+        ]), []);
+        self::assertIsArray($created);
+        self::assertSame('First!', $created['firstComment']);
+
+        $updated = $resource->hydrate($this->createRequest('PATCH', [
+            'data' => ['type' => 'posts', 'id' => '7', 'attributes' => ['title' => 'U', 'firstComment' => 'Again']],
+        ]), ['title' => 'T', 'firstComment' => 'First!']);
+        self::assertIsArray($updated);
+        self::assertSame('U', $updated['title']);
+        self::assertSame('First!', $updated['firstComment'], 'an update value is ignored as any readOnlyOnUpdate() value is');
+
+        self::assertArrayNotHasKey('firstComment', $resource->getAttributes(['id' => '7', 'title' => 'T', 'firstComment' => 'First!'], new StubJsonApiRequest()));
+    }
+
+    #[Test]
     public function relationshipsRequireAResolver(): void
     {
         $resource = new PostResource();

@@ -171,6 +171,18 @@ final class RequestAwarePredicatesTest extends TestCase
     }
 
     #[Test]
+    public function unconditionalWriteOnlyThenAReadOnlyPredicateDoesNotTripTheGuard(): void
+    {
+        $field = Str::make('secret')
+            ->writeOnly()
+            ->readOnly(static fn(JsonApiRequestInterface $request): bool => true)->build();
+
+        self::assertTrue($field->isWriteOnly());
+        self::assertFalse($field->isReadOnly(true));
+        self::assertTrue($field->isReadOnlyFor(false, $this->guest()));
+    }
+
+    #[Test]
     public function aWriteOnlyPredicateThenUnconditionalReadOnlyDoesNotTripTheGuard(): void
     {
         $field = Str::make('secret')
