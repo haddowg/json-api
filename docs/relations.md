@@ -1685,6 +1685,20 @@ without going through the serializer:
 public function readValue(mixed $model, JsonApiRequestInterface $request): mixed
 ```
 
+A data layer can also ask a built relation which read hooks it declares without
+running them. Every core relation implements `HookedRelationInterface`:
+
+| Method | Answers |
+| --- | --- |
+| `extractsValue(): bool` | whether an `extractUsing()` closure supplies the value `readValue()` returns |
+| `resolvesIdentifierMeta(): bool` | whether an `identifierMeta()` resolver adds `meta` to each rendered identifier, with or without `fields:` |
+
+An adapter uses them to decide how to load a relation. A computed relation's value
+comes from the closure, so the adapter runs it rather than querying the backing
+association, and an identifier meta resolver reads each target past its id, so the
+adapter loads the targets first. The interface is separate from `RelationInterface`,
+so a relation you implement yourself keeps compiling; check for it with `instanceof`.
+
 The only `extractUsing()` in the example app is on the `favoritable` `MorphTo`
 above, where the related object is picked off a discriminated member. Every other
 relation uses the default reader — reach for these hooks only when you must.
