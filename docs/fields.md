@@ -230,9 +230,22 @@ response (and every later `GET`) omits the member entirely — no `"password"` k
 
 `writeOnly()` and `readOnly()` are the two opposite asymmetries and **cannot
 combine**: a field that is neither readable nor writable is contradictory, so
-declaring both throws a `\LogicException`. Inside a [`Map`](field-types.md#map), a
-write-only child is skipped on render just like a top-level write-only field, so it
-too is absent from the nested object.
+declaring both throws a `\LogicException`. The same goes for `readOnlyOnCreate()`
+and `readOnlyOnUpdate()` together, in any order. Either one alone is fine, since the
+other write still accepts the field. A value sent once with the create and never read
+back is write-only and read-only on update:
+
+```php
+// accepted on create, ignored on update, never rendered
+Str::make('firstComment')->writeOnly()->readOnlyOnUpdate(),
+```
+
+The create request schema lists `firstComment`; the read and update schemas don't. A
+read-only closure (see [request-aware visibility](#request-aware-visibility-and-writability))
+never trips the guard, in either order, and keeps the field in both write schemas.
+
+Inside a [`Map`](field-types.md#map), a write-only child is skipped on render just like
+a top-level write-only field, so it too is absent from the nested object.
 
 A relation can be write-only too. See
 [write-only relations](relations.md#write-only-relations).

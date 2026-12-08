@@ -48,6 +48,7 @@ use haddowg\JsonApi\Resource\Field\Uuid;
 use haddowg\JsonApi\Tests\Double\ReversingIdEncoder;
 use haddowg\JsonApi\Tests\Double\StubJsonApiRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -149,6 +150,52 @@ final class FieldTest extends TestCase
         $this->expectExceptionMessage('cannot be both read-only and write-only');
 
         Str::make('secret')->writeOnly()->readOnly();
+    }
+
+    #[Test]
+    public function writeOnlyCombinesWithReadOnlyOnOneWriteContext(): void
+    {
+        foreach ([
+            Str::make('a')->writeOnly()->readOnlyOnUpdate(),
+            Str::make('a')->readOnlyOnUpdate()->writeOnly(),
+        ] as $builder) {
+            $field = $builder->build();
+            self::assertTrue($field->isWriteOnly());
+            self::assertFalse($field->isReadOnly(true));
+            self::assertTrue($field->isReadOnly(false));
+        }
+
+        foreach ([
+            Str::make('a')->writeOnly()->readOnlyOnCreate(),
+            Str::make('a')->readOnlyOnCreate()->writeOnly(),
+        ] as $builder) {
+            $field = $builder->build();
+            self::assertTrue($field->isWriteOnly());
+            self::assertTrue($field->isReadOnly(true));
+            self::assertFalse($field->isReadOnly(false));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(): mixed, string}>
+     */
+    public static function readOnlyOnEveryWrite(): iterable
+    {
+        yield 'create then update then write-only' => [static fn() => Str::make('a')->readOnlyOnCreate()->readOnlyOnUpdate()->writeOnly(), 'cannot be both write-only and read-only'];
+        yield 'write-only then create then update' => [static fn() => Str::make('a')->writeOnly()->readOnlyOnCreate()->readOnlyOnUpdate(), 'readOnlyOnUpdate() was called on a write-only field'];
+        yield 'write-only then update then create' => [static fn() => Str::make('a')->writeOnly()->readOnlyOnUpdate()->readOnlyOnCreate(), 'readOnlyOnCreate() was called on a write-only field'];
+        yield 'update then write-only then create' => [static fn() => Str::make('a')->readOnlyOnUpdate()->writeOnly()->readOnlyOnCreate(), 'readOnlyOnCreate() was called on a write-only field'];
+        yield 'create then write-only then read-only' => [static fn() => Str::make('a')->readOnlyOnCreate()->writeOnly()->readOnly(), 'readOnly() was called on a write-only field'];
+    }
+
+    #[Test]
+    #[DataProvider('readOnlyOnEveryWrite')]
+    public function writeOnlyThrowsOnceNoWriteAcceptsTheField(\Closure $declare, string $message): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage($message);
+
+        $declare();
     }
 
     #[Test]

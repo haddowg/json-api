@@ -270,8 +270,8 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
      */
     public function readOnly(?\Closure $when = null): static
     {
-        $this->guardNotWriteOnly('readOnly');
         if ($when === null) {
+            $this->guardNotWriteOnly('readOnly', true, true);
             $this->readOnlyOnCreate = true;
             $this->readOnlyOnUpdate = true;
 
@@ -293,8 +293,8 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
      */
     public function readOnlyOnCreate(?\Closure $when = null): static
     {
-        $this->guardNotWriteOnly('readOnlyOnCreate');
         if ($when === null) {
+            $this->guardNotWriteOnly('readOnlyOnCreate', true, $this->readOnlyOnUpdate);
             $this->readOnlyOnCreate = true;
 
             return $this;
@@ -314,8 +314,8 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
      */
     public function readOnlyOnUpdate(?\Closure $when = null): static
     {
-        $this->guardNotWriteOnly('readOnlyOnUpdate');
         if ($when === null) {
+            $this->guardNotWriteOnly('readOnlyOnUpdate', $this->readOnlyOnCreate, true);
             $this->readOnlyOnUpdate = true;
 
             return $this;
@@ -328,10 +328,11 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
 
     /**
      * Marks the field write-only: accepted on write (hydrated and validated) but
-     * never rendered. The inverse of {@see readOnly()}. Declaring a field both
-     * unconditionally write-only and unconditionally read-only is contradictory and
-     * throws a {@see \LogicException}; a read-only *predicate* defers to request
-     * time and does not trip the guard.
+     * never rendered. The inverse of {@see readOnly()}. Declaring a field
+     * unconditionally write-only and unconditionally read-only on both create and
+     * update is contradictory and throws a {@see \LogicException}. Read-only on one
+     * write context alone leaves the other to accept it, and a read-only *predicate*
+     * defers to request time, so neither trips the guard.
      *
      * @param \Closure(JsonApiRequestInterface): bool|null $when
      * @return static
@@ -339,8 +340,8 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
     public function writeOnly(?\Closure $when = null): static
     {
         if ($when === null) {
-            // Unconditional write-only contradicts an unconditional read-only only.
-            if ($this->readOnlyOnCreate || $this->readOnlyOnUpdate) {
+            // Only a field no write accepts contradicts write-only.
+            if ($this->readOnlyOnCreate && $this->readOnlyOnUpdate) {
                 throw new \LogicException(\sprintf(
                     'Field "%s" cannot be both write-only and read-only.',
                     $this->name,
@@ -874,12 +875,12 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
     }
 
     /**
-     * Guards against declaring a field both read-only and write-only, which is
-     * contradictory (it could be neither read nor written).
+     * Guards against a write-only field becoming read-only on both create and
+     * update, which is contradictory (it could be neither read nor written).
      */
-    private function guardNotWriteOnly(string $method): void
+    private function guardNotWriteOnly(string $method, bool $readOnlyOnCreate, bool $readOnlyOnUpdate): void
     {
-        if ($this->writeOnly) {
+        if ($this->writeOnly && $readOnlyOnCreate && $readOnlyOnUpdate) {
             throw new \LogicException(\sprintf(
                 'Field "%s" cannot be both read-only and write-only; %s() was called on a write-only field.',
                 $this->name,
