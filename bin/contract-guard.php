@@ -27,7 +27,7 @@ declare(strict_types=1);
  * for a changed one. Whether a media type carries an example at all is structure, though,
  * because a generator reads an operation's request and response examples: a media type's
  * `example` is kept as `true`, and its named `examples` as their names, so one appearing or
- * disappearing still counts. Everything else counts: a member added, renamed or removed,
+ * disappearing still counts. A schema's `examples` list is kept as `true` the same way. Everything else counts: a member added, renamed or removed,
  * a rewired $ref, a changed const/enum/required set, a new status code, a new vendor
  * extension. Inside a map keyed by names rather than keywords (a schema's `properties`, a
  * discriminator `mapping`, `paths`, the `components` sections) a name is never mistaken
@@ -215,6 +215,12 @@ function structure(mixed $value, bool $named = false, bool $mediaTypes = false):
             continue;
         }
         if ($key === 'x-generator') {
+            continue;
+        }
+        // A schema's `examples` list: that it has one is structure, what it says is not.
+        if (!$named && $key === 'examples' && \is_array($item) && \array_is_list($item)) {
+            $out[$key] = true;
+
             continue;
         }
         // Named Example Objects, such as `components.examples`: which exist is structure,
