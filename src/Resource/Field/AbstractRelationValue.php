@@ -35,7 +35,7 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  * and {@see isToMany()}; the fluent authoring surface lives on the mirror
  * {@see AbstractRelationBuilder}.
  */
-abstract readonly class AbstractRelationValue extends AbstractFieldValue implements RelationInterface, ExemplifiedRelationInterface, DefaultSortedRelationInterface, DropsFilterDefaultsInterface, PositionedRelationInterface, GuardsMembershipInterface, ConditionalRelationInterface, ForeignKeyedRelationInterface
+abstract readonly class AbstractRelationValue extends AbstractFieldValue implements RelationInterface, ExemplifiedRelationInterface, DefaultSortedRelationInterface, DropsFilterDefaultsInterface, PositionedRelationInterface, GuardsMembershipInterface, ConditionalRelationInterface, ForeignKeyedRelationInterface, HookedRelationInterface
 {
     public function __construct(
         FieldState $state,
@@ -295,6 +295,21 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
     public function identifierMetaFields(): array
     {
         return $this->relationState->identifierMetaFields;
+    }
+
+    public function extractsValue(): bool
+    {
+        return $this->state->extractUsing !== null;
+    }
+
+    public function fillsValue(): bool
+    {
+        return $this->state->fillUsing !== null;
+    }
+
+    public function resolvesIdentifierMeta(): bool
+    {
+        return $this->relationState->identifierMetaResolver !== null;
     }
 
     /**
