@@ -1406,13 +1406,15 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
         }
 
         if ($handler instanceof \haddowg\JsonApi\Operation\OperationHandlerInterface) {
+            $enforcer = $this->scopeEnforcer;
+
             return new Psr7ToOperationHandlerAdapter(
                 $handler,
                 $this,
                 strictQueryParameters: $this->validateQueryParametersOfRequest(...),
-                operationGate: $this->scopeEnforcer === null
+                operationGate: $enforcer === null
                     ? null
-                    : fn(\haddowg\JsonApi\Operation\JsonApiOperationInterface $operation) => $this->scopeEnforcer->enforce($operation, $this->resources),
+                    : fn(\haddowg\JsonApi\Operation\JsonApiOperationInterface $operation) => $enforcer->enforce($operation, $this->resources),
             );
         }
 
