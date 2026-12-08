@@ -56,7 +56,7 @@ final class StandaloneResourceObject
         foreach ($metadata->relations() as $relation) {
             $identifierMeta = self::identifierMeta($relation, $schemas);
             if ($identifierMeta !== null) {
-                $relationships[$relation->name()] = Schema::ofType('object')->withProperty('data', self::linkage($relation, $identifierMeta, RelationFacts::hasPivot($relation), RelationFacts::guaranteesLinkage($metadata, $relation)));
+                $relationships[$relation->name()] = Schema::ofType('object')->withProperty('data', self::linkage($relation, $identifierMeta, RelationFacts::hasPivot($relation) || RelationFacts::requiresIdentifierMeta($relation), RelationFacts::guaranteesLinkage($metadata, $relation)));
             }
         }
 

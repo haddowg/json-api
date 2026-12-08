@@ -304,7 +304,7 @@ final class OpenApiProjector
         $scopes = OperationScopes::of($server);
 
         $document = new OpenApi(
-            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums(), $collector->combinesConstraints() || $filterEnums->combinesConstraints(), RelationFacts::anyAlwaysRendersData($server), RelationFacts::anyGuaranteesLinkage($server)),
+            info: $this->info($server, $examples?->emitted() ?? false, $scopes !== null, $actionLocations, self::declaresVaryingLocationType($server), self::acceptsSortFamilies($paths), self::filterStructures($paths), $namedShapes, TypedDocumentMeta::documents($server) !== [], self::acceptsSelectedKeys($paths), self::declaresTypedRequestMeta($server), $collector->narrowsEnums() || $filterEnums->narrowsEnums(), $collector->combinesConstraints() || $filterEnums->combinesConstraints(), RelationFacts::anyAlwaysRendersData($server), RelationFacts::anyGuaranteesLinkage($server), RelationFacts::anyRequiresIdentifierMeta($server), RelationFacts::anyNamesIdentifierMeta($server)),
             components: $components,
             servers: $server->servers(),
             security: $server->defaultSecurity(),
@@ -551,7 +551,7 @@ final class OpenApiProjector
      *
      * @param array{filterFamilies: bool, listFilters: bool} $filters
      */
-    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage, bool $guaranteedLinkage): Info
+    private function info(ServerMetadataInterface $server, bool $examples, bool $scopes, bool $actionLocations, bool $varyingLocationTypes, bool $sortFamilies, array $filters, bool $namedComponents, bool $typedDocumentMeta, bool $nestedFieldsets, bool $typedRequestMeta, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage, bool $guaranteedLinkage, bool $requiredIdentifierMeta, bool $namedIdentifierMeta): Info
     {
         $actions = $this->actionStructures($server);
 
@@ -596,6 +596,8 @@ final class OpenApiProjector
             combinedConstraints: $combinedConstraints,
             renderedLinkage: $renderedLinkage,
             guaranteedLinkage: $guaranteedLinkage,
+            requiredIdentifierMeta: $requiredIdentifierMeta,
+            namedIdentifierMeta: $namedIdentifierMeta,
         ));
     }
 
@@ -1384,8 +1386,9 @@ final class OpenApiProjector
                     RelationFacts::pivotAdditional($relation),
                 );
             }
-            // A write whose linkage differs from a read's, by its pivot or by a `null` a read
-            // never renders, gets request shapes of its own, which the writes $ref.
+            // A write whose linkage differs from a read's, by its pivot, by a `null` a read
+            // never renders or by a `meta` only a read carries, gets request shapes of its
+            // own, which the writes $ref.
             if (RelationFacts::splitsWriteLinkage($type, $relation)) {
                 $schemas[$relBase . 'WriteRelationship'] = $this->writeRelationshipObjectSchema($type, $relation, $relBase);
                 if ($relation->exposesRelationshipEndpoint()) {
@@ -1406,7 +1409,13 @@ final class OpenApiProjector
                     $identifierMeta = $identifierMeta->withProperty('pivot', Schema::ref('#/components/schemas/' . $relBase . 'Pivot'))
                         ->withRequired([...(\is_array($required) ? \array_values(\array_filter($required, \is_string(...))) : []), 'pivot']);
                 }
-                $schemas[$relBase . 'IdentifierMeta'] = $identifierMeta;
+                $component = RelationFacts::identifierMetaComponent($type, $relation);
+                if ($component === null) {
+                    $schemas[$relBase . 'IdentifierMeta'] = $identifierMeta;
+                } else {
+                    // Shared by name, so every relation naming it must project the same shape.
+                    $collector->referenceShape($component, $type->type() . '.' . $relation->name(), ['read' => $identifierMeta, 'create' => $identifierMeta, 'update' => $identifierMeta], RepresentationContext::Read);
+                }
             }
 
             // The to-one related endpoint renders `data: <Resource> | null` (an empty
@@ -1934,7 +1943,7 @@ final class OpenApiProjector
             $updatable = $this->allowsOperation($type, OperationType::Update);
             foreach ($type->relations() as $relation) {
                 $relBase = $base . $this->componentBase($relation->name());
-                if ($this->linkageMetaNarrowing($relation, $relBase, writing: false) === null) {
+                if ($this->linkageMetaNarrowing($type, $relation, $relBase, writing: false) === null) {
                     foreach ($relation->relatedTypes() as $relatedType) {
                         if (!\in_array($relatedType, $plain, true)) {
                             $plain[] = $relatedType;
@@ -1946,7 +1955,7 @@ final class OpenApiProjector
                 if (!$updatable || !$relation->exposesRelationshipEndpoint() || RelationFacts::isWriteOnly($relation) || !$mutable) {
                     continue;
                 }
-                $identifier = $this->linkageIdentifierSchema($relation, $relBase, writing: false);
+                $identifier = $this->linkageIdentifierSchema($type, $relation, $relBase, writing: false);
                 $typed[] = ($relation->isToMany() ? Schema::ofType('array')->withItems($identifier) : $identifier)
                     ->withDescription(\sprintf('The linkage of the "%s" relationship of the "%s" type.', $relation->name(), $type->type()));
             }
@@ -2346,7 +2355,7 @@ final class OpenApiProjector
                 ->withRequired(['type']);
         } elseif ($single !== null) {
             $identifier = Schema::ref('#/components/schemas/' . $this->componentBase($single) . 'AtomicIdentifier');
-            $narrowing = $this->linkageMetaNarrowing($relation, $relBase, writing: true);
+            $narrowing = $this->linkageMetaNarrowing($type, $relation, $relBase, writing: true);
             if ($narrowing !== null) {
                 $identifier = Schema::create()->withAllOf([$identifier, $narrowing]);
             }
@@ -2542,8 +2551,8 @@ final class OpenApiProjector
      * The relationship object a create or update request carries for a relation whose write
      * linkage differs from a read's ({@see RelationFacts::splitsWriteLinkage()}): the linkage
      * `data` (required in a request), whose identifiers type a pivot relation's `meta.pivot`
-     * with the request pivot shape and which admits the `null` a guaranteed to-one never
-     * reads, plus an optional `meta`.
+     * with the request pivot shape, which carry no read-only identifier meta and admit the
+     * `null` a guaranteed to-one never reads, plus an optional `meta`.
      */
     private function writeRelationshipObjectSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase): Schema
     {
@@ -2571,7 +2580,7 @@ final class OpenApiProjector
      */
     private function linkageData(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase, bool $writing): Schema
     {
-        $identifier = $this->linkageIdentifierSchema($relation, $relBase, $writing);
+        $identifier = $this->linkageIdentifierSchema($owner, $relation, $relBase, $writing);
 
         return match (true) {
             $relation->isToMany() => Schema::ofType('array')->withItems($identifier),
@@ -2693,7 +2702,7 @@ final class OpenApiProjector
      * member, so adding a member later changes no shape. A relation declaring no related
      * types degrades to a permissive identifier shape.
      */
-    private function linkageIdentifierSchema(RelationMetadataInterface $relation, string $relBase, bool $writing): Schema
+    private function linkageIdentifierSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase, bool $writing): Schema
     {
         $types = $relation->relatedTypes();
         $single = RelationFacts::monomorphicType($relation);
@@ -2712,7 +2721,7 @@ final class OpenApiProjector
         // onto the base identifier via `allOf`: the `$ref` or union carries `type`/`id`,
         // the narrowing adds the typed `meta` (a `$ref` cannot carry sibling property
         // keywords here).
-        $narrowing = $this->linkageMetaNarrowing($relation, $relBase, $writing);
+        $narrowing = $this->linkageMetaNarrowing($owner, $relation, $relBase, $writing);
 
         return $narrowing === null ? $identifier : Schema::create()->withAllOf([$identifier, $narrowing]);
     }
@@ -2743,14 +2752,17 @@ final class OpenApiProjector
      * `meta.pivot` `$ref`s its response (`<Type><Rel>Pivot`) or request
      * (`<Type><Rel>WritePivot`) pivot component. On a response, the members an
      * `identifierMeta()` resolver declares `$ref` the relation's `<Type><Rel>IdentifierMeta`
-     * component, a closed object which lists `pivot` among its properties when the relation
-     * has a pivot too. A request never carries them, as they are read-only.
+     * component, or the component its `identifierMeta()` names, a closed object which lists
+     * `pivot` among its properties when the relation has a pivot too. A request never carries
+     * them, as they are read-only.
      *
      * A response renders `meta.pivot` on every member of a pivot-backed relation's linkage,
      * `{}` when the request hides every pivot field, so a response requires both `meta` and
-     * its `pivot`. A request may leave them out.
+     * its `pivot`. It requires `meta` too when a declared member is `required()` or
+     * `guaranteed()` ({@see RelationFacts::requiresIdentifierMeta()}). A request may leave
+     * them out.
      */
-    private function linkageMetaNarrowing(RelationMetadataInterface $relation, string $relBase, bool $writing): ?Schema
+    private function linkageMetaNarrowing(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase, bool $writing): ?Schema
     {
         $hasPivot = RelationFacts::hasPivot($relation);
         $pivot = $hasPivot
@@ -2759,7 +2771,7 @@ final class OpenApiProjector
                 ->withRequired($writing ? [] : ['pivot'])
             : null;
         $declared = !$writing && RelationFacts::hasIdentifierMeta($relation)
-            ? Schema::ref('#/components/schemas/' . $relBase . 'IdentifierMeta')
+            ? Schema::ref('#/components/schemas/' . (RelationFacts::identifierMetaComponent($owner, $relation) ?? $relBase . 'IdentifierMeta'))
             : null;
 
         $meta = match (true) {
@@ -2770,7 +2782,7 @@ final class OpenApiProjector
 
         return $meta === null ? null : Schema::ofType('object')
             ->withProperty('meta', $meta)
-            ->withRequired(!$writing && $hasPivot ? ['meta'] : []);
+            ->withRequired(!$writing && ($hasPivot || RelationFacts::requiresIdentifierMeta($relation)) ? ['meta'] : []);
     }
 
     /**

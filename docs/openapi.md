@@ -274,7 +274,19 @@ sketch:
   The object is closed unless an `AdditionalProperties` entry opens it. With a pivot too,
   `pivot` is one of its required properties, referencing `<Type><Rel>Pivot`. A polymorphic
   relation narrows its whole identifier union the same way. Requests never carry these
-  members: they are read-only. A relation that declares none keeps an open `meta`.
+  members: they are read-only. A relation that declares none keeps an open `meta`. When a
+  declared member is `required()` or `guaranteed()`, each response identifier lists `meta`
+  in `required`, and since a request carries no such `meta`, the relation's create and
+  update bodies take a `<Type><Rel>WriteRelationship` and its relationship mutations a
+  `<Type><Rel>RelationshipRequest`, as a pivot relation's do. A relation whose
+  `identifierMeta()` passes `component: 'Name'` references the named
+  `#/components/schemas/Name` instead, which every relation naming it shares. Two
+  different shapes under one name, or a name the document already generates, fail the
+  projection. A pivot relation keeps its own `<Type><Rel>IdentifierMeta` either way, since
+  its `pivot` differs per relation and the closed object lists it. A document whose
+  identifiers require their `meta` declares the `REQUIRED_IDENTIFIER_META` contract tier,
+  and one with a named identifier meta component the `NAMED_IDENTIFIER_META` tier, in its
+  [`x-generator`](#the-generator-contract-x-generator) stamp.
 - **Links, per context.** Each place a link renders has one shared component listing the
   members the server can put there: `ResourceLinks`, `DocumentLinks`, `CollectionLinks`,
   `RelationshipLinks`, `RelationshipDocumentLinks` and `RelatedDocumentLinks`. A type whose
@@ -2050,7 +2062,8 @@ builds on [`StandaloneResourceObject::project()`](../src/OpenApi/StandaloneResou
 and types the same objects inline: `meta` as `<Type>ResourceMeta`, and under
 `relationships.<name>.data` each identifier's `meta` as `<Type><Rel>IdentifierMeta`, or as a
 `pivot` of `<Type><Rel>Pivot` alone. A pivot relation's identifiers require `meta` and its
-`pivot`, as in the document. A type or relation declaring none keeps an open object.
+`pivot`, as in the document, and a relation's identifiers require `meta` when a declared
+member is `required()` or `guaranteed()`. A type or relation declaring none keeps an open object.
 A request's top-level `meta` and a write's `data.meta` belong to request documents, which
 that export does not describe.
 
