@@ -77,11 +77,18 @@ final class OpenApiProjector
 
     private const ATOMIC_IDENTIFIERS = 'AtomicIdentifiers';
 
+    private readonly ErrorCatalogProjector $errorCatalogProjector;
+
+    /**
+     * @param ErrorCatalogProjector|null $errorCatalogProjector defaults to one projecting through `$schemaProjector`
+     */
     public function __construct(
         private readonly SchemaProjector $schemaProjector = new SchemaProjector(),
         private readonly OperationProjector $operationProjector = new OperationProjector(),
-        private readonly ErrorCatalogProjector $errorCatalogProjector = new ErrorCatalogProjector(),
-    ) {}
+        ?ErrorCatalogProjector $errorCatalogProjector = null,
+    ) {
+        $this->errorCatalogProjector = $errorCatalogProjector ?? new ErrorCatalogProjector($schemaProjector);
+    }
 
     /**
      * Builds the OpenAPI document for `$server`.
@@ -146,7 +153,7 @@ final class OpenApiProjector
         // Seed the collector with the shared component names already in `$schemas`
         // so a backed enum whose short name clashes with one (`Meta`, `Links`, …) is
         // gracefully disambiguated (`Meta2`) rather than overwriting it.
-        $collector = new EnumComponentCollector(\array_keys($schemas));
+        $collector = new EnumComponentCollector([...\array_keys($schemas), ...$this->errorCatalogProjector->componentNames($server)]);
 
         foreach ($server->types() as $type) {
             $this->addTypeComponents($schemas, $type, $collector, $links, $server);
@@ -165,6 +172,13 @@ final class OpenApiProjector
             $typedDocuments[$name] = TypedRequestMeta::schema($typed['base'], $typed['meta'], $this->schemaProjector, $collector);
         }
         [$paths, $parameters] = self::adoptFilterEnums($paths, $parameters, $filterEnums, $collector);
+
+        // The error shapes go after everything else that hoists, so a declared error
+        // `meta` references the enum and named shape components the types already use
+        // without renaming any of them.
+        foreach ($this->errorCatalogProjector->components($server, $collector) as $name => $shape) {
+            $schemas[$name] = $shape;
+        }
 
         // Every relationship object `$ref`s a `<RelatedType>ResourceIdentifier`, and a
         // linkage-only related type need not be registered here — an identifier is
@@ -956,8 +970,9 @@ final class OpenApiProjector
 
     /**
      * The components shared by every document: the JSON:API object, the top-level
-     * links / meta containers, the error document, and the per-code error variants the
-     * server's registered feature set can raise.
+     * links / meta containers and the error document. The error shapes it lists go on
+     * once the types have hoisted their enums and named shapes, which a declared error
+     * `meta` references.
      *
      * `$errorStatuses` are the statuses the projected paths advertise; each one the
      * catalogue claims also gets an `ErrorDocument<status>` narrowing.
@@ -984,9 +999,8 @@ final class OpenApiProjector
         $schemas['Error'] = $this->errorObjectSchema();
 
         $catalog = $this->errorCatalogProjector;
-        $variants = $catalog->components($server);
         $schemas['ErrorDocument'] = $this->errorDocumentSchema(
-            $catalog->errorsItemSchema(\array_keys($variants)),
+            $catalog->errorsItemSchema($catalog->componentNames($server)),
         );
 
         // One narrowing per advertised status the catalogue claims, even when only scoped
@@ -1001,10 +1015,6 @@ final class OpenApiProjector
             $schemas['ErrorDocument' . $status] = $this->errorDocumentSchema(
                 $catalog->errorsItemSchema($codes, (int) $status),
             );
-        }
-
-        foreach ($variants as $name => $variant) {
-            $schemas[$name] = $variant;
         }
     }
 
