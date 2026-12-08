@@ -15,6 +15,7 @@ namespace haddowg\JsonApi\Resource\Field;
 class BelongsToBuilder extends AbstractRelationBuilder
 {
     use DeclaresMonomorphicType;
+    use ExemplifiesNullLinkage;
 
     /**
      * Eager by default: the foreign key sits on the owning model, so resolving the

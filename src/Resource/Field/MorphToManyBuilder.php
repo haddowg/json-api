@@ -25,6 +25,7 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
 {
     use DeclaresPivotFields;
     use DeclaresPolymorphicTypes;
+    use ExemplifiesEmptyLinkage;
 
     /**
      * @var (\Closure(mixed, JsonApiRequestInterface): mixed)|null

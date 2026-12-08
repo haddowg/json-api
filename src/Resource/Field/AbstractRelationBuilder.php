@@ -117,6 +117,12 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
 
     protected ?string $exampleId = null;
 
+    /**
+     * Whether generated examples show the linkage empty, set by `exampleNull()` on a
+     * to-one builder and `exampleEmpty()` on a to-many one.
+     */
+    protected bool $exampleEmpty = false;
+
     protected bool $allowsMembershipChange = true;
 
     /**
@@ -852,6 +858,13 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
             ));
         }
 
+        if ($this->exampleEmpty && $this->guaranteed && !$this->buildsToMany()) {
+            throw new \LogicException(\sprintf(
+                'Relation "%s" declares both exampleNull() and guaranteed(): a guaranteed to-one is never null on a read, so its examples cannot show it empty.',
+                $this->name,
+            ));
+        }
+
         return new RelationState(
             relatedTypes: $this->relatedTypes,
             inverseType: $this->inverseType,
@@ -888,6 +901,7 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
             identifierMetaAdditional: $this->identifierMetaAdditional,
             pivotAdditional: $this->pivotAdditional,
             foreignKeyIsMorph: $this->foreignKeyIsMorph,
+            exampleEmpty: $this->exampleEmpty,
         );
     }
 }

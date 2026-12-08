@@ -1067,6 +1067,33 @@ the read renders has none.
 A relation has no value of its own to exemplify, so calling `example()` on a relation
 builder throws a `\LogicException` pointing at `exampleId()`.
 
+### Showing a relation empty
+
+A relation that is empty for most resources reads wrongly when every example shows it
+set. Declare `exampleNull()` on a to-one (`BelongsTo`, `HasOne`, `MorphOne`, `MorphTo`) or
+`exampleEmpty()` on a to-many (`HasMany`, `BelongsToMany`, `MorphMany`, `MorphToMany`):
+
+```php
+BelongsTo::make('reviewer', 'people')
+    ->nullable()
+    ->describedAs('Set only while the article is under review.')
+    ->exampleNull(),
+HasMany::make('flags', 'flags')->exampleEmpty(),
+```
+
+Each builder offers only the one that fits its cardinality. Every generated example then
+shows the relation's linkage as `data: null` or `data: []`: the relationship object
+schema's example, the relationship in the resource and collection documents, and a read of
+its relationship endpoint, which shows no further page. Create and update request examples
+leave the relation out. It wins over the related type's `Id` example and over
+`exampleId()`. A relationship write's request and response still show one identifier,
+since an empty write changes nothing, and the related endpoint's example still shows a
+related resource.
+
+A [`guaranteed()`](fields.md#null-on-read-guaranteed) to-one is never `null` on a read, so
+calling both `exampleNull()` and `guaranteed()` throws a `\LogicException` when the relation
+is built, in either order.
+
 ## Identifier meta — parent-aware per-relation meta
 
 A resource identifier object may carry `meta` (`{ "type": …, "id": …, "meta": … }`).

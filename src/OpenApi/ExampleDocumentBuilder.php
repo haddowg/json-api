@@ -195,7 +195,10 @@ final class ExampleDocumentBuilder
         $operation = OperationReference::fetchRelationship($owner->uriType(), $segment, $singleton);
         $path = $this->path(PathTemplate::relationship($owner->uriType(), $segment, $singleton), $id);
 
-        $linkage = $this->linkage($owner, $relation, RepresentationContext::Read);
+        // A read of a relation declared to show empty shows it empty; a write's answer
+        // shows the linkage its request sent.
+        $empty = $reading && RelationFacts::exemplifiesEmpty($owner, $relation);
+        $linkage = $empty ? self::emptyLinkage($relation) : $this->linkage($owner, $relation, RepresentationContext::Read);
         if ($linkage === false) {
             // The related type is not registered here, so only the relation can name an id.
             $this->miss($owner->type(), $relation->name());
@@ -205,7 +208,8 @@ final class ExampleDocumentBuilder
         $document = ['data' => $linkage];
         $links = $this->relationshipLinks($owner, $relation, $id);
 
-        if ($reading && $relation->isToMany() && $relation->pageSchema() !== null) {
+        // An empty page has no next page to show, so it renders as the first.
+        if ($reading && !$empty && $relation->isToMany() && $relation->pageSchema() !== null) {
             $document['links'] = $links;
 
             return $this->paginated($document, $path, $operation, $relation->pageSchema(), $relation, \is_array($linkage) ? \count($linkage) : 0);
@@ -271,7 +275,8 @@ final class ExampleDocumentBuilder
 
         $relationships = [];
         foreach ($type->relations() as $relation) {
-            if ($creating ? RelationFacts::isReadOnlyOnCreate($type, $relation) : !$relation->allowsReplace()) {
+            // A relation declared to show empty is left out, as a write may leave out any.
+            if (($creating ? RelationFacts::isReadOnlyOnCreate($type, $relation) : !$relation->allowsReplace()) || RelationFacts::exemplifiesEmpty($type, $relation)) {
                 continue;
             }
             $linkage = $this->linkage($type, $relation, $context);
@@ -480,7 +485,11 @@ final class ExampleDocumentBuilder
             $object = $this->relationshipLinks($type, $relation, $id);
             $object = $object === [] ? [] : ['links' => $object];
             // A queried relation renders its linkage only on its own endpoints.
-            $linkage = RelationFacts::queriesMembers($relation) ? false : $this->linkage($type, $relation, RepresentationContext::Read);
+            $linkage = match (true) {
+                RelationFacts::queriesMembers($relation) => false,
+                RelationFacts::exemplifiesEmpty($type, $relation) => self::emptyLinkage($relation),
+                default => $this->linkage($type, $relation, RepresentationContext::Read),
+            };
             if ($linkage !== false) {
                 $object['data'] = $linkage;
             }
@@ -689,6 +698,15 @@ final class ExampleDocumentBuilder
         }
 
         return $relation->isToMany() ? [$identifier] : $identifier;
+    }
+
+    /**
+     * The linkage of a relation declaring {@see RelationFacts::exemplifiesEmpty()}: an
+     * empty list for a to-many, `null` for a to-one.
+     */
+    private static function emptyLinkage(RelationMetadataInterface $relation): ?EmptyListExample
+    {
+        return $relation->isToMany() ? new EmptyListExample() : null;
     }
 
     /**

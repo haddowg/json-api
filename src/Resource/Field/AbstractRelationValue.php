@@ -343,6 +343,15 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         return $this->relationState->exampleId;
     }
 
+    /**
+     * Whether generated examples show this relation's linkage empty, `null` for a to-one
+     * and `[]` for a to-many, as `exampleNull()` and `exampleEmpty()` declare.
+     */
+    public function exemplifiesEmptyLinkage(): bool
+    {
+        return $this->relationState->exampleEmpty;
+    }
+
     public function uriFieldName(): string
     {
         return $this->relationState->uriFieldName ?? $this->state->name;

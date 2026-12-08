@@ -366,7 +366,7 @@ final class ContractWitnessServer
                 Integer::make('priority')->enum(Priority::class)->build(),
                 ...($narrowedEnums ? [Str::make('reviewStatus')->minLength(5)->in([Status::Published, Status::Draft])->build()] : []),
                 ...($renderedLinkage ? [
-                    HasMany::make('coAuthors', 'people')->withData()->build(),
+                    HasMany::make('coAuthors', 'people')->withData()->exampleEmpty()->build(),
                     MorphToMany::make('mentions', ['people', 'images'])->identifiedBy(static fn(): array => [])->build(),
                     MorphToMany::make('citations', ['people', 'images'])->queriedBy(static fn(): CollectionResult => new CollectionResult([]))->build(),
                 ] : []),
