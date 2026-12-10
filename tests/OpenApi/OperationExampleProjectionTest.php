@@ -247,10 +247,12 @@ final class OperationExampleProjectionTest extends TestCase
         self::assertSame(['data' => ['type' => 'companies', 'id' => 'co-1']], self::requestExample($document, '/people/{id}/relationships/company', 'patch'));
         self::assertSame(['type' => 'companies', 'id' => 'co-1'], self::at(self::responseExample($document, '/people/{id}/relationships/company', 'get', '200'), 'data'));
 
-        // Only the related endpoint still misses: it renders a team resource, whose id is
-        // the team type's own and not the relation's.
+        // The related endpoint renders the team resource with the relation's id too, so
+        // nothing on people misses.
+        self::assertSame('team-1', self::at(self::responseExample($document, '/people/{id}/team', 'get', '200'), 'data', 'id'));
+        self::assertSame('per-2', self::at(self::responseExample($document, '/people/{id}/manager', 'get', '200'), 'data', 'id'));
         $people = \array_filter($projection->missingExamples, static fn(MissingExample $m): bool => \str_ends_with($m->operation, '.people') || \str_contains($m->operation, '.people.'));
-        self::assertEquals([new MissingExample('fetchRelated.people.team', 'teams', 'id')], \array_values($people));
+        self::assertSame([], \array_values($people));
     }
 
     #[Test]
@@ -285,6 +287,17 @@ final class OperationExampleProjectionTest extends TestCase
         self::assertSame($parent, self::at(self::responseExample($document, '/folders/{id}/relationships/parent', 'patch', '200'), 'data'));
         self::assertSame(['data' => [$parent]], self::requestExample($document, '/folders/{id}/relationships/ancestors', 'post'));
         self::assertSame([$parent], self::at(self::responseExample($document, '/folders/{id}/relationships/ancestors', 'get', '200'), 'data'));
+
+        // The related endpoints render the resource the linkage names, never the owner.
+        $related = self::responseExample($document, '/folders/{id}/parent', 'get', '200');
+        self::assertSame('folder-root', self::at($related, 'data', 'id'));
+        self::assertSame(['href' => 'https://api.example.com/folders/folder-root'], self::at($related, 'data', 'links', 'self'));
+        self::assertSame(['href' => 'https://api.example.com/folders/folder-1/parent'], self::at($related, 'links', 'self'));
+        $ancestors = self::at(self::responseExample($document, '/folders/{id}/ancestors', 'get', '200'), 'data');
+        self::assertIsArray($ancestors);
+        self::assertCount(1, $ancestors);
+        self::assertSame('folder-root', self::at($ancestors[0], 'id'));
+        self::assertSame('folder-1', self::at(self::responseExample($document, '/folders/{id}/sibling', 'get', '200'), 'data', 'id'));
 
         self::assertSame([['data' => $parent]], self::at($document, 'components', 'schemas', 'FoldersParentRelationship', 'examples'));
         self::assertSame([['data' => [$parent]]], self::at($document, 'components', 'schemas', 'FoldersAncestorsRelationship', 'examples'));

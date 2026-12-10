@@ -561,7 +561,8 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
      * Declares the related resource id this relation's linkage shows in generated
      * examples. It wins over the related type's own `Id` example, which the OpenAPI
      * projection uses for a relation declaring none, so a relation to its own type can
-     * show a different resource than the one it belongs to. Render-neutral. The
+     * show a different resource than the one it belongs to. The related endpoint's
+     * example renders the related resource with this id. Render-neutral. The
      * relationship object's schema shows the same linkage as its example.
      *
      * @return static
