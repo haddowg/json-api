@@ -225,15 +225,15 @@ final class OperationExampleProjectionTest extends TestCase
     }
 
     #[Test]
-    public function aRelationsExampleIdFillsLinkageNoRelatedTypeGivesAnIdFor(): void
+    public function aRelationsExampleIdFillsItsLinkage(): void
     {
         $people = FakeTypeMetadata::resource('people', [Id::make()->example('per-1')->build()], relations: [
             // Not registered on this server.
             new FakeRelationMetadata('company', ['companies'], false, relatedEndpoint: false, exampleId: 'co-1'),
             // Registered, with no Id example of its own.
             new FakeRelationMetadata('team', ['teams'], false, exampleId: 'team-1'),
-            // Registered with an Id example, which wins.
-            new FakeRelationMetadata('manager', ['people'], false, exampleId: 'ignored'),
+            // Registered with an Id example, which the declared id wins over.
+            new FakeRelationMetadata('manager', ['people'], false, exampleId: 'per-2'),
         ]);
         $teams = FakeTypeMetadata::resource('teams', [Id::make()->build()]);
         $projection = (new OpenApiProjector())->projectWithDiagnostics($this->server([$people, $teams]));
@@ -242,7 +242,7 @@ final class OperationExampleProjectionTest extends TestCase
         $read = self::responseExample($document, '/people/{id}', 'get', '200');
         self::assertSame(['type' => 'companies', 'id' => 'co-1'], self::at($read, 'data', 'relationships', 'company', 'data'));
         self::assertSame(['type' => 'teams', 'id' => 'team-1'], self::at($read, 'data', 'relationships', 'team', 'data'));
-        self::assertSame(['type' => 'people', 'id' => 'per-1'], self::at($read, 'data', 'relationships', 'manager', 'data'));
+        self::assertSame(['type' => 'people', 'id' => 'per-2'], self::at($read, 'data', 'relationships', 'manager', 'data'));
         self::assertSame(['type' => 'companies', 'id' => 'co-1'], self::at(self::requestExample($document, '/people', 'post'), 'data', 'relationships', 'company', 'data'));
         self::assertSame(['data' => ['type' => 'companies', 'id' => 'co-1']], self::requestExample($document, '/people/{id}/relationships/company', 'patch'));
         self::assertSame(['type' => 'companies', 'id' => 'co-1'], self::at(self::responseExample($document, '/people/{id}/relationships/company', 'get', '200'), 'data'));
@@ -251,6 +251,45 @@ final class OperationExampleProjectionTest extends TestCase
         // the team type's own and not the relation's.
         $people = \array_filter($projection->missingExamples, static fn(MissingExample $m): bool => \str_ends_with($m->operation, '.people') || \str_contains($m->operation, '.people.'));
         self::assertEquals([new MissingExample('fetchRelated.people.team', 'teams', 'id')], \array_values($people));
+    }
+
+    #[Test]
+    public function aSelfReferencingRelationShowsItsExampleIdRatherThanTheOwnersId(): void
+    {
+        $folders = FakeTypeMetadata::resource('folders', [Id::make()->example('folder-1')->build()], relations: [
+            new FakeRelationMetadata('parent', ['folders'], false, exampleId: 'folder-root'),
+            new FakeRelationMetadata('ancestors', ['folders'], true, exampleId: 'folder-root'),
+            // Declares no id, so it keeps the related type's own.
+            FakeRelationMetadata::toOne('sibling', ['folders']),
+        ]);
+        $projection = (new OpenApiProjector())->projectWithDiagnostics($this->server([$folders]));
+        $document = $projection->document->toArray();
+        $parent = ['type' => 'folders', 'id' => 'folder-root'];
+        $own = ['type' => 'folders', 'id' => 'folder-1'];
+
+        foreach ([self::responseExample($document, '/folders/{id}', 'get', '200'), self::responseExample($document, '/folders/{id}', 'patch', '200')] as $read) {
+            self::assertSame('folder-1', self::at($read, 'data', 'id'));
+            self::assertSame($parent, self::at($read, 'data', 'relationships', 'parent', 'data'));
+            self::assertSame([$parent], self::at($read, 'data', 'relationships', 'ancestors', 'data'));
+            self::assertSame($own, self::at($read, 'data', 'relationships', 'sibling', 'data'));
+        }
+        foreach (['/folders' => 'post', '/folders/{id}' => 'patch'] as $path => $method) {
+            $write = self::requestExample($document, $path, $method);
+            self::assertSame($parent, self::at($write, 'data', 'relationships', 'parent', 'data'), $path);
+            self::assertSame([$parent], self::at($write, 'data', 'relationships', 'ancestors', 'data'), $path);
+            self::assertSame($own, self::at($write, 'data', 'relationships', 'sibling', 'data'), $path);
+        }
+
+        self::assertSame(['data' => $parent], self::requestExample($document, '/folders/{id}/relationships/parent', 'patch'));
+        self::assertSame($parent, self::at(self::responseExample($document, '/folders/{id}/relationships/parent', 'get', '200'), 'data'));
+        self::assertSame($parent, self::at(self::responseExample($document, '/folders/{id}/relationships/parent', 'patch', '200'), 'data'));
+        self::assertSame(['data' => [$parent]], self::requestExample($document, '/folders/{id}/relationships/ancestors', 'post'));
+        self::assertSame([$parent], self::at(self::responseExample($document, '/folders/{id}/relationships/ancestors', 'get', '200'), 'data'));
+
+        self::assertSame([['data' => $parent]], self::at($document, 'components', 'schemas', 'FoldersParentRelationship', 'examples'));
+        self::assertSame([['data' => [$parent]]], self::at($document, 'components', 'schemas', 'FoldersAncestorsRelationship', 'examples'));
+        self::assertSame([['data' => $own]], self::at($document, 'components', 'schemas', 'FoldersSiblingRelationship', 'examples'));
+        self::assertSame([], $projection->missingExamples);
     }
 
     #[Test]

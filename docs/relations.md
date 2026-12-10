@@ -1073,14 +1073,17 @@ adapters:
 ## Example ids for linkage
 
 The [OpenAPI operation examples](openapi.md#operation-examples) build a relation's linkage
-from the related type's `Id` example. When the related type is not registered on the
-server, or its `Id` declares no example, declare the id on the relation instead:
+from the related type's `Id` example. Declare an id on the relation to show a different
+one, or one at all when the related type is not registered on the server or its `Id`
+declares no example:
 
 ```php
 BelongsTo::make('company', 'companies')->exampleId('co-1'),
+BelongsTo::make('parent', 'folders')->exampleId('folder-root'),
 ```
 
-The related type's own example still wins where it has one. `exampleId()` is
+A relation's `exampleId()` wins over the related type's example. A relation to its own
+type needs one, or every example shows the resource as its own parent. `exampleId()` is
 render-neutral: the runtime never reads it.
 
 The same id is the example of the relation's relationship object schema

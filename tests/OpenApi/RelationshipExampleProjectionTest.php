@@ -38,10 +38,10 @@ final class RelationshipExampleProjectionTest extends TestCase
     }
 
     #[Test]
-    public function theRelatedTypesIdExampleWinsAndExampleIdFillsInWhereItHasNone(): void
+    public function aDeclaredExampleIdWinsOverTheRelatedTypesIdExample(): void
     {
         $declared = new FakeRelationMetadata('author', ['people'], false, exampleId: 'declared');
-        self::assertSame([['data' => ['type' => 'people', 'id' => 'per-1']]], $this->relationship($declared, 'ArticlesAuthorRelationship')['examples'] ?? null);
+        self::assertSame([['data' => ['type' => 'people', 'id' => 'declared']]], $this->relationship($declared, 'ArticlesAuthorRelationship')['examples'] ?? null);
 
         $fallback = new FakeRelationMetadata('editor', ['editors'], false, exampleId: 'ed-9');
         self::assertSame([['data' => ['type' => 'editors', 'id' => 'ed-9']]], $this->relationship($fallback, 'ArticlesEditorRelationship')['examples'] ?? null);

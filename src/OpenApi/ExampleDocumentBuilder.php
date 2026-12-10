@@ -7,7 +7,6 @@ namespace haddowg\JsonApi\OpenApi;
 use haddowg\JsonApi\Exception\ErrorDescriptor;
 use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresAlwaysCounted;
-use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationExampleId;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
@@ -649,9 +648,10 @@ final class ExampleDocumentBuilder
     /**
      * A relation's linkage `data`: one identifier of its (first) related type, in a list
      * for a to-many, carrying the pivot fields a pivot-backed relation renders or accepts
-     * in `meta.pivot` and, on a read, the identifier meta members it declares. The id is the related type's `Id` example, else the id example the
-     * relation declares ({@see DeclaresRelationExampleId}). `false` when the related type
-     * is not registered here and the relation declares none, so there is no id to show.
+     * in `meta.pivot` and, on a read, the identifier meta members it declares. The id is the
+     * id example the relation declares ({@see RelationFacts::declaredExampleId()}), else the related
+     * type's `Id` example. `false` when the related type is not registered here and the
+     * relation declares none, so there is no id to show.
      *
      * @return array<string, mixed>|list<array<string, mixed>>|false
      */
@@ -661,18 +661,18 @@ final class ExampleDocumentBuilder
         if ($relatedType === null) {
             return false;
         }
-        $declared = $relation instanceof DeclaresRelationExampleId ? $relation->exampleId() : null;
+        $declared = RelationFacts::declaredExampleId($relation);
         $related = $this->type($relatedType);
         if ($related === null && $declared === null) {
             return false;
         }
 
-        $id = $related === null ? null : self::idExample($related);
-        if ($id === null && $declared === null && $related !== null) {
+        $id = $declared ?? ($related === null ? null : self::idExample($related));
+        if ($id === null && $related !== null) {
             $this->miss($related->type(), 'id');
         }
 
-        $identifier = ['type' => $relatedType, 'id' => $id ?? $declared ?? ''];
+        $identifier = ['type' => $relatedType, 'id' => $id ?? ''];
         $meta = [];
         if ($context === RepresentationContext::Read) {
             foreach (RelationFacts::identifierMetaFields($relation) as $field) {
