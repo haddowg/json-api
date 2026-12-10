@@ -1130,7 +1130,8 @@ The examples show what the server sends and accepts:
   field's schema: `[]` on an `ArrayList`, `{}` on an `Obj`, `Map`, `ArrayHash` or `OneOf`,
   member by member inside an object's or a list's own example.
 - Linkage is built from the relation's own [`exampleId()`](relations.md#example-ids-for-linkage),
-  else the related type's `Id` example. A polymorphic relation shows its first related type. A relation to an unregistered type
+  else the related type's `Id` example. The related endpoint's example renders the related
+  resource with that same id. A polymorphic relation shows its first related type. A relation to an unregistered type
   that declares no `exampleId()` shows its links and no `data` in a read, and is left out of
   a write; its relationship endpoints report the relation as missing an example.
   A relation declaring [`exampleNull()` or `exampleEmpty()`](relations.md#showing-a-relation-empty)

@@ -143,18 +143,21 @@ final class ExampleDocumentBuilder
      * A document whose primary data is a page of `$type` resources, produced by a
      * request to `$path`. `$collection` is the type or relation whose collection it is,
      * which says whether that collection carries its total (see {@see paginated()}).
+     * `$id` replaces the type's `Id` example as the resource's id.
      *
      * @return array<string, mixed>
      */
-    public function collectionDocument(TypeMetadataInterface $type, string $path, OperationReference $operation, ?Schema $pageSchema, TypeMetadataInterface|RelationMetadataInterface $collection): array
+    public function collectionDocument(TypeMetadataInterface $type, string $path, OperationReference $operation, ?Schema $pageSchema, TypeMetadataInterface|RelationMetadataInterface $collection, ?string $id = null): array
     {
-        $document = ['data' => [$this->resource($type)]];
+        $document = ['data' => [$this->resource($type, $id)]];
 
         return $this->paginated($document, $path, $operation, $pageSchema, $collection, 1);
     }
 
     /**
-     * The related endpoint's document for a to-one relation: the related resource.
+     * The related endpoint's document: the related resource for a to-one, a page of one
+     * for a to-many. The resource's id is the one the relation's linkage shows, so a
+     * declared {@see RelationFacts::declaredExampleId()} replaces the related type's own.
      *
      * @return array<string, mixed>
      */
@@ -165,17 +168,18 @@ final class ExampleDocumentBuilder
         $path = $this->path(PathTemplate::related($owner->uriType(), $segment, $singleton), $this->id($owner));
         $operation = OperationReference::fetchRelated($owner->uriType(), $segment, $singleton);
         $related = $this->relatedType($owner, $relation);
+        $id = RelationFacts::declaredExampleId($relation);
 
         if ($relation->isToMany()) {
             if ($related === null) {
                 return [];
             }
 
-            return $this->collectionDocument($related, $path, $operation, $relation->pageSchema(), $relation);
+            return $this->collectionDocument($related, $path, $operation, $relation->pageSchema(), $relation, $id);
         }
 
         return $this->finish(
-            ['data' => $related === null ? null : $this->resource($related)],
+            ['data' => $related === null ? null : $this->resource($related, $id)],
             $this->withDescribedBy(['self' => $this->links->renderedLink($path, $operation)], $operation),
             [],
         );
@@ -458,13 +462,15 @@ final class ExampleDocumentBuilder
 
     /**
      * A response resource object of `$type`: what a read renders with no sparse
-     * fieldset, so a write-only or sparse-by-default member is left out.
+     * fieldset, so a write-only or sparse-by-default member is left out. `$id` replaces
+     * the type's `Id` example, as a relation's declared example id does on its related
+     * endpoint.
      *
      * @return array<string, mixed>
      */
-    public function resource(TypeMetadataInterface $type): array
+    public function resource(TypeMetadataInterface $type, ?string $id = null): array
     {
-        $id = $this->id($type);
+        $id ??= $this->id($type);
         $resource = ['type' => $type->type(), 'id' => $id];
         // A related-only type with no declared links renders no `links` member at all.
         $links = $this->resourceLinks($type, $id);

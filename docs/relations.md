@@ -1083,7 +1083,9 @@ BelongsTo::make('parent', 'folders')->exampleId('folder-root'),
 ```
 
 A relation's `exampleId()` wins over the related type's example. A relation to its own
-type needs one, or every example shows the resource as its own parent. `exampleId()` is
+type needs one, or every example shows the resource as its own parent. The related
+endpoint's example renders the related resource with the same id, a to-many's page
+holding that one resource, so the linkage and the related document agree. `exampleId()` is
 render-neutral: the runtime never reads it.
 
 The same id is the example of the relation's relationship object schema
