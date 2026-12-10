@@ -636,8 +636,8 @@ final class RelationFacts
     /**
      * The example of the relation's relationship object: `{data: {type, id}}` for a
      * to-one and `{data: [{type, id}]}` for a to-many, of its first related type. The id
-     * is the one the operation examples show, that type's `Id` example, else the
-     * relation's {@see DeclaresRelationExampleId::exampleId()}. `null` when neither gives
+     * is the one the operation examples show, the relation's
+     * {@see DeclaresRelationExampleId::exampleId()}, else that type's `Id` example. `null` when neither gives
      * an id, and for a pivot-backed relation or one declaring identifier meta, whose
      * identifiers carry a `meta` this example has no values for:
      * {@see ExampleDocumentBuilder::relationshipObject()} builds those.
@@ -654,8 +654,8 @@ final class RelationFacts
         }
 
         $related = $byType[$type] ?? null;
-        $id = ($related === null ? null : ExampleDocumentBuilder::idExample($related))
-            ?? ($relation instanceof DeclaresRelationExampleId ? $relation->exampleId() : null);
+        $id = self::declaredExampleId($relation)
+            ?? ($related === null ? null : ExampleDocumentBuilder::idExample($related));
         if ($id === null || $id === '') {
             return null;
         }
@@ -663,6 +663,18 @@ final class RelationFacts
         $identifier = ['type' => $type, 'id' => $id];
 
         return ['data' => $relation->isToMany() ? [$identifier] : $identifier];
+    }
+
+    /**
+     * The id example the relation declares for its linkage
+     * ({@see DeclaresRelationExampleId::exampleId()}), which wins over the related type's
+     * `Id` example. `null` when it declares none or an empty one.
+     */
+    public static function declaredExampleId(RelationMetadataInterface $relation): ?string
+    {
+        $id = $relation instanceof DeclaresRelationExampleId ? $relation->exampleId() : null;
+
+        return $id === '' ? null : $id;
     }
 
     /**

@@ -86,9 +86,9 @@ final class EmptyRelationExampleProjectionTest extends TestCase
     {
         $document = $this->project();
 
-        self::assertSame(['data' => ['type' => 'people', 'id' => 'per-1']], self::at($document, 'paths', '/articles/{id}/relationships/reviewer', 'patch', 'requestBody', 'content', 'application/vnd.api+json', 'example'));
+        self::assertSame(['data' => ['type' => 'people', 'id' => 'declared']], self::at($document, 'paths', '/articles/{id}/relationships/reviewer', 'patch', 'requestBody', 'content', 'application/vnd.api+json', 'example'));
         self::assertSame(['data' => [['type' => 'tags', 'id' => 'tag-1']]], self::at($document, 'paths', '/articles/{id}/relationships/tags', 'post', 'requestBody', 'content', 'application/vnd.api+json', 'example'));
-        self::assertSame(['type' => 'people', 'id' => 'per-1'], self::at($document, 'paths', '/articles/{id}/relationships/reviewer', 'patch', 'responses', '200', 'content', 'application/vnd.api+json', 'example', 'data'));
+        self::assertSame(['type' => 'people', 'id' => 'declared'], self::at($document, 'paths', '/articles/{id}/relationships/reviewer', 'patch', 'responses', '200', 'content', 'application/vnd.api+json', 'example', 'data'));
     }
 
     #[Test]

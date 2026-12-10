@@ -1129,10 +1129,8 @@ The examples show what the server sends and accepts:
   example. A declared `null` example stays `null`. A declared empty array follows the
   field's schema: `[]` on an `ArrayList`, `{}` on an `Obj`, `Map`, `ArrayHash` or `OneOf`,
   member by member inside an object's or a list's own example.
-- Linkage is built from the related type's `Id` example. Where the related type gives
-  none, because the server does not register it or its `Id` declares no example, the
-  relation's own [`exampleId()`](relations.md#example-ids-for-linkage) is used. A
-  polymorphic relation shows its first related type. A relation to an unregistered type
+- Linkage is built from the relation's own [`exampleId()`](relations.md#example-ids-for-linkage),
+  else the related type's `Id` example. A polymorphic relation shows its first related type. A relation to an unregistered type
   that declares no `exampleId()` shows its links and no `data` in a read, and is left out of
   a write; its relationship endpoints report the relation as missing an example.
   A relation declaring [`exampleNull()` or `exampleEmpty()`](relations.md#showing-a-relation-empty)
@@ -1781,7 +1779,7 @@ schema. Some filters are documented by rule rather than as declared:
 sort carries the field's description.
 
 [Relations](relations.md) take `describedAs()` as well, and their relationship object's
-schema is exemplified from [`exampleId()`](relations.md#example-ids-for-linkage) or the
+schema is exemplified from [`exampleId()`](relations.md#example-ids-for-linkage), else the
 related type's id, or shows the empty linkage a relation declaring
 [`exampleNull()` or `exampleEmpty()`](relations.md#showing-a-relation-empty) has; a relation
 builder refuses `example()`. A pivot relation's example member also carries its

@@ -8,8 +8,8 @@ namespace haddowg\JsonApi\OpenApi\Metadata;
  * Optional relation metadata carrying the id example a relation declares for its linkage
  * (the core relation's {@see \haddowg\JsonApi\Resource\Field\ExemplifiedRelationInterface::exampleId()}).
  *
- * The operation examples use it where the related type gives none: a related type this
- * server does not register, or one whose `Id` field declares no example.
+ * The operation examples use it in place of the related type's `Id` example, which they
+ * fall back to for a relation declaring none.
  */
 interface DeclaresRelationExampleId extends RelationMetadataInterface
 {
