@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.32.1](https://github.com/haddowg/json-api/compare/v2.32.0...v2.32.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* let a relation's exampleId() win over the related type's Id example ([#497](https://github.com/haddowg/json-api/issues/497)) ([5596eb4](https://github.com/haddowg/json-api/commit/5596eb43659039d72c386cc2ef0d178d77628c13)), closes [#496](https://github.com/haddowg/json-api/issues/496)
+* render a relation's related example with its declared example id ([#499](https://github.com/haddowg/json-api/issues/499)) ([165e349](https://github.com/haddowg/json-api/commit/165e349e03b3ff95c602856814bf6fd962936816)), closes [#496](https://github.com/haddowg/json-api/issues/496)
+
 ## [2.32.0](https://github.com/haddowg/json-api/compare/v2.31.0...v2.32.0) (2026-12-08)
 
 
