@@ -157,7 +157,8 @@ final class ExampleDocumentBuilder
     /**
      * The related endpoint's document: the related resource for a to-one, a page of one
      * for a to-many. The resource's id is the one the relation's linkage shows, so a
-     * declared {@see RelationFacts::declaredExampleId()} replaces the related type's own.
+     * declared {@see RelationFacts::declaredExampleId()} replaces the related type's own
+     * ({@see RelationFacts::exampleId()}).
      *
      * @return array<string, mixed>
      */
@@ -168,18 +169,17 @@ final class ExampleDocumentBuilder
         $path = $this->path(PathTemplate::related($owner->uriType(), $segment, $singleton), $this->id($owner));
         $operation = OperationReference::fetchRelated($owner->uriType(), $segment, $singleton);
         $related = $this->relatedType($owner, $relation);
-        $id = RelationFacts::declaredExampleId($relation);
 
         if ($relation->isToMany()) {
             if ($related === null) {
                 return [];
             }
 
-            return $this->collectionDocument($related, $path, $operation, $relation->pageSchema(), $relation, $id);
+            return $this->collectionDocument($related, $path, $operation, $relation->pageSchema(), $relation, $this->relationExampleId($relation, $related));
         }
 
         return $this->finish(
-            ['data' => $related === null ? null : $this->resource($related, $id)],
+            ['data' => $related === null ? null : $this->resource($related, $this->relationExampleId($relation, $related))],
             $this->withDescribedBy(['self' => $this->links->renderedLink($path, $operation)], $operation),
             [],
         );
@@ -654,9 +654,8 @@ final class ExampleDocumentBuilder
     /**
      * A relation's linkage `data`: one identifier of its (first) related type, in a list
      * for a to-many, carrying the pivot fields a pivot-backed relation renders or accepts
-     * in `meta.pivot` and, on a read, the identifier meta members it declares. The id is the
-     * id example the relation declares ({@see RelationFacts::declaredExampleId()}), else the related
-     * type's `Id` example. `false` when the related type is not registered here and the
+     * in `meta.pivot` and, on a read, the identifier meta members it declares. The id is
+     * {@see RelationFacts::exampleId()}. `false` when the related type is not registered here and the
      * relation declares none, so there is no id to show.
      *
      * @return array<string, mixed>|list<array<string, mixed>>|false
@@ -667,18 +666,12 @@ final class ExampleDocumentBuilder
         if ($relatedType === null) {
             return false;
         }
-        $declared = RelationFacts::declaredExampleId($relation);
-        $related = $this->type($relatedType);
-        if ($related === null && $declared === null) {
+        $id = $this->relationExampleId($relation, $this->type($relatedType));
+        if ($id === null) {
             return false;
         }
 
-        $id = $declared ?? ($related === null ? null : self::idExample($related));
-        if ($id === null && $related !== null) {
-            $this->miss($related->type(), 'id');
-        }
-
-        $identifier = ['type' => $relatedType, 'id' => $id ?? ''];
+        $identifier = ['type' => $relatedType, 'id' => $id];
         $meta = [];
         if ($context === RepresentationContext::Read) {
             foreach (RelationFacts::identifierMetaFields($relation) as $field) {
@@ -1101,6 +1094,22 @@ final class ExampleDocumentBuilder
         }
 
         return $jsonApi;
+    }
+
+    /**
+     * {@see RelationFacts::exampleId()}, recording the related type's missing `Id` example
+     * when neither gives an id. `null` only when the related type is not registered here
+     * and the relation declares no id, so there is no id to show.
+     */
+    private function relationExampleId(RelationMetadataInterface $relation, ?TypeMetadataInterface $related): ?string
+    {
+        $id = RelationFacts::exampleId($relation, $related);
+        if ($id !== null || $related === null) {
+            return $id;
+        }
+        $this->miss($related->type(), 'id');
+
+        return '';
     }
 
     private function miss(string $type, string $field): void

@@ -653,16 +653,25 @@ final class RelationFacts
             return null;
         }
 
-        $related = $byType[$type] ?? null;
-        $id = self::declaredExampleId($relation)
-            ?? ($related === null ? null : ExampleDocumentBuilder::idExample($related));
-        if ($id === null || $id === '') {
+        $id = self::exampleId($relation, $byType[$type] ?? null);
+        if ($id === null) {
             return null;
         }
 
         $identifier = ['type' => $type, 'id' => $id];
 
         return ['data' => $relation->isToMany() ? [$identifier] : $identifier];
+    }
+
+    /**
+     * The id a relation's examples show for its related resource: the id example the
+     * relation declares ({@see self::declaredExampleId()}), else `$related`'s `Id` example.
+     * `null` when neither gives one.
+     */
+    public static function exampleId(RelationMetadataInterface $relation, ?TypeMetadataInterface $related): ?string
+    {
+        return self::declaredExampleId($relation)
+            ?? ($related === null ? null : ExampleDocumentBuilder::idExample($related));
     }
 
     /**
