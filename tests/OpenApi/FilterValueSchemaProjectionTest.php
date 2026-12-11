@@ -98,6 +98,14 @@ final class FilterValueSchemaProjectionTest extends TestCase
             Where::make('views')->uuid()->build(),
             ['schema' => ['type' => 'string', 'format' => 'uuid']],
         ];
+        yield 'a uuid version fixes its version and variant digits' => [
+            Where::make('views')->uuid(7)->build(),
+            ['schema' => [
+                'type' => 'string',
+                'format' => 'uuid',
+                'pattern' => '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+            ]],
+        ];
         yield 'a uuid set types its items a string' => [WhereIn::make('views')->uuid()->build(), [
             'schema' => ['type' => 'array', 'items' => ['type' => 'string', 'format' => 'uuid']],
             'style' => 'form',
