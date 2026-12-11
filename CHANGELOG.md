@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.32.2](https://github.com/haddowg/json-api/compare/v2.32.1...v2.32.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* document a UUID's version as a pattern ([#501](https://github.com/haddowg/json-api/issues/501)) ([2739b5f](https://github.com/haddowg/json-api/commit/2739b5f4f6093a59fec1300fb968c2c7d3d0222f))
+
 ## [2.32.1](https://github.com/haddowg/json-api/compare/v2.32.0...v2.32.1) (2026-12-10)
 
 
