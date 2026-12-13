@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.33.0](https://github.com/haddowg/json-api/compare/v2.32.2...v2.33.0) (2026-12-13)
+
+
+### Features
+
+* let an exception keep the batch pointers it chose ([#503](https://github.com/haddowg/json-api/issues/503)) ([9f5cdb6](https://github.com/haddowg/json-api/commit/9f5cdb68eb222b307f2c5a276de7012ade8bceea))
+
 ## [2.32.2](https://github.com/haddowg/json-api/compare/v2.32.1...v2.32.2) (2026-12-11)
 
 
