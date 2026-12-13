@@ -126,6 +126,21 @@ detection, transactions). Three pieces make up the core foundation:
    pointer is located at `/atomic:operations/<i>`). Any other `\Throwable` rolls back
    and is left to propagate.
 
+   An exception from `commit()` would get the last operation's index, which is
+   rarely the operation at fault. An exception that implements
+   [`PointsIntoBatchInterface`](../src/Exception/PointsIntoBatchInterface.php) has
+   already pointed its errors into the batch, so the loop renders them unchanged.
+   [`BeforeCommitValidationFailed`](../src/Exception/BeforeCommitValidationFailed.php)
+   is the one an adapter throws when a check it runs before the commit fails.
+   `inBatch()` moves each pointer below the operation that created or last updated
+   the resource (`/atomic:operations/3/data/relationships/entries`). When no
+   operation wrote the resource, it points at the first operation that named it
+   (`/atomic:operations/3`). `inSingleWrite()` does the same for a request outside a
+   batch: it keeps the pointer for the primary resource and drops it for any other.
+   Every error gains `meta.resource`, `{"type": "parents", "id": "7"}` or, for a
+   resource the batch created, `{"type": "parents", "lid": "new-parent"}`, unless
+   the check set `meta.resource` itself.
+
 3. **The backend seam.** `AtomicLoopBackendInterface` is the four-method contract
    the integration implements — `begin()`, `executeOne()`, `commit()`, `rollback()`.
    The library knows nothing about transactions or persistence; the backend supplies

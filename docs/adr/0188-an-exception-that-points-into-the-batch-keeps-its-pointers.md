@@ -1,0 +1,3 @@
+# An exception that points into the batch keeps its pointers
+
+`AtomicLoop` prefixes a failing exception's errors with the index of the operation that was running, which for an exception from `commit()` is the last one. A check an adapter runs before the commit, across every resource the batch touched, knows better: it can name the operation that wrote each resource. So an exception that implements `PointsIntoBatchInterface` has its errors rendered as they are, and every other exception keeps the old prefixing, so no existing application sees a change. We chose a marker on the exception over a second `commit()` contract on the backend because the claim belongs to whoever built the errors, and it holds equally for an exception from `executeOne()`.
