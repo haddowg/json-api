@@ -57,6 +57,16 @@ final readonly class Error
     }
 
     /**
+     * This error with another `meta`, every other member kept.
+     *
+     * @param array<string, mixed> $meta
+     */
+    public function withMeta(array $meta): self
+    {
+        return new self($this->id, $this->status, $this->code, $this->title, $this->detail, $this->source, $this->links, $meta, $this->context, $this->detailVariant);
+    }
+
+    /**
      * @internal
      *
      * @return array<string, mixed>

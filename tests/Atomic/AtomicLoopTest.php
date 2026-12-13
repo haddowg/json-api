@@ -11,6 +11,7 @@ use haddowg\JsonApi\Atomic\AtomicResult;
 use haddowg\JsonApi\Atomic\LocalIdRegistry;
 use haddowg\JsonApi\Atomic\OperationDescriptor;
 use haddowg\JsonApi\Exception\AbstractJsonApiException;
+use haddowg\JsonApi\Exception\BeforeCommitValidationFailed;
 use haddowg\JsonApi\Response\AtomicResultsResponse;
 use haddowg\JsonApi\Response\ErrorResponse;
 use haddowg\JsonApi\Schema\Error\Error;
@@ -200,6 +201,80 @@ final class AtomicLoopTest extends TestCase
                 'code' => 'CONFLICT',
                 'title' => 'Conflict',
                 'source' => ['pointer' => '/atomic:operations/0'],
+            ]],
+            $body['errors'],
+        );
+    }
+
+    #[Test]
+    public function rendersTheErrorsOfABatchPointedCommitExceptionAsTheyAre(): void
+    {
+        $backend = new FakeAtomicBackend(
+            [AtomicResult::empty(), AtomicResult::empty(), AtomicResult::empty()],
+            commitException: new BeforeCommitValidationFailed(
+                [
+                    new Error(status: '422', code: 'ONE_DEFAULT', source: ErrorSource::fromPointer('/atomic:operations/0/data/relationships/entries')),
+                    new Error(status: '422', code: 'ONE_DEFAULT', source: ErrorSource::fromPointer('/atomic:operations/1')),
+                ],
+                ['X-Check' => 'entries'],
+            ),
+        );
+
+        $response = (new AtomicLoop())->run($this->descriptors(3), $backend);
+
+        self::assertInstanceOf(ErrorResponse::class, $response);
+        self::assertSame(['begin', 'executeOne', 'executeOne', 'executeOne', 'commit', 'rollback'], $backend->calls);
+
+        $psr = $response->toPsrResponse(new StubServer(), StubJsonApiRequest::create());
+        self::assertSame(422, $psr->getStatusCode());
+        self::assertSame('entries', $psr->getHeaderLine('X-Check'));
+        self::assertStringContainsString('ext="https://jsonapi.org/ext/atomic"', $psr->getHeaderLine('Content-Type'));
+
+        $body = $this->decode($response);
+        self::assertSame(
+            [
+                ['status' => '422', 'code' => 'ONE_DEFAULT', 'source' => ['pointer' => '/atomic:operations/0/data/relationships/entries']],
+                ['status' => '422', 'code' => 'ONE_DEFAULT', 'source' => ['pointer' => '/atomic:operations/1']],
+            ],
+            $body['errors'],
+        );
+    }
+
+    #[Test]
+    public function rendersTheErrorsOfABatchPointedOperationExceptionAsTheyAre(): void
+    {
+        $backend = new FakeAtomicBackend(
+            [AtomicResult::empty()],
+            throwAtIndex: 1,
+            exception: new BeforeCommitValidationFailed([
+                new Error(status: '409', code: 'CONFLICT', source: ErrorSource::fromPointer('/atomic:operations/0/data')),
+            ]),
+        );
+
+        $body = $this->decode((new AtomicLoop())->run($this->descriptors(2), $backend));
+
+        self::assertSame(
+            [['status' => '409', 'code' => 'CONFLICT', 'source' => ['pointer' => '/atomic:operations/0/data']]],
+            $body['errors'],
+        );
+    }
+
+    #[Test]
+    public function prefixesAnUnmarkedCommitExceptionWithTheLastOperation(): void
+    {
+        $backend = new FakeAtomicBackend(
+            [AtomicResult::empty(), AtomicResult::empty(), AtomicResult::empty()],
+            commitException: new FakeNestedPointerException(),
+        );
+
+        $body = $this->decode((new AtomicLoop())->run($this->descriptors(3), $backend));
+
+        self::assertSame(
+            [[
+                'status' => '422',
+                'code' => 'TITLE_INVALID',
+                'title' => 'Invalid title',
+                'source' => ['pointer' => '/atomic:operations/2/data/attributes/title'],
             ]],
             $body['errors'],
         );

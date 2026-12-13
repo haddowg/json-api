@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Atomic;
 
+use haddowg\JsonApi\Exception\CarriesResponseHeadersInterface;
 use haddowg\JsonApi\Exception\JsonApiExceptionInterface;
+use haddowg\JsonApi\Exception\PointsIntoBatchInterface;
 use haddowg\JsonApi\Response\AbstractResponse;
 use haddowg\JsonApi\Response\AtomicResultsResponse;
 use haddowg\JsonApi\Response\ErrorResponse;
 use haddowg\JsonApi\Schema\Error\Error;
-use haddowg\JsonApi\Schema\Error\ErrorSource;
 
 /**
  * The framework-agnostic all-or-nothing driver for an Atomic Operations batch.
@@ -31,8 +32,11 @@ use haddowg\JsonApi\Schema\Error\ErrorSource;
  * The prefixing rule: a failing operation at index `i` whose inner error already
  * carries a `source.pointer` such as `/data/attributes/title` is reported at
  * `/atomic:operations/<i>/data/attributes/title`; an inner error with no pointer is
- * reported at `/atomic:operations/<i>`. A non-JSON:API {@see \Throwable} is left to
- * propagate after a rollback (the kernel maps it).
+ * reported at `/atomic:operations/<i>`. An exception implementing
+ * {@see PointsIntoBatchInterface} has already located its errors in the batch, as a
+ * check run in `commit()` across every operation does, so its errors are rendered as
+ * they are. A non-JSON:API {@see \Throwable} is left to propagate after a rollback
+ * (the kernel maps it).
  */
 final class AtomicLoop
 {
@@ -82,64 +86,24 @@ final class AtomicLoop
      * Builds the rolled-back error response: the exception's errors prefixed with the
      * failing operation's index, on an {@see ErrorResponse} advertising the Atomic
      * Operations extension on its `Content-Type` (a document produced under an applied
-     * extension must declare it).
+     * extension must declare it). An exception whose errors already point into the
+     * batch ({@see PointsIntoBatchInterface}) keeps them as they are.
      */
     private function errorResponse(JsonApiExceptionInterface $exception, int $index): ErrorResponse
     {
-        $response = ErrorResponse::fromErrors(...$this->prefixErrors($exception, $index))
+        $errors = $exception->getErrors();
+        if (!$exception instanceof PointsIntoBatchInterface) {
+            $errors = \array_map(static fn(Error $error): Error => OperationPointer::prefix($error, $index), $errors);
+        }
+
+        $response = ErrorResponse::fromErrors(...$errors)
             ->withExtensions([AtomicExtension::URI]);
-        if ($exception instanceof \haddowg\JsonApi\Exception\CarriesResponseHeadersInterface) {
+        if ($exception instanceof CarriesResponseHeadersInterface) {
             foreach ($exception->responseHeaders() as $name => $value) {
                 $response = $response->withHeader($name, $value);
             }
         }
 
         return $response;
-    }
-
-    /**
-     * Rebuilds the exception's errors with each `source.pointer` prefixed by the
-     * failing operation's index, preserving every other error member.
-     *
-     * @return list<Error>
-     */
-    private function prefixErrors(JsonApiExceptionInterface $exception, int $index): array
-    {
-        $prefix = '/' . AtomicExtension::OPERATIONS_MEMBER . '/' . $index;
-
-        $errors = [];
-        foreach ($exception->getErrors() as $error) {
-            $errors[] = $this->prefixError($error, $prefix);
-        }
-
-        return $errors;
-    }
-
-    /**
-     * Prefixes one error's `source.pointer`: a present inner pointer is appended to
-     * the operation prefix (`/atomic:operations/<i>` + `/data/attributes/title`); an
-     * error with no source is located at the operation itself
-     * (`/atomic:operations/<i>`). An inner source carrying a `parameter`/`header`
-     * rather than a pointer is left **unchanged** — a JSON:API `source` should carry
-     * only one of `pointer`/`parameter`/`header`, so the original single-member
-     * source is preserved rather than gaining a pointer alongside it. All other error
-     * members are carried through.
-     */
-    private function prefixError(Error $error, string $prefix): Error
-    {
-        $source = $error->source;
-
-        if ($source === null) {
-            // No source at all: locate the error at the failing operation.
-            $newSource = new ErrorSource($prefix, '');
-        } elseif ($source->pointer !== '') {
-            // A pointer source: prefix it with the operation path.
-            $newSource = new ErrorSource($prefix . $source->pointer, '');
-        } else {
-            // A parameter/header source: keep it as-is (single source member).
-            $newSource = $source;
-        }
-
-        return $error->withSource($newSource);
     }
 }
