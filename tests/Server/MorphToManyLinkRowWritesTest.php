@@ -251,6 +251,53 @@ final class MorphToManyLinkRowWritesTest extends TestCase
     }
 
     #[Test]
+    public function aHookWrittenTypeMapMayGiveATypeSeveralStoredValuesInEitherOrder(): void
+    {
+        $map = ['agency' => 'agencies', 'agent' => 'agencies', 'advertiser' => 'advertisers', 'publisher' => 'publishers'];
+        $hook = static fn(mixed $owner): mixed => $owner;
+        $hookFirst = MorphToMany::make('companies', ['agencies', 'advertisers', 'publishers'])->storedAs('links')->through(\stdClass::class)
+            ->fillUsing($hook)->identifiedByRows(owner: 'owner', type: 'kind', id: 'key', typeMap: $map)->build();
+        $rowsFirst = self::builder()->identifiedByRows(owner: 'owner', type: 'kind', id: 'key', typeMap: $map)->fillUsing($hook)->build();
+
+        foreach ([$hookFirst, $rowsFirst] as $relation) {
+            $fields = $relation->linkRowFields();
+            self::assertNotNull($fields);
+            self::assertTrue($fields->hookWritten);
+            self::assertSame(['agency', 'agent'], $fields->storedValues('agencies'));
+            self::assertSame('agencies', $fields->memberType('agent'));
+        }
+
+        $owner = (object) ['links' => [
+            (object) ['kind' => 'agency', 'key' => 7, 'position' => 0, 'note' => null],
+            (object) ['kind' => 'agent', 'key' => 8, 'position' => 1, 'note' => null],
+        ]];
+        self::assertSame([['agencies', 7], ['agencies', 8]], self::pairs(self::linkage($rowsFirst, $owner)));
+    }
+
+    #[Test]
+    public function aHookWrittenTypeMapStillMapsAValueToEveryType(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('maps no stored value to the type "publishers". A typeMap maps at least one stored value');
+
+        self::builder()->identifiedByRows(owner: 'owner', type: 'kind', id: 'key', typeMap: ['agency' => 'agencies', 'agent' => 'agencies', 'advertiser' => 'advertisers'])
+            ->fillUsing(static fn(mixed $owner): mixed => $owner)->build();
+    }
+
+    #[Test]
+    public function aHookWrittenRelationHasNoStoredValueToWrite(): void
+    {
+        $fields = self::builder()->fillUsing(static fn(mixed $owner): mixed => $owner)->build()->linkRowFields();
+        self::assertNotNull($fields);
+        self::assertFalse(self::positioned()->linkRowFields()?->hookWritten);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('written by the relation\'s fillUsing() hook');
+
+        $fields->storedValueFor('agencies');
+    }
+
+    #[Test]
     public function aRelationItsFillUsingHookWritesHasNoPlan(): void
     {
         $relation = self::builder()->fillUsing(static fn(mixed $owner): mixed => $owner)->build();

@@ -710,7 +710,10 @@ JSON:API type, as an Eloquent morph map stores `agency` for `agencies`:
 ```
 
 Core never infers the map. A declared map holds exactly one stored value for each declared
-type, so a new row has one value to write, and it is complete: a row whose stored type it doesn't
+type, so a new row has one value to write. A relation whose [`fillUsing()` hook writes the
+rows](#writing-the-rows-with-fillusing) creates them itself, so its map needs at least one
+stored value for each type and may hold several, every one read as that type. The map is
+complete either way: a row whose stored type it doesn't
 list is not a member. Without a map, a row whose type isn't a declared type is not a
 member, and neither is a row with no id. A repeated pair renders once, and each `id` goes
 through its type's id encoder.
@@ -722,7 +725,7 @@ The build fails with a `\LogicException` when:
 | `identifiedByRows()` | a field is empty or a dotted path, or one field fills two roles |
 | `identifiedByRows()` without `through()` | a data layer has no row class to query |
 | a `typeMap` value | names a type the relation doesn't declare |
-| a `typeMap` | maps no stored value, or more than one, to a declared type |
+| a `typeMap` | maps no stored value to a declared type, or more than one without `fillUsing()` |
 | both `identifiedBy()` and `identifiedByRows()` | declare one |
 
 For storage these fields can't describe, declare `identifiedBy()` with a closure instead:
@@ -1024,6 +1027,13 @@ identifier carrying its `meta.pivot`, and the mode in `$data['mode']`, `Mode::Re
 create or update body. `MorphToMany::writesLinkRows()` says which way a relation is written, and
 `LinkRowWritePlan::for()` and `InMemoryLinkRows::write()` throw a `\LogicException` for a
 relation whose hook writes it.
+
+Its `typeMap` may map several stored values to one type, such as a legacy value beside the
+current one. Every mapped value reads as the type, in the linkage, `WhereMorph`, the sorts
+and the narrowing of a scoped type, and the hook decides which value a new row stores.
+`LinkRowFields::$hookWritten` is true for such a relation, and
+`LinkRowFields::storedValueFor()` throws a `\LogicException` for it, since no data layer
+writes a row.
 
 ### Writing link rows in a data layer
 
