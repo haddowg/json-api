@@ -1179,17 +1179,26 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
             }
 
             $rootTypes = $relation->relatedTypes();
-            // A polymorphic related endpoint renders through a PolymorphicSerializer,
-            // which has no root whitelist or depth override of its own.
-            $primary = \count($rootTypes) === 1 && $this->resources->hasSerializerFor($rootTypes[0])
-                ? $this->resources->serializerFor($rootTypes[0])
-                : null;
+            $candidates = [];
+            foreach ($rootTypes as $rootType) {
+                if ($this->resources->hasSerializerFor($rootType)) {
+                    $candidates[] = $this->resources->serializerFor($rootType);
+                }
+            }
+
+            if (\count($rootTypes) === 1) {
+                \haddowg\JsonApi\Transformer\IncludePathGuard::rootSafeguards($paths, $candidates[0] ?? null, $this->maxIncludeDepth);
+            } elseif ($relation->isToMany()) {
+                // A polymorphic page may hold any of the types, so each one's safeguards apply.
+                \haddowg\JsonApi\Transformer\IncludePathGuard::unionSafeguards($paths, $candidates, $this->maxIncludeDepth, $request);
+            }
+            // A polymorphic to-one's target is held to its own type's safeguards when it
+            // renders, as if fetched by itself, so only the include tree is judged here.
         } else {
             $rootTypes = [$target->type];
-            $primary = $serializer;
+            \haddowg\JsonApi\Transformer\IncludePathGuard::rootSafeguards($paths, $serializer, $this->maxIncludeDepth);
         }
 
-        \haddowg\JsonApi\Transformer\IncludePathGuard::rootSafeguards($paths, $primary, $this->maxIncludeDepth);
         \haddowg\JsonApi\Transformer\IncludePathGuard::validateTree($request, $rootTypes, $this->resources);
     }
 

@@ -48,11 +48,44 @@ abstract class AbstractResourceDocument implements ResourceDocumentInterface
     ): ?int {
         $this->validateCountedRelationships($transformation, $primary);
 
+        $target = $this->polymorphicTarget($primary, $transformation);
+        if ($target !== null) {
+            return IncludePathGuard::targetSafeguards(
+                $transformation->request->getIncludePaths(),
+                $target,
+                $transformation->maxIncludeDepth,
+                $transformation->request,
+            );
+        }
+
         return IncludePathGuard::rootSafeguards(
             $transformation->request->getIncludePaths(),
             $primary,
             $transformation->maxIncludeDepth,
+            $transformation->request,
         );
+    }
+
+    /**
+     * The Resource of a single resource of a mixed primary, such as the target of a
+     * polymorphic to-one, which is held to its own type's safeguards; `null` for any
+     * other primary, a mixed collection taking the safeguards of every member type.
+     */
+    private function polymorphicTarget(SerializerInterface $primary, ResourceDocumentTransformation $transformation): ?\haddowg\JsonApi\Resource\AbstractResource
+    {
+        if (!$primary instanceof PolymorphicSerializer || $this instanceof AbstractCollectionDocument || !\is_object($transformation->object)) {
+            return null;
+        }
+
+        $type = $primary->getType($transformation->object);
+        foreach ($primary->members() as $member) {
+            $resource = RegisteredResource::of($member, null);
+            if ($resource !== null && $resource::$type === $type) {
+                return $resource;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -150,6 +183,19 @@ abstract class AbstractResourceDocument implements ResourceDocumentInterface
         }
 
         return $countable;
+    }
+
+    /**
+     * The serializers of every type a mixed primary's members may have, or `null` for
+     * a primary of one type.
+     *
+     * @internal
+     *
+     * @return (\Closure(): list<SerializerInterface>)|null
+     */
+    protected static function unionMembers(SerializerInterface $primary): ?\Closure
+    {
+        return $primary instanceof PolymorphicSerializer ? static fn(): array => $primary->members() : null;
     }
 
     /**

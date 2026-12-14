@@ -31,6 +31,15 @@ final class ResourceTransformation
      */
     public bool $currentRelationshipNotSparse = false;
 
+    /**
+     * The serializers of every type the object may have, when it sits below a
+     * polymorphic relation or in a mixed primary, read only when a requested
+     * relationship is missing from it. `null` for a single type.
+     *
+     * @var (\Closure(): list<SerializerInterface>)|null
+     */
+    public ?\Closure $unionMembers = null;
+
     public function __construct(
         public ?SerializerInterface $resource,
         public mixed $object,

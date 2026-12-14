@@ -47,6 +47,7 @@ abstract class AbstractCollectionDocument extends AbstractResourceDocument
             $transformation->scopes,
             $transformation->resolver,
         );
+        $resourceTransformation->unionMembers = self::unionMembers($this->getResource());
         $data = new CollectionData();
 
         $items = \is_iterable($transformation->object) ? $transformation->object : [];
