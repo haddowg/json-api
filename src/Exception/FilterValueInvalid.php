@@ -10,7 +10,9 @@ use haddowg\JsonApi\Schema\Error\ErrorSource;
 
 /**
  * A client-supplied `filter[<key>]` value violates the value constraints declared
- * on the filter (see {@see \haddowg\JsonApi\Resource\Filter\HasValueConstraints}).
+ * on the filter (see {@see \haddowg\JsonApi\Resource\Filter\HasValueConstraints}), or
+ * is not a shape the filter reads, such as an array for a filter that takes a single value
+ * ({@see \haddowg\JsonApi\Resource\Filter\FilterDirective::for()}).
  *
  * This is a **`400`** — a bad query *parameter*, located by `source.parameter` on
  * `filter[<key>]` — deliberately **not** a `422` (which is reserved for document
@@ -53,7 +55,7 @@ final class FilterValueInvalid extends AbstractJsonApiException implements Descr
             context: ['example' => ErrorContextType::Str],
             source: ErrorSourceShape::Parameter,
             exampleSource: 'filter[rating]',
-            description: 'A `filter[...]` value fails the constraints that filter declares, for example text where a number is expected. Correct the value of the parameter named in `source.parameter`; each failed constraint is its own error.',
+            description: 'A `filter[...]` value fails the constraints that filter declares, for example text where a number is expected, or is not a shape the filter reads, such as an array for a filter that takes a single value. Correct the value of the parameter named in `source.parameter`; each failed constraint is its own error.',
         );
     }
 

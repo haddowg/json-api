@@ -44,7 +44,8 @@ final class FilterMatcher
 
     /**
      * The {@see FilterDirective}s for a requested `filter` map, in request order, each
-     * value read as a list when its filter {@see AcceptsList accepts one}.
+     * value read as a list when its filter {@see AcceptsList accepts one}, and an array
+     * refused when its filter takes a single value ({@see FilterDirective::for()}).
      *
      * @param array<array-key, mixed> $requested the `filter[…]` map, with any defaults already folded in
      * @param list<FilterInterface>   $filters   the filter vocabulary declared for the endpoint
@@ -52,7 +53,7 @@ final class FilterMatcher
      * @return list<FilterDirective>
      *
      * @throws FilterParamUnrecognized when a requested key matches nothing declared
-     * @throws FilterValueInvalid      when a list filter's value is not a list it accepts, or a range's value is not an object of its bounds
+     * @throws FilterValueInvalid      when a list filter's value is not a list it accepts, a range's value is not an object of its bounds, or a filter taking a single value is sent an array
      */
     public static function directives(array $requested, array $filters, ?JsonApiRequestInterface $request = null): array
     {
@@ -62,12 +63,7 @@ final class FilterMatcher
             $filter = self::match($filters, $key, $request)
                 ?? throw new FilterParamUnrecognized($key);
 
-            if ($filter instanceof Range) {
-                $filter->bounds($value);
-            }
-
-            $list = $filter instanceof AcceptsList ? $filter->listValue() : null;
-            $directives[] = new FilterDirective($filter, $list === null ? $value : $list->values($key, $value));
+            $directives[] = FilterDirective::for($filter, $key, $value);
         }
 
         return $directives;
