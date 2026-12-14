@@ -395,14 +395,19 @@ carries no `included` member, whatever paths are valid.
 
 A nested path walks the related types through
 the registry, and a segment after a polymorphic relation is accepted when any of
-its declared types has it. The checks run in the order rendering applies them:
+its declared types has it. An object of a type that lacks it renders without
+that relationship, so `?include=subject.import` on a `MorphTo` over `versions`
+and `imports`, where only `versions` declares `import`, answers the same whichever
+types are on the page. The same holds for a mixed primary, such as the related
+endpoint of a `MorphToMany`, where `?include=import` reaches only the members
+whose type declares it. The checks run in the order rendering applies them:
 the root's allowed include paths, then its excluded include paths, then the maximum include depth, then unknown and
 `cannotBeIncluded()` segments, so each request gets the error it got before.
 
 Rendering keeps its own per-resource check. It covers what can't be known without
-an object: a `cannotBeIncluded()` or `hidden()` predicate, a serializer that is
-not an `AbstractResource`, and each member of a polymorphic relation, which must
-itself have the next segment. Custom actions and atomic operations are not checked
+an object: a `cannotBeIncluded()` or `hidden()` predicate and a serializer that is
+not an `AbstractResource`. A relation an object's own type declares but hides from
+it by a predicate is still a `400`, even when another type of the union shows it. Custom actions and atomic operations are not checked
 up front.
 
 ## Spec errors

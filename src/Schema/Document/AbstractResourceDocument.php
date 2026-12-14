@@ -153,6 +153,19 @@ abstract class AbstractResourceDocument implements ResourceDocumentInterface
     }
 
     /**
+     * The serializers of every type a mixed primary's members may have, or `null` for
+     * a primary of one type.
+     *
+     * @internal
+     *
+     * @return (\Closure(): list<SerializerInterface>)|null
+     */
+    protected static function unionMembers(SerializerInterface $primary): ?\Closure
+    {
+        return $primary instanceof PolymorphicSerializer ? static fn(): array => $primary->members() : null;
+    }
+
+    /**
      * The type of the primary data, so a decorated primary serializer still finds its
      * Resource: read off the single resource or the first member of a collection held in
      * an array, else the type dispatch recorded from the operation, which an empty or

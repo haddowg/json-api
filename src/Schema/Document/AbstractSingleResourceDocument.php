@@ -47,6 +47,7 @@ abstract class AbstractSingleResourceDocument extends AbstractResourceDocument
             $transformation->scopes,
             $transformation->resolver,
         );
+        $resourceTransformation->unionMembers = self::unionMembers($this->getResource());
         $data = new SingleResourceData();
 
         $resourceObject = $transformer->transformToResourceObject($resourceTransformation, $data);

@@ -8,9 +8,11 @@ use haddowg\JsonApi\Exception\InclusionNotAllowed;
 use haddowg\JsonApi\Exception\InclusionUnrecognized;
 use haddowg\JsonApi\Exception\RelationshipNotExists;
 use haddowg\JsonApi\OpenApi\OperationReference;
+use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\Field\Internal\KeyTrim;
 use haddowg\JsonApi\Resource\Internal\NestedFieldsetAttribute;
 use haddowg\JsonApi\Resource\Internal\NonSparseMember;
+use haddowg\JsonApi\Resource\Internal\RegisteredResource;
 use haddowg\JsonApi\Resource\NestedFieldsets;
 use haddowg\JsonApi\Resource\SerializerResolverAwareInterface;
 use haddowg\JsonApi\Schema\Data\DataInterface;
@@ -396,13 +398,22 @@ final class ResourceTransformer
     {
         $requestedRelationships = $transformation->request->getIncludedRelationships($transformation->basePath);
 
-        $nonExistentRelationships = \array_diff($requestedRelationships, \array_keys($relationships));
+        $nonExistentRelationships = \array_values(\array_diff($requestedRelationships, \array_keys($relationships)));
+        if ($nonExistentRelationships !== [] && $transformation->unionMembers !== null) {
+            $members = ($transformation->unionMembers)();
+            $nonExistentRelationships = IncludePathGuard::unrecognizedInUnion(
+                $nonExistentRelationships,
+                $transformation->request,
+                $this->ownResource($transformation, $members),
+                $transformation->resourceType,
+                $members,
+            );
+        }
         if ($nonExistentRelationships !== []) {
-            foreach ($nonExistentRelationships as $key => $relationship) {
-                $nonExistentRelationships[$key] = $this->prefixBasePath($transformation->basePath, $relationship);
-            }
-
-            throw new InclusionUnrecognized(\array_values($nonExistentRelationships));
+            throw new InclusionUnrecognized(\array_map(
+                fn(string $name): string => $this->prefixBasePath($transformation->basePath, $name),
+                $nonExistentRelationships,
+            ));
         }
 
         // A requested relationship that exists but has opted out of inclusion
@@ -445,6 +456,25 @@ final class ResourceTransformer
         }
 
         return \array_flip($defaults);
+    }
+
+    /**
+     * The Resource of the object being rendered: the union member of its type, else the
+     * Resource its serializer was registered with.
+     *
+     * @param list<SerializerInterface> $members
+     */
+    private function ownResource(ResourceTransformation $transformation, array $members): ?AbstractResource
+    {
+        foreach ($members as $member) {
+            if ($member instanceof AbstractResource && $member::$type === $transformation->resourceType) {
+                return $member;
+            }
+        }
+
+        return $transformation->resource === null
+            ? null
+            : RegisteredResource::of($transformation->resource, $transformation->resourceType, $transformation->resolver);
     }
 
     private function prefixBasePath(string $basePath, string $name): string

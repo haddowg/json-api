@@ -9,6 +9,7 @@ use haddowg\JsonApi\Exception\InclusionNotAllowed;
 use haddowg\JsonApi\Exception\InclusionUnrecognized;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\AbstractResource;
+use haddowg\JsonApi\Resource\Field\RelationInterface;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
 use haddowg\JsonApi\Serializer\IncludeControlsInterface;
 use haddowg\JsonApi\Serializer\SerializerInterface;
@@ -111,7 +112,9 @@ final class IncludePathGuard
      * has made unconditionally non-includable ({@see InclusionNotAllowed}).
      *
      * A segment through a polymorphic relation continues into the union of its
-     * related types, so a nested segment is valid when any of them declares it.
+     * related types, so a nested segment is valid when any of them declares it. An
+     * object of a type that does not declare it renders without it
+     * ({@see unrecognizedInUnion()}).
      * The walk only judges types whose registered serializer is an
      * {@see AbstractResource} (the only kind with a relation inventory that needs
      * no domain object); below any other type it stops and leaves the path to the
@@ -130,6 +133,75 @@ final class IncludePathGuard
         SerializerResolverInterface $resolver,
     ): void {
         self::walk($request, '', $rootTypes, $resolver);
+    }
+
+    /**
+     * The names in `$missing`, requested at a base path but absent from the object being
+     * rendered there, that are still unrecognized for it. A name is forgiven when the
+     * object sits below a polymorphic relation or in a mixed primary, its own type does
+     * not declare the name, and another type of the union, `$members`, does, as
+     * {@see validateTree()} judges it. A name its own type declares but hides from this
+     * object by a per-request predicate, or an object with no Resource to judge, stays
+     * unrecognized.
+     *
+     * @param list<string>              $missing
+     * @param list<SerializerInterface> $members the serializers of every type the object may have
+     *
+     * @return list<string>
+     */
+    public static function unrecognizedInUnion(
+        array $missing,
+        JsonApiRequestInterface $request,
+        ?AbstractResource $own,
+        string $ownType,
+        array $members,
+    ): array {
+        if ($own === null || $members === []) {
+            return $missing;
+        }
+
+        return \array_values(\array_filter(
+            $missing,
+            static function (string $name) use ($request, $own, $ownType, $members): bool {
+                if (self::declaredRelation($own, $ownType, $name, $request) !== null) {
+                    return true;
+                }
+
+                foreach ($members as $member) {
+                    if (!$member instanceof AbstractResource || $member::$type === $ownType) {
+                        continue;
+                    }
+
+                    if (self::declaredRelation($member, $member::$type, $name, $request) !== null) {
+                        return false;
+                    }
+                }
+
+                return true;
+            },
+        ));
+    }
+
+    /**
+     * The relation `$name` of `$resource`, registered as `$type`, when this request
+     * could render it, so `?include` may name it. A write-only relation never
+     * renders, so it is as unknown to `?include` as a hidden one. Mirroring
+     * {@see AbstractResource::getRelationships()}, a sparse-by-default relation
+     * renders only when `fields[type]` names it. A relation hidden only by a
+     * per-request predicate still counts, since judging that needs the object.
+     */
+    private static function declaredRelation(AbstractResource $resource, string $type, string $name, JsonApiRequestInterface $request): ?RelationInterface
+    {
+        $relation = $resource->relationNamed($name);
+        if ($relation === null || $relation->isWriteOnlyFor($request)) {
+            return null;
+        }
+
+        if ($relation->isSparseByDefault() && !\in_array($name, $request->getIncludedFields($type), true)) {
+            return null;
+        }
+
+        return $relation;
     }
 
     /**
@@ -175,16 +247,8 @@ final class IncludePathGuard
             $relatedTypes = [];
 
             foreach ($resources as $type => $resource) {
-                $relation = $resource->relationNamed($name);
-                // A write-only relation never renders, so it is as unknown to
-                // `?include` as a hidden one.
-                if ($relation === null || $relation->isWriteOnlyFor($request)) {
-                    continue;
-                }
-
-                // Mirrors AbstractResource::getRelationships(): a sparse-by-default
-                // relation renders only when `fields[type]` names it.
-                if ($relation->isSparseByDefault() && !\in_array($name, $request->getIncludedFields($type), true)) {
+                $relation = self::declaredRelation($resource, $type, $name, $request);
+                if ($relation === null) {
                     continue;
                 }
 

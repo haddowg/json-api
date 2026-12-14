@@ -8,6 +8,7 @@ use haddowg\JsonApi\OpenApi\OperationReference;
 use haddowg\JsonApi\Schema\Data\DataInterface;
 use haddowg\JsonApi\Schema\Link\Link;
 use haddowg\JsonApi\Schema\Link\RelationshipLinks;
+use haddowg\JsonApi\Serializer\PolymorphicSerializer;
 use haddowg\JsonApi\Serializer\SerializerInterface;
 use haddowg\JsonApi\Serializer\UriTypeAwareInterface;
 use haddowg\JsonApi\Transformer\RelatedOnlyType;
@@ -129,6 +130,15 @@ abstract class AbstractRelationship
      * @var list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>}>|(\Closure(): list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>}>)|null
      */
     protected array|\Closure|null $storedMembers = null;
+
+    /**
+     * The serializers of every type a polymorphic relation's related object may have,
+     * or `null` when the bound serializer says (a {@see PolymorphicSerializer}) or the
+     * relation has one type.
+     *
+     * @var (\Closure(): list<SerializerInterface>)|null
+     */
+    protected ?\Closure $unionMembers = null;
 
     /**
      * @internal
@@ -344,6 +354,24 @@ abstract class AbstractRelationship
         $this->setDataAsCallable($target, $resource);
         $this->storedIdentifier = ['type' => $type, 'id' => $id];
         $this->storedMember = $member ?? new IdentifiedMember($type, $id);
+
+        return $this;
+    }
+
+    /**
+     * Names the serializers of every type the related object may have, so an included
+     * object leaves out a requested nested relationship its own type lacks when
+     * another of them declares it.
+     *
+     * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphTo}.
+     *
+     * @param \Closure(): list<SerializerInterface> $members
+     *
+     * @return $this
+     */
+    public function setUnionMembers(\Closure $members): static
+    {
+        $this->unionMembers = $members;
 
         return $this;
     }
@@ -743,6 +771,10 @@ abstract class AbstractRelationship
         $relationshipTransformation->resourceType = '';
         $relationshipTransformation->resource = $resource ?? $this->resource;
         $relationshipTransformation->object = $object;
+        $polymorphic = $this->resource;
+        $relationshipTransformation->unionMembers = $this->unionMembers ?? (
+            $polymorphic instanceof PolymorphicSerializer ? static fn(): array => $polymorphic->members() : null
+        );
 
         $basePath = $transformation->basePath;
         $basePath .= ($basePath !== '' ? '.' : '') . $relationshipTransformation->currentRelationshipName;

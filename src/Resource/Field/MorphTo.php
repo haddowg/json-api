@@ -165,6 +165,7 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
         if (!$this->isReadableFor($model, $request, $resolver)) {
             return $this->withheld($relationship);
         }
+        $relationship->setUnionMembers(fn(): array => \haddowg\JsonApi\Serializer\PolymorphicSerializer::forRelation($this, $resolver)->members());
 
         // A polymorphic relation resolves the serializer from the related
         // object's own type, so it must read the related value. Under the
