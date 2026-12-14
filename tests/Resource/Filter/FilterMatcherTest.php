@@ -6,9 +6,14 @@ namespace haddowg\JsonApi\Tests\Resource\Filter;
 
 use haddowg\JsonApi\Exception\FilterParamUnrecognized;
 use haddowg\JsonApi\Exception\FilterValueInvalid;
+use haddowg\JsonApi\OpenApi\QueryParameterShape;
+use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Request\JsonApiRequest;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Filter\AcceptsList;
+use haddowg\JsonApi\Resource\Filter\Contains;
 use haddowg\JsonApi\Resource\Filter\DateRange;
+use haddowg\JsonApi\Resource\Filter\DescribesQueryParameter;
 use haddowg\JsonApi\Resource\Filter\FilterDirective;
 use haddowg\JsonApi\Resource\Filter\FilterFamily;
 use haddowg\JsonApi\Resource\Filter\FilterInterface;
@@ -16,7 +21,16 @@ use haddowg\JsonApi\Resource\Filter\FilterMatcher;
 use haddowg\JsonApi\Resource\Filter\ListValue;
 use haddowg\JsonApi\Resource\Filter\Range;
 use haddowg\JsonApi\Resource\Filter\Where;
+use haddowg\JsonApi\Resource\Filter\WhereAll;
+use haddowg\JsonApi\Resource\Filter\WhereAny;
+use haddowg\JsonApi\Resource\Filter\WhereIdIn;
 use haddowg\JsonApi\Resource\Filter\WhereIn;
+use haddowg\JsonApi\Resource\Filter\WhereMorph;
+use haddowg\JsonApi\Resource\Filter\WhereNotIn;
+use haddowg\JsonApi\Resource\Filter\WhereNull;
+use haddowg\JsonApi\Resource\Filter\WhereSet;
+use haddowg\JsonApi\Resource\Filter\WhereThrough;
+use haddowg\JsonApi\Resource\Filter\WhereThroughIn;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +41,7 @@ use PHPUnit\Framework\TestCase;
  * @internal
  */
 #[CoversClass(FilterMatcher::class)]
+#[CoversClass(FilterDirective::class)]
 #[CoversClass(FilterFamily::class)]
 #[CoversClass(ListValue::class)]
 #[CoversClass(Range::class)]
@@ -299,6 +314,157 @@ final class FilterMatcherTest extends TestCase
 
         self::assertEquals(ListValue::delimited('|'), $filter->listValue());
         self::assertSame(['a,b', 'c'], FilterMatcher::directives(['regions' => 'a,b|c'], [$filter])[0]->value);
+    }
+
+    /**
+     * @return iterable<string, array{FilterInterface}>
+     */
+    public static function singleValueFilters(): iterable
+    {
+        yield 'a where' => [Where::make('channel')->build()];
+        yield 'a contains' => [Contains::make('channel')->build()];
+        yield 'a where through a relation' => [Where::make('channel', 'name')->through('owner')->build()];
+        yield 'a traversal' => [WhereThrough::make('channel', 'owner.name')->build()];
+        yield 'a presence filter' => [WhereNull::make('channel')];
+        yield 'a fixed where' => [Where::make('channel')->fixed('email')->build()];
+        yield 'a fanning group' => [WhereAny::make('channel', Contains::make('name'), Contains::make('email'))->build()];
+        yield 'a group with one single-value child' => [WhereAll::make('channel', WhereIn::make('name'), Where::make('email'))->build()];
+        yield 'an all-fixed group' => [WhereAll::make('channel', Where::make('active')->fixed(true))->build()];
+        yield 'a custom filter describing a single value' => [new class implements DescribesQueryParameter {
+            public function key(): string
+            {
+                return 'channel';
+            }
+
+            public function constraints(): array
+            {
+                return [];
+            }
+
+            public function describeQueryParameter(Schema $valueSchema): QueryParameterShape
+            {
+                return new QueryParameterShape($valueSchema->withType('string'));
+            }
+        }];
+        yield 'a custom filter' => [new class implements FilterInterface {
+            public function key(): string
+            {
+                return 'channel';
+            }
+
+            public function constraints(): array
+            {
+                return [];
+            }
+        }];
+    }
+
+    #[Test]
+    #[DataProvider('singleValueFilters')]
+    public function aFilterTakingASingleValueRefusesAList(FilterInterface $filter): void
+    {
+        self::assertFalse(FilterDirective::takesList($filter));
+        self::assertSame('email', FilterMatcher::directives(['channel' => 'email'], [$filter])[0]->value);
+
+        foreach ([['email'], ['email', 'sms']] as $value) {
+            try {
+                FilterMatcher::directives(['channel' => $value], [$filter]);
+                self::fail('A list sent to a filter taking a single value must be refused.');
+            } catch (FilterValueInvalid $e) {
+                $errors = $e->getErrors();
+                self::assertCount(1, $errors);
+                self::assertSame(400, $e->getCode());
+                self::assertSame('FILTER_VALUE_INVALID', $errors[0]->code);
+                self::assertSame('filter[channel]', $errors[0]->source?->parameter);
+                self::assertSame('filter[channel] takes a single value.', $errors[0]->detail);
+            }
+        }
+    }
+
+    #[Test]
+    public function aFilterTakingASingleValueKeepsAKeyedValueAsRequested(): void
+    {
+        $filter = Where::make('channel')->build();
+
+        self::assertSame(['x' => 'email'], FilterMatcher::directives(['channel' => ['x' => 'email']], [$filter])[0]->value);
+    }
+
+    /**
+     * @return iterable<string, array{FilterInterface}>
+     */
+    public static function listTakingFilters(): iterable
+    {
+        yield 'a where in' => [WhereIn::make('channel')->build()];
+        yield 'a where not in' => [WhereNotIn::make('channel')->build()];
+        yield 'a where id in' => [WhereIdIn::make('channel')->build()];
+        yield 'a declared list' => [WhereIn::make('channel')->acceptsList()->build()];
+        yield 'a set' => [WhereSet::make('channel')->build()];
+        yield 'a traversal set' => [WhereThroughIn::make('channel', 'owner.name')->acceptsList()->build()];
+        yield 'a group of set filters' => [WhereAny::make('channel', WhereIn::make('name'), WhereIn::make('email'))->build()];
+        yield 'a group of a set filter and a fixed one' => [WhereAll::make('channel', WhereIn::make('name'), Where::make('active')->fixed(true))->build()];
+        yield 'a custom filter declaring a list' => [new class implements AcceptsList {
+            public function key(): string
+            {
+                return 'channel';
+            }
+
+            public function constraints(): array
+            {
+                return [];
+            }
+
+            public function listValue(): ListValue
+            {
+                return ListValue::arrayOnly();
+            }
+        }];
+        yield 'a custom filter describing its parameter' => [new class implements DescribesQueryParameter {
+            public function key(): string
+            {
+                return 'channel';
+            }
+
+            public function constraints(): array
+            {
+                return [];
+            }
+
+            public function describeQueryParameter(Schema $valueSchema): QueryParameterShape
+            {
+                return QueryParameterShape::delimitedList(',', $valueSchema);
+            }
+        }];
+    }
+
+    #[Test]
+    #[DataProvider('listTakingFilters')]
+    public function aFilterTakingAListKeepsTheArrayForm(FilterInterface $filter): void
+    {
+        self::assertTrue(FilterDirective::takesList($filter));
+        self::assertSame(['email', 'sms'], FilterMatcher::directives(['channel' => ['email', 'sms']], [$filter])[0]->value);
+    }
+
+    #[Test]
+    public function aFilterDescribingAnObjectReadsItsOwnValue(): void
+    {
+        self::assertTrue(FilterDirective::takesList(WhereMorph::make('subject')->build()));
+        self::assertTrue(FilterDirective::takesList(Range::make('score')->build()));
+        self::assertTrue(FilterDirective::takesList(new class implements DescribesQueryParameter {
+            public function key(): string
+            {
+                return 'near';
+            }
+
+            public function constraints(): array
+            {
+                return [];
+            }
+
+            public function describeQueryParameter(Schema $valueSchema): QueryParameterShape
+            {
+                return new QueryParameterShape(Schema::ofType('object'));
+            }
+        }));
     }
 
     #[Test]

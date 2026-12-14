@@ -1339,6 +1339,31 @@ A custom filter declares a list by implementing
 [`AcceptsList`](../src/Resource/Filter/AcceptsList.php), whose `listValue()` returns
 `ListValue::delimited()`, `ListValue::arrayOnly()` or `null`.
 
+### A filter that takes a single value
+
+Every other filter takes one value, and the array form is refused rather than compared
+against the column. `filter[channel][]=email` on a `Where::make('channel')` is a `400`
+`FILTER_VALUE_INVALID` at `filter[channel]`, with the detail `filter[channel] takes a
+single value.`, where it would otherwise have matched nothing.
+[`FilterMatcher::directives()`](#matching-requested-filters-filtermatcher) makes the check
+through `FilterDirective::for()`, so every adapter refuses the same values, and
+`FilterDirective::takesList($filter)` tells you which filters read the array form:
+
+- a filter that declares a list with `acceptsList()` or `AcceptsList`, and `WhereSet`;
+- the set filters `WhereIn`, `WhereNotIn`, `WhereIdIn` and `WhereIdNotIn`, which read
+  both forms with or without `acceptsList()`;
+- a filter that describes its own parameter with
+  [`DescribesQueryParameter`](#structured-parameters-describesqueryparameter), unless the
+  shape it describes is a single value (no `style`, and a `type` that is neither `array`
+  nor `object`). A `Range`, a `WhereMorph` and a custom filter documenting an object or a
+  list read their value themselves;
+- a [group](#filter-groups-whereall--whereany) whose children that read the value all do.
+
+Only a list is refused. An object keyed by name, such as a range's `filter[price][min]=5`
+or a custom filter's `filter[near][lat]=…`, still reaches the filter as sent. A
+presence-triggered filter ignores its value, but it refuses a list all the same, because
+its parameter documents a single value.
+
 ### Mapping a requested list: `deserializeUsing()`
 
 A `WhereIn` or `WhereNotIn` can take values a client knows by one name and compare the
@@ -1444,7 +1469,9 @@ key meets the declared vocabulary, shared with
   family, or `null`.
 - `directives($requested, $filters, $request)` returns one `FilterDirective` per
   requested key, in request order, carrying the matched filter and its value, read as a
-  list when the filter accepts one. An unknown key is a `400` `FilterParamUnrecognized`.
+  list when the filter accepts one. An unknown key is a `400` `FilterParamUnrecognized`,
+  and a list sent to a filter that [takes a single value](#a-filter-that-takes-a-single-value)
+  a `400` `FilterValueInvalid`.
 - `merge(...$vocabularies)` merges vocabularies, a later filter replacing an earlier
   one with the same key while a family and an exact filter of the same key both stay.
 
@@ -1461,7 +1488,9 @@ the boolean algebra is assembled.
 Two properties make groups expressive:
 
 - The group **passes its own request value to every child**. So a group of
-  value-carrying children fans one value across columns.
+  value-carrying children fans one value across columns. A group takes the array form
+  `filter[<key>][]=…` only when every child that reads the value takes a list, so a
+  group fanning over `Contains` children refuses one with a `400`.
 - A child's own `key()` is **ignored as a request parameter** (only the group's
   key is a `filter[...]`), but still drives the child's **column** — so
   `Contains::make('name')` filters column `name` whatever the group key is.
@@ -1589,6 +1618,11 @@ final readonly class WithinRadius implements FilterInterface
     }
 }
 ```
+
+A custom filter takes a single value unless it implements `AcceptsList`, or
+`DescribesQueryParameter` with an object or list shape, so `filter[near][]=…` is a `400`
+before your handler sees it. An object value keyed by name, such as
+`filter[near][lat]=…&filter[near][lng]=…`, still reaches it as sent.
 
 List it in a Resource's `filters()` like any built-in. For it to *do* anything,
 a handler must recognise it — the reference `ArrayFilterHandler` doesn't, so the
