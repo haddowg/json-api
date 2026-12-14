@@ -209,7 +209,7 @@ final class RenderedMeta
         }
         // Identifier meta a relation's resolver supplies with no declared members stays open.
         if (!$declared->isEmpty()) {
-            $violations = [...$violations, ...$declared->violations($outer)];
+            $violations = [...$violations, ...$declared->violations($outer, responseOnly: true)];
         }
 
         return $violations;

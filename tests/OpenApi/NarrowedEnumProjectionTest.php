@@ -79,7 +79,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function aSubsetNarrowsTheReferenceInDeclaredOrder(): void
     {
-        $field = Str::make('status')->in([Status::Published, Status::Draft])->required()->build();
+        $field = Str::make('status')->in([Status::Published, Status::Draft])->required()->guaranteed()->build();
 
         $expected = ['type' => 'string', 'enum' => ['published', 'draft'], 'allOf' => [['$ref' => self::STATUS]]];
         self::assertSame($expected, $this->project($field, RepresentationContext::Create));
@@ -120,7 +120,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function anUpdateOnlySubsetNarrowsOnlyTheUpdate(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->enum(Status::class)
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived]))
             ->build();
@@ -136,7 +136,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function aCreateOnlySubsetNarrowsOnlyTheCreate(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->enum(Status::class)
             ->onCreate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Draft]))
             ->build();
@@ -152,7 +152,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function aScopedSubsetDeclaredBeforeTheEnumStillNarrows(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived, Status::Draft]))
             ->enum(Status::class)
             ->build();
@@ -164,7 +164,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function twoSubsetsNarrowToTheValuesBothAllow(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->in([Status::Published, Status::Draft])
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Draft, Status::Archived]))
             ->build();
@@ -176,7 +176,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function withoutACollectorTheSubsetStaysInline(): void
     {
-        $field = Str::make('status')->in([Status::Published, Status::Draft])->required()->build();
+        $field = Str::make('status')->in([Status::Published, Status::Draft])->required()->guaranteed()->build();
 
         $schema = $this->project($field, RepresentationContext::Create, null);
 
@@ -190,11 +190,11 @@ final class NarrowedEnumProjectionTest extends TestCase
      */
     public static function updateSubsetInEitherOrder(): iterable
     {
-        yield 'enum first' => [Str::make('status')->required()
+        yield 'enum first' => [Str::make('status')->required()->guaranteed()
             ->enum(Status::class)
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived, Status::Draft]))
             ->build()];
-        yield 'subset first' => [Str::make('status')->required()
+        yield 'subset first' => [Str::make('status')->required()->guaranteed()
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived, Status::Draft]))
             ->enum(Status::class)
             ->build()];
@@ -236,11 +236,11 @@ final class NarrowedEnumProjectionTest extends TestCase
      */
     public static function twoSubsetsInEitherOrder(): iterable
     {
-        yield 'wider first' => [Str::make('status')->required()
+        yield 'wider first' => [Str::make('status')->required()->guaranteed()
             ->in([Status::Published, Status::Draft])
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Draft, Status::Archived]))
             ->build()];
-        yield 'update first' => [Str::make('status')->required()
+        yield 'update first' => [Str::make('status')->required()->guaranteed()
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Draft, Status::Archived]))
             ->in([Status::Published, Status::Draft])
             ->build()];
@@ -262,7 +262,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function anInlineIntersectionDropsDescriptionsItNoLongerCarries(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->in([Status::Draft, Status::Archived])
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in([Status::Archived]))
             ->build();
@@ -277,7 +277,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     public function aPlainInAfterAnEnumNarrowsTheReferenceAndCountsAsNarrowing(): void
     {
         $collector = new EnumComponentCollector();
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->enum(Status::class)
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->in(['archived', 'draft']))
             ->build();
@@ -365,8 +365,8 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function theFirstEnumOwnsTheReferenceAsItIsTheOneAWriteHydratesTo(): void
     {
-        $statusFirst = Str::make('status')->enum(Status::class)->enum(Visibility::class)->required()->build();
-        $visibilityFirst = Str::make('status')->enum(Visibility::class)->enum(Status::class)->required()->build();
+        $statusFirst = Str::make('status')->enum(Status::class)->enum(Visibility::class)->required()->guaranteed()->build();
+        $visibilityFirst = Str::make('status')->enum(Visibility::class)->enum(Status::class)->required()->guaranteed()->build();
 
         self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => self::STATUS]]], $this->project($statusFirst, RepresentationContext::Create));
         self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($visibilityFirst, RepresentationContext::Create));
@@ -384,12 +384,12 @@ final class NarrowedEnumProjectionTest extends TestCase
     public static function sequentiallyInEitherOrder(): iterable
     {
         yield 'sequentially first' => [
-            Str::make('status')->required()->sequentially(self::visibility())->enum(Status::class)->build(),
+            Str::make('status')->required()->guaranteed()->sequentially(self::visibility())->enum(Status::class)->build(),
             'Visibility',
             Visibility::Published,
         ];
         yield 'enum first' => [
-            Str::make('status')->required()->enum(Status::class)->sequentially(self::visibility())->build(),
+            Str::make('status')->required()->guaranteed()->enum(Status::class)->sequentially(self::visibility())->build(),
             'Status',
             Status::Published,
         ];
@@ -415,7 +415,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function anEnumOnlyInsideSequentiallyHydratesItsCase(): void
     {
-        $field = Str::make('status')->required()->sequentially(self::visibility())->build();
+        $field = Str::make('status')->required()->guaranteed()->sequentially(self::visibility())->build();
 
         self::assertSame(['type' => 'string', 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Create));
         self::assertSame(['status' => Visibility::Hidden], $this->hydrate($field, 'hidden', true));
@@ -424,7 +424,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function aCreateOnlySequentiallyEnumOwnsOnlyTheCreate(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->onCreate(static fn(StrBuilder $field): StrBuilder => $field->sequentially(self::visibility()))
             ->enum(Status::class)
             ->build();
@@ -440,7 +440,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function anUpdateOnlySequentiallyEnumOwnsOnlyTheUpdate(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->sequentially(self::visibility()))
             ->enum(Status::class)
             ->build();
@@ -456,7 +456,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function anInScopedInsideSequentiallyOwnsOnlyItsWrite(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->sequentially(new In(['published', 'hidden'], Context::onlyUpdate(), Visibility::class))
             ->enum(Status::class)
             ->build();
@@ -469,14 +469,16 @@ final class NarrowedEnumProjectionTest extends TestCase
     }
 
     #[Test]
-    public function aFieldOnlyCreateSetsReadsTheEnumItsCreateHydratesTo(): void
+    public function aFieldOnlyCreateSetsReadsItsFullEnum(): void
     {
-        $field = Str::make('status')->required()->readOnlyOnUpdate()
+        $field = Str::make('status')->required()->guaranteed()->readOnlyOnUpdate()
             ->onCreate(static fn(StrBuilder $field): StrBuilder => $field->sequentially(self::visibility()))
             ->enum(Status::class)
             ->build();
 
-        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Read));
+        // The create-only subset says what a create accepts; the server may render any case.
+        self::assertSame(self::STATUS_REF, $this->project($field, RepresentationContext::Read));
+        self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => '#/components/schemas/Visibility']]], $this->project($field, RepresentationContext::Create));
         self::assertSame(['status' => Visibility::Published], $this->hydrate($field, 'published', true));
     }
 
@@ -484,7 +486,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     public function aNestedChildsSequentiallyEnumOwnsItsSchemaAndHydration(): void
     {
         $field = Map::make('review')->fields(
-            Str::make('status')->required()->sequentially(self::visibility())->enum(Status::class),
+            Str::make('status')->required()->guaranteed()->sequentially(self::visibility())->enum(Status::class),
         )->build();
 
         foreach ([RepresentationContext::Create, RepresentationContext::Update] as $context) {
@@ -527,7 +529,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     #[Test]
     public function aScopedEnumOverAnotherEnumNarrowsOnlyItsWrite(): void
     {
-        $field = Str::make('status')->required()
+        $field = Str::make('status')->required()->guaranteed()
             ->enum(Status::class)
             ->onUpdate(static fn(StrBuilder $field): StrBuilder => $field->enum(Visibility::class))
             ->build();
@@ -541,8 +543,8 @@ final class NarrowedEnumProjectionTest extends TestCase
     public function plainValuesCoveringTheWholeEnumKeepTheBareReference(): void
     {
         $collector = new EnumComponentCollector();
-        $before = Str::make('status')->in(['archived', 'zzz', 'draft', 'published'])->enum(Status::class)->required()->build();
-        $after = Str::make('status')->enum(Status::class)->in(['archived', 'zzz', 'draft', 'published'])->required()->build();
+        $before = Str::make('status')->in(['archived', 'zzz', 'draft', 'published'])->enum(Status::class)->required()->guaranteed()->build();
+        $after = Str::make('status')->enum(Status::class)->in(['archived', 'zzz', 'draft', 'published'])->required()->guaranteed()->build();
 
         self::assertSame(self::STATUS_REF, $this->project($before, RepresentationContext::Create, $collector));
         self::assertSame(self::STATUS_REF, $this->project($after, RepresentationContext::Create, $collector));
@@ -562,7 +564,7 @@ final class NarrowedEnumProjectionTest extends TestCase
         }
         self::assertIsArray($parameter);
         self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => self::STATUS]]], $parameter['schema'] ?? null);
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($document, 'info', 'x-generator'));
     }
 
     #[Test]
@@ -571,7 +573,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     {
         $document = $this->document([], $field);
 
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($document, 'info', 'x-generator'));
         self::assertSame([$value], self::node($document, 'components', 'schemas', 'WidgetsCreateAttributes', 'properties', 'stage', 'enum'));
         self::assertArrayNotHasKey('Visibility', self::node($document, 'components', 'schemas'));
     }
@@ -592,7 +594,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     public function aStructuredListElementsChildNarrows(): void
     {
         $collector = new EnumComponentCollector();
-        $field = ArrayList::make('history')->of(Obj::make('entry')->fields(Str::make('status')->in([Status::Draft])->required()))->build();
+        $field = ArrayList::make('history')->of(Obj::make('entry')->fields(Str::make('status')->in([Status::Draft])->required()->guaranteed()))->build();
 
         $items = $this->project($field, RepresentationContext::Create, $collector)['items'] ?? null;
         self::assertIsArray($items);
@@ -604,8 +606,8 @@ final class NarrowedEnumProjectionTest extends TestCase
     public function anObjectChildAndAOneOfMemberNarrow(): void
     {
         $collector = new EnumComponentCollector();
-        $object = Obj::make('review')->fields(Str::make('status')->in([Status::Archived])->required())->build();
-        $oneOf = OneOf::make('block')->discriminator('kind')->variant('note', Str::make('status')->in([Status::Published])->required())->build();
+        $object = Obj::make('review')->fields(Str::make('status')->in([Status::Archived])->required()->guaranteed())->build();
+        $oneOf = OneOf::make('block')->discriminator('kind')->variant('note', Str::make('status')->in([Status::Published])->required()->guaranteed())->build();
 
         $narrowed = static fn(string $value): array => ['type' => 'string', 'enum' => [$value], 'allOf' => [['$ref' => self::STATUS]]];
         self::assertSame($narrowed('archived'), self::node($this->project($object, RepresentationContext::Create, $collector), 'properties', 'status'));
@@ -630,7 +632,7 @@ final class NarrowedEnumProjectionTest extends TestCase
         self::assertIsArray($parameter);
         self::assertSame(['type' => 'string', 'enum' => ['draft'], 'allOf' => [['$ref' => self::STATUS]]], $parameter['schema'] ?? null);
         self::assertSame(self::WHOLE_STATUS['enum'], self::node($document, 'components', 'schemas', 'Status', 'enum'));
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($document, 'info', 'x-generator'));
     }
 
     #[Test]
@@ -639,7 +641,7 @@ final class NarrowedEnumProjectionTest extends TestCase
         $narrowed = $this->document([], Str::make('stage')->in([Status::Draft])->build());
         $whole = $this->document([], Str::make('stage')->in([Status::Archived, Status::Published, Status::Draft])->build());
 
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($narrowed, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($narrowed, 'info', 'x-generator'));
         self::assertSame(['contract' => GeneratorContract::BASELINE], self::node($whole, 'info', 'x-generator'));
         self::assertLessThanOrEqual(GeneratorContract::CONTRACT, GeneratorContract::NARROWED_ENUMS);
     }

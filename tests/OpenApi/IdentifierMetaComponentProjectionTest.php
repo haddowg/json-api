@@ -149,8 +149,8 @@ final class IdentifierMetaComponentProjectionTest extends TestCase
     {
         $stamp = fn(AbstractRelationValue $relation): mixed => self::at($this->document($relation), 'info', 'x-generator', 'contract');
 
-        self::assertSame(GeneratorContract::REQUIRED_IDENTIFIER_META, $stamp(BelongsTo::make('author', 'people')->identifierMeta(static fn(): array => [], [Str::make('role')->required()])->build()));
-        self::assertSame(GeneratorContract::NAMED_IDENTIFIER_META, $stamp(BelongsTo::make('author', 'people')->identifierMeta(static fn(): array => [], [Str::make('role')], component: 'AuthorRoleMeta')->build()));
+        self::assertSame(\max(GeneratorContract::BASELINE, GeneratorContract::REQUIRED_IDENTIFIER_META), $stamp(BelongsTo::make('author', 'people')->identifierMeta(static fn(): array => [], [Str::make('role')->required()])->build()));
+        self::assertSame(\max(GeneratorContract::BASELINE, GeneratorContract::NAMED_IDENTIFIER_META), $stamp(BelongsTo::make('author', 'people')->identifierMeta(static fn(): array => [], [Str::make('role')], component: 'AuthorRoleMeta')->build()));
         self::assertSame(GeneratorContract::BASELINE, $stamp(BelongsTo::make('author', 'people')->identifierMeta(static fn(): array => [], [Str::make('role')])->build()));
     }
 

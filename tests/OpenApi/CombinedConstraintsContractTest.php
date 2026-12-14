@@ -71,7 +71,7 @@ final class CombinedConstraintsContractTest extends TestCase
     #[DataProvider('combining')]
     public function aValueCombiningRepeatedConstraintsRaisesTheContract(FieldInterface $field): void
     {
-        self::assertSame(GeneratorContract::COMBINED_CONSTRAINTS, $this->contract([$field]));
+        self::assertSame(\max(GeneratorContract::BASELINE, GeneratorContract::COMBINED_CONSTRAINTS), $this->contract([$field]));
     }
 
     /**
@@ -105,7 +105,7 @@ final class CombinedConstraintsContractTest extends TestCase
     {
         $filter = Where::make('code')->constrain(new Pattern('^a'))->constrain(new Pattern('z$'))->build();
 
-        self::assertSame(GeneratorContract::COMBINED_CONSTRAINTS, $this->contract([], [$filter]));
+        self::assertSame(\max(GeneratorContract::BASELINE, GeneratorContract::COMBINED_CONSTRAINTS), $this->contract([], [$filter]));
     }
 
     /**

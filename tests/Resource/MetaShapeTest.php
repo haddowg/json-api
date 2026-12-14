@@ -203,7 +203,7 @@ final class MetaShapeTest extends TestCase
 
         self::assertSame([], $shape->violations(['unread' => 1, 'note' => 'x']));
         self::assertSame(['the required member "unread" is missing'], $shape->violations([]));
-        self::assertSame(['the member "unread" is string, not integer', 'the member "extra" is not declared'], $shape->violations(['unread' => 'one', 'extra' => true]));
+        self::assertSame(['the member "unread" is string, not integer or null', 'the member "extra" is not declared'], $shape->violations(['unread' => 'one', 'extra' => true]));
         self::assertSame([], $shape->violations(['unread' => 1, 'page' => []], ['page']));
     }
 

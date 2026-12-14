@@ -120,7 +120,7 @@ final class NamedComponentProjectionTest extends TestCase
     public function aWriteIdenticalToTheReadShareTheBareName(): void
     {
         // A create requires what a response always renders; an update merges, so requires nothing.
-        $field = Map::make('address')->fields(Str::make('city')->required())->component('Address')->build();
+        $field = Map::make('address')->fields(Str::make('city')->required()->guaranteed())->component('Address')->build();
         $document = $this->project([$field]);
 
         self::assertArrayNotHasKey('AddressCreate', $this->components($document));
@@ -144,7 +144,7 @@ final class NamedComponentProjectionTest extends TestCase
     {
         $document = $this->project([
             ArrayList::make('values')->of(Union::of(Str::make(), Decimal::make(), Boolean::make())->component('Scalar'))->build(),
-            ArrayList::make('entries')->of(Obj::make('entry')->fields(Str::make('key')->required())->component('Entry'))->build(),
+            ArrayList::make('entries')->of(Obj::make('entry')->fields(Str::make('key')->required()->guaranteed())->component('Entry'))->build(),
             Union::make('one')->of(Str::make(), Decimal::make(), Boolean::make())->component('Scalar')->build(),
         ]);
 
@@ -159,11 +159,11 @@ final class NamedComponentProjectionTest extends TestCase
     #[Test]
     public function namedShapesNestAndOneOfAndListsCanBeNamed(): void
     {
-        $point = static fn(): ObjBuilder => Obj::make('point')->fields(Integer::make('x')->required(), Integer::make('y')->required())->component('Point');
+        $point = static fn(): ObjBuilder => Obj::make('point')->fields(Integer::make('x')->required()->guaranteed(), Integer::make('y')->required()->guaranteed())->component('Point');
         $document = $this->project([
             OneOf::make('shape')
                 ->variant('circle', $point(), Integer::make('radius')->required())
-                ->variant('line', $point(), Obj::make('to')->fields(Integer::make('x')->required(), Integer::make('y')->required())->component('Point')->required())
+                ->variant('line', $point(), Obj::make('to')->fields(Integer::make('x')->required()->guaranteed(), Integer::make('y')->required()->guaranteed())->component('Point')->required())
                 ->component('Shape')
                 ->build(),
             ArrayList::make('tags')->of('string')->maxItems(5)->component('TagList')->build(),

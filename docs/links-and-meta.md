@@ -96,6 +96,10 @@ The rules:
 - A member declared `required()` is in every such document, so `meta` is required; any other
   is optional. Each member's `example()` feeds the operation's example, and a required member
   without one drops it.
+- No client writes a document's `meta`, so a member declared `required()` is present and never
+  `null` on read, unless it also declares `nullable()`. Any other member reads as nullable
+  unless it is `guaranteed()` or its `extractUsing()` hook declares a return type without
+  `null`.
 - The OpenAPI projection calls `documentMeta()` once per operation the type exposes, with no
   request, so its result must not depend on one.
 - A related endpoint serving the type uses its `FetchCollection` members for a to-many and its

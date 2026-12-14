@@ -346,23 +346,28 @@ two helpers never conflict because they act in different phases.
 
 ### Null on read: `guaranteed()`
 
-A response can carry `null` for a field no write had to fill: an optional member a
-create left out is stored as `null` and rendered as `null`. So the OpenAPI read schema
-types an attribute without `null` only when the server guarantees a value:
+The OpenAPI read schema types an attribute without `null` only when the server
+guarantees a value:
 
-- every create must supply it: `required()` or `requiredOnCreate()`, on a field a create
-  can write (a write that declares `nullable()` still lets `null` in);
 - a `serializeUsing()` / `extractUsing()` / `computedUsing()` closure produces it and
   declares a return type without `null` (`fn($model): int => …`). An untyped closure
   could return anything, so it counts as nullable;
 - the author asserts it with `guaranteed()`.
 
-Everything else admits `null` on read, including a read-only field and a value
+On a field no client write can set, `required()` counts as that promise too: a read-only
+field, a member of a read-only or computed value, and a member of a document's or a
+linkage identifier's `meta` read without `null` when declared `required()`.
+
+Everything else admits `null` on read, including a `required()` field a client can write,
+a read-only field that isn't `required()`, and a value
 [flattened through `on()`](#flattened-related-attributes-on) (any hop in the chain may be
-null). Core can't see a column default, a `fillUsing()` that supplies one, or a timestamp
-the server always sets, so declare those:
+null). A write's rules describe what a client may send, not what the server renders: a
+create had to send a value, but a later migration, a server-side change or a row written
+outside the API can still leave it `null`. Core can't see a column default, a
+`fillUsing()` that supplies one, or a timestamp the server always sets, so declare those:
 
 ```php
+Str::make('title')->required()->guaranteed(),
 DateTime::make('createdAt')->readOnly()->guaranteed(),
 Str::make('status')->guaranteed(),  // the entity defaults it to 'draft'
 ```
@@ -386,8 +391,8 @@ Obj::make('changes')->readOnly()->fields(
 ```
 
 A member is written only by the writes that can set every value around it, so a member
-of an `Obj` declared `readOnlyOnUpdate()` takes its read constraints and its `null` from
-the create alone.
+of an `Obj` declared `readOnlyOnUpdate()` takes its read `null` from the create alone. Its
+read constraints are still only those that apply on both writes.
 
 A [named shape](field-types.md) is one component for every field using it, so inside one
 a `guaranteed()->nullable()` member admits `null` on read whichever field uses it.

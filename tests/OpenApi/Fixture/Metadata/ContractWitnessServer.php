@@ -417,10 +417,10 @@ final class ContractWitnessServer
                 Time::make('embargoLifts')->build(),
                 Email::make('editorEmail')->build(),
                 Url::make('canonicalUrl')->build(),
-                // Constraint contexts: a create-only bound narrows only the create body, an
-                // update can also write it so the read schema drops it; a field only a
-                // create can write keeps its create-only bound on read; a conditional
-                // `nullable()` widens every schema; an either-family IP carries no format.
+                // Constraint contexts: a create-only bound narrows only the create body, and
+                // the read schema drops it even on a field only a create can write; a
+                // conditional `nullable()` widens every schema; an either-family IP carries
+                // no format.
                 Str::make('excerpt')->onCreate(static function (StrBuilder $f): void {
                     $f->maxLength(280);
                 })->build(),
@@ -550,7 +550,7 @@ final class ContractWitnessServer
                 // reference, and an object whose read-only member makes its write shapes
                 // differ, so it projects a read, a create and an update component.
                 ...($namedComponents ? [
-                    self::placeholderValue('defaultValue')->required()->describedAs('The value a placeholder takes when nothing is bound.')->build(),
+                    self::placeholderValue('defaultValue')->required()->guaranteed()->describedAs('The value a placeholder takes when nothing is bound.')->build(),
                     self::placeholderValue('fallbackValue')->nullable()->build(),
                     self::reviewer('reviewedBy')->describedAs('Who reviewed the article.')->build(),
                     self::reviewer('approvedBy')->nullable()->deprecated()->build(),

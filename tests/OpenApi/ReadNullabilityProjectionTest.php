@@ -25,8 +25,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * A read schema types an attribute without `null` only when the server guarantees a
- * value: every create had to supply it, a hook typed non-null produces it, or the
- * author asserted it with `guaranteed()`.
+ * value: a hook typed non-null produces it, or the author asserted it with
+ * `guaranteed()`. What a write requires never decides it.
  */
 #[CoversClass(SchemaProjector::class)]
 #[Group('spec:document-structure')]
@@ -87,11 +87,20 @@ final class ReadNullabilityProjectionTest extends TestCase
     }
 
     #[Test]
-    public function anAttributeRequiredOnCreateIsNonNullOnRead(): void
+    public function anAttributeRequiredOnCreateStillAdmitsNullOnRead(): void
     {
-        self::assertSame('string', $this->attribute(Str::make('name')->required()->build())['type'] ?? null);
-        self::assertSame('string', $this->attribute(Str::make('handle')->requiredOnCreate()->build())['type'] ?? null);
-        self::assertSame('integer', $this->attribute(Integer::make('count')->required()->build())['type'] ?? null);
+        // A create had to send a value, but the server may still render `null`.
+        self::assertSame(['string', 'null'], $this->attribute(Str::make('name')->required()->build())['type'] ?? null);
+        self::assertSame(['string', 'null'], $this->attribute(Str::make('handle')->requiredOnCreate()->build())['type'] ?? null);
+        self::assertSame(['integer', 'null'], $this->attribute(Integer::make('count')->required()->build())['type'] ?? null);
+        self::assertSame('string', $this->attribute(Str::make('name')->required()->build(), RepresentationContext::Create)['type'] ?? null);
+    }
+
+    #[Test]
+    public function aGuaranteedAttributeRequiredOnCreateIsNonNullOnRead(): void
+    {
+        self::assertSame('string', $this->attribute(Str::make('name')->required()->guaranteed()->build())['type'] ?? null);
+        self::assertSame('integer', $this->attribute(Integer::make('count')->required()->guaranteed()->build())['type'] ?? null);
     }
 
     #[Test]
@@ -167,8 +176,8 @@ final class ReadNullabilityProjectionTest extends TestCase
     #[Test]
     public function aNestedChildFollowsTheSameRule(): void
     {
-        $field = Obj::make('contact')->required()->fields(
-            Str::make('email')->required()->build(),
+        $field = Obj::make('contact')->required()->guaranteed()->fields(
+            Str::make('email')->required()->guaranteed()->build(),
             Str::make('phone')->build(),
             Str::make('verifiedAt')->readOnly()->guaranteed()->build(),
         )->build();
@@ -181,7 +190,7 @@ final class ReadNullabilityProjectionTest extends TestCase
         self::assertSame('string', self::at($schema, 'properties', 'verifiedAt', 'type'));
 
         $map = $this->attribute(Map::make('address')->fields(
-            Str::make('street')->required()->build(),
+            Str::make('street')->required()->guaranteed()->build(),
             Str::make('city')->build(),
         )->build());
         self::assertSame(['object', 'null'], $map['type'] ?? null);
@@ -194,7 +203,7 @@ final class ReadNullabilityProjectionTest extends TestCase
     public function anOptionalUnionGainsANullBranchAndKeepsItsDiscriminator(): void
     {
         $field = OneOf::make('block')->discriminator('kind')
-            ->variant('heading', Str::make('text')->required()->build())
+            ->variant('heading', Str::make('text')->required()->guaranteed()->build())
             ->variant('image', Url::make('src')->build())
             ->build();
 
@@ -212,9 +221,11 @@ final class ReadNullabilityProjectionTest extends TestCase
     {
         // Any hop in the to-one chain can be null, which short-circuits the value.
         $required = Str::make('authorName')->on('author')->required()->build();
+        $readOnly = Str::make('editorName')->on('editor')->readOnly()->required()->build();
         $asserted = Str::make('publisherName')->on('publisher')->guaranteed()->build();
 
         self::assertSame(['string', 'null'], $this->attribute($required)['type'] ?? null);
+        self::assertSame(['string', 'null'], $this->attribute($readOnly)['type'] ?? null);
         self::assertSame('string', $this->attribute($asserted)['type'] ?? null);
     }
 
@@ -225,8 +236,8 @@ final class ReadNullabilityProjectionTest extends TestCase
         self::assertSame(['string', 'null'], $inline['type'] ?? null);
         self::assertSame(['draft', 'published', 'archived', null], $inline['enum'] ?? null);
 
-        $required = $this->attribute(Str::make('status')->enum(Status::class)->required()->build());
-        self::assertSame(['draft', 'published', 'archived'], $required['enum'] ?? null);
+        $guaranteed = $this->attribute(Str::make('status')->enum(Status::class)->required()->guaranteed()->build());
+        self::assertSame(['draft', 'published', 'archived'], $guaranteed['enum'] ?? null);
 
         $collector = new EnumComponentCollector();
         $hoisted = $this->read([Str::make('status')->enum(Status::class)->build()], $collector);

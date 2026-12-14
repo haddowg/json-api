@@ -112,10 +112,10 @@ final class SchemaProjector
      * Projects one attribute field to a JSON Schema node. `$creating` selects the
      * create (POST) or update (PATCH) constraint context; the default `false`
      * projects the update context. Inside a read projection ({@see projectAttributes()}
-     * with {@see RepresentationContext::Read}, {@see projectResourceObject()}) a value
-     * keyword is kept only when every write that can set the field enforces it (see
-     * {@see narrowingScope()}), and `null` is admitted unless the server guarantees a
-     * value (see {@see applyNullability()}).
+     * with {@see RepresentationContext::Read}, {@see projectResourceObject()}) only a
+     * constraint that applies on both writes narrows (see {@see narrowingScope()}), and
+     * `null` is admitted unless the server guarantees a value (see
+     * {@see applyNullability()}).
      *
      * Pass an {@see EnumComponentCollector} when projecting **into a document**: a
      * backed-enum schema is then hoisted into the collector as a reusable named
@@ -182,7 +182,7 @@ final class SchemaProjector
             $collector,
         );
 
-        $schema = $this->applyNonEmptyOf($schema, $body, $field, $this->narrowingScope($field, $creating));
+        $schema = $this->applyNonEmptyOf($schema, $body, $field, $this->narrowingScope($creating));
         $schema = $this->applyNullability($schema, $field, $creating, $collector);
         $schema = $this->applyDescription($schema, $field, []);
         if ($field instanceof Deprecatable && $field->isDeprecated()) {
@@ -194,15 +194,11 @@ final class SchemaProjector
 
     /**
      * A named shape's component body: the base schema with the field's own constraints,
-     * any note a constraint degrades to as its description. A read keeps a keyword only
-     * when it applies on both writes, so the body holds for every field sharing it,
-     * whichever writes can set that field.
+     * any note a constraint degrades to as its description.
      */
     private function shapeBody(FieldInterface $field, Schema $schema, bool $creating, EnumComponentCollector $collector): Schema
     {
-        $applies = $creating || !$this->reading
-            ? static fn(Context $context): bool => $context->appliesTo($creating)
-            : static fn(Context $context): bool => $context->onCreate && $context->onUpdate;
+        $applies = $this->narrowingScope($creating);
         $itemType = $field instanceof ArrayList ? $field->elementType() : 'string';
         $notes = [];
         foreach (MergedConstraints::of($field->constraints(), $applies) as $constraint) {
@@ -250,7 +246,7 @@ final class SchemaProjector
             : Schema::ofType('array')->withItems($this->projectElementUnion($union, $creating, $collector));
 
         $itemType = $member instanceof ArrayList ? $member->elementType() : 'string';
-        $applies = $this->narrowingScope($member, $creating);
+        $applies = $this->narrowingScope($creating);
         $notes = $this->temporalShapeNotes($member);
         foreach (MergedConstraints::of($member->constraints(), $applies) as $constraint) {
             $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
@@ -284,7 +280,7 @@ final class SchemaProjector
         }
 
         $schema = $union->projectFieldSchema($this, $creating, $collector);
-        $applies = $this->narrowingScope($union, $creating);
+        $applies = $this->narrowingScope($creating);
         $notes = [];
         foreach (MergedConstraints::of($union->constraints(), $applies) as $constraint) {
             $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector);
@@ -343,7 +339,7 @@ final class SchemaProjector
      */
     private function applyMemberCounts(Schema $schema, Obj $object, bool $creating): Schema
     {
-        $applies = $this->narrowingScope($object, $creating);
+        $applies = $this->narrowingScope($creating);
         foreach ($object->constraints() as $constraint) {
             if (($constraint instanceof MinProperties || $constraint instanceof MaxProperties) && $applies($constraint->context())) {
                 $schema = $constraint->contribute($schema)->keepingEarlier($schema);
@@ -529,7 +525,7 @@ final class SchemaProjector
         // (default `string`); non-list fields never carry an Each constraint.
         $itemType = $field instanceof ArrayList ? $field->elementType() : 'string';
 
-        $applies = $this->narrowingScope($field, $creating);
+        $applies = $this->narrowingScope($creating);
         $notes = $this->temporalShapeNotes($field);
         foreach (MergedConstraints::of($field->constraints(), $applies) as $constraint) {
             $schema = $this->applyConstraint($schema, $constraint, $applies, $notes, $collector, $itemType);
@@ -1419,16 +1415,13 @@ final class SchemaProjector
      * directly or inside a {@see When} (a conditional `null` is accepted for some
      * requests, so the superset schema admits it).
      *
-     * A response admits it unless the server guarantees a value. The id always has one.
-     * A value is guaranteed when the field promises it ({@see readGuarantee()}), or when
-     * it renders what was written and every create had to supply it: an unconditional
-     * {@see Required} on create, on a field a create can write. Even then a write that
-     * accepts `null` lets it in, as for a request body. A field no write can set has only
-     * its rendered value for `nullable()` to describe, so there it admits `null` even
-     * beside a guarantee, as it does inside a named shape, which some use may not let a
-     * write set. Everything else may render `null`:
-     * an optional field a create left out, a read-only field the server may not have
-     * populated, a value flattened through a to-one chain with a null hop.
+     * A response admits it unless the field promises a value ({@see readGuarantee()}).
+     * The id always has one. What a write requires says nothing about what the server
+     * renders, so a field every create must supply still admits `null` without that
+     * promise. On a field no write can set, `required()` can only describe the response,
+     * so it promises a value as `guaranteed()` does ({@see requiredOnRead()}). There
+     * `nullable()` has only the rendered value to describe, so it admits `null` even beside
+     * a promise, as it does inside a named shape, which some use may not let a write set.
      */
     private function applyNullability(Schema $schema, FieldInterface $field, bool $creating, ?EnumComponentCollector $collector): Schema
     {
@@ -1436,45 +1429,41 @@ final class SchemaProjector
             return $this->declaresNullable($field, $this->wideningScope($field, $creating)) ? $this->admitNull($schema, $collector) : $schema;
         }
 
-        return match ($this->readGuarantee($field)) {
-            true => ($this->sharedShape || !$this->isWritable($field)) && $this->declaresNullable($field, $this->wideningScope($field, false))
-                ? $this->admitNull($schema, $collector)
-                : $schema,
-            false => $this->admitNull($schema, $collector),
-            null => !$this->requiredOnEveryCreate($field) || $this->declaresNullable($field, $this->wideningScope($field, false))
-                ? $this->admitNull($schema, $collector)
-                : $schema,
-        };
-    }
-
-    /**
-     * What the field promises about its rendered value, see
-     * {@see AbstractFieldValue::readValueGuarantee()}. A field that does not extend it
-     * makes no promise beyond its write constraints, except that a value flattened
-     * through `on()` can always be `null`.
-     */
-    private function readGuarantee(FieldInterface $field): ?bool
-    {
-        if ($field instanceof AbstractFieldValue) {
-            return $field->readValueGuarantee();
+        if (!$this->readGuarantee($field) && !$this->requiredOnRead($field)) {
+            return $this->admitNull($schema, $collector);
         }
 
-        return $field->relatedVia() !== null ? false : null;
+        return ($this->sharedShape || !$this->isWritable($field)) && $this->declaresNullable($field, $this->wideningScope($field, false))
+            ? $this->admitNull($schema, $collector)
+            : $schema;
     }
 
     /**
-     * Whether every create must supply the field: an unconditional {@see Required} that
-     * applies on create, on a field a create can write. A `Required` inside a
-     * {@see When} holds for only some requests, so it does not count.
+     * Whether the field promises its rendered value is never `null`, see
+     * {@see AbstractFieldValue::readValueGuarantee()}. A field that does not extend it
+     * makes no promise.
      */
-    private function requiredOnEveryCreate(FieldInterface $field): bool
+    private function readGuarantee(FieldInterface $field): bool
     {
-        if ($field->isReadOnly(true)) {
+        return $field instanceof AbstractFieldValue && $field->readValueGuarantee();
+    }
+
+    /**
+     * Whether the field is `required()` and no client write can set it, as a read-only
+     * field, a member of a value no write sets, or a member of a response-only shape
+     * ({@see responseOnly()}). A `Required` inside a {@see When} holds for only some
+     * requests, so it does not count. A named shape's body is shared by uses a write may
+     * set, so it never counts there, and a value flattened through `on()` can be `null`
+     * at any hop.
+     */
+    private function requiredOnRead(FieldInterface $field): bool
+    {
+        if ($this->sharedShape || $field->relatedVia() !== null || $this->isWritable($field)) {
             return false;
         }
 
         foreach ($field->constraints() as $constraint) {
-            if ($constraint instanceof Required && $constraint->context()->onCreate) {
+            if ($constraint instanceof Required) {
                 return true;
             }
         }
@@ -1762,30 +1751,28 @@ final class SchemaProjector
     }
 
     /**
-     * Which constraint contexts narrow the field's schema.
+     * Which constraint contexts narrow a schema.
      *
-     * A request body takes the constraints of its own context. A response value was
-     * written by a create or an update, so a keyword describes it only when every write
-     * that can set the field enforces it: a create-only `min()` on a field an update can
-     * also set holds for nothing the update wrote. A field no write can set falls back
-     * to the constraints that apply on both.
+     * A request body takes the constraints of its own context. A response takes only
+     * those that apply on both writes: a constraint scoped to one write says what that
+     * write accepts, not what the server renders, which can be a value no client write
+     * sets.
      *
      * @return \Closure(Context): bool
      */
-    private function narrowingScope(FieldInterface $field, bool $creating): \Closure
+    private function narrowingScope(bool $creating): \Closure
     {
         if ($creating || !$this->reading) {
             return static fn(Context $context): bool => $context->appliesTo($creating);
         }
 
-        [$onCreate, $onUpdate] = $this->writableContexts($field);
-
-        return static fn(Context $context): bool => (!$onCreate || $context->onCreate) && (!$onUpdate || $context->onUpdate);
+        return static fn(Context $context): bool => $context->onCreate && $context->onUpdate;
     }
 
     /**
      * Which constraint contexts let `null` into the field's schema: a request body's own
-     * context, or, for a response, any write that can set the field.
+     * context, or, for a response, any write that can set the field, or either write
+     * when neither can.
      *
      * @return \Closure(Context): bool
      */
@@ -1795,17 +1782,9 @@ final class SchemaProjector
             return static fn(Context $context): bool => $context->appliesTo($creating);
         }
 
-        [$onCreate, $onUpdate] = $this->writableContexts($field);
+        [$onCreate, $onUpdate] = $this->isWritable($field) ? $this->writes($field) : [true, true];
 
         return static fn(Context $context): bool => ($onCreate && $context->onCreate) || ($onUpdate && $context->onUpdate);
-    }
-
-    /**
-     * @return array{bool, bool} whether a create and an update can write the field, or both when neither can
-     */
-    private function writableContexts(FieldInterface $field): array
-    {
-        return $this->isWritable($field) ? $this->writes($field) : [true, true];
     }
 
     /**
@@ -1838,6 +1817,29 @@ final class SchemaProjector
     {
         $previous = $this->enclosingWrites;
         $this->enclosingWrites = $this->writes($field);
+
+        try {
+            return $projection();
+        } finally {
+            $this->enclosingWrites = $previous;
+        }
+    }
+
+    /**
+     * Runs `$projection` for a shape only a response carries, such as a document's or an
+     * action response's `meta` or a linkage identifier's `meta`, so no client write sets
+     * any of its members.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $projection
+     *
+     * @return T
+     */
+    public function responseOnly(\Closure $projection): mixed
+    {
+        $previous = $this->enclosingWrites;
+        $this->enclosingWrites = [false, false];
 
         try {
             return $projection();

@@ -150,17 +150,14 @@ abstract readonly class AbstractFieldValue implements FieldInterface, Conditiona
     }
 
     /**
-     * What a read can promise about this field's rendered value, for the OpenAPI read
-     * schema. `true` means it is never `null`: the author declared `guaranteed()`, or the
-     * `serializeUsing()` / `extractUsing()` hook that produces it declares a return type
-     * without `null`. `false` means it may be `null` whatever was written: it is
-     * flattened through `on()` (any hop may be null), a hook without such a return type
-     * produces it, or a request-aware `readOnlyOnCreate()` lets a create skip it. `null`
-     * means it renders the written value, so the field's write constraints decide.
+     * Whether a read promises this field's rendered value is never `null`, for the
+     * OpenAPI read schema: the author declared `guaranteed()`, or the `serializeUsing()` /
+     * `extractUsing()` hook that produces it declares a return type without `null`. A
+     * value flattened through `on()` never is, since any hop may be null.
      *
      * @internal
      */
-    public function readValueGuarantee(): ?bool
+    public function readValueGuarantee(): bool
     {
         if ($this->state->guaranteed) {
             return true;
@@ -178,7 +175,7 @@ abstract readonly class AbstractFieldValue implements FieldInterface, Conditiona
                 && !($type instanceof \ReflectionNamedType && \in_array($type->getName(), ['void', 'never'], true));
         }
 
-        return $this->state->readOnlyOnCreateWhen !== null ? false : null;
+        return false;
     }
 
     /**

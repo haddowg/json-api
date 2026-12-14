@@ -229,12 +229,12 @@ final class OpenApiProjectorTest extends TestCase
         $schemas = $this->arrAt($this->projector()->project($server)->toArray(), 'components', 'schemas');
 
         // The response shape lists every rendered field (read-only ones too, never a
-        // write-only or hidden one) and requires all but the request-conditional one. A
-        // create-required or guaranteed field is non-null; a plain read-only one is not.
+        // write-only or hidden one) and requires all but the request-conditional one. Only
+        // a guaranteed field is non-null; a create-required or plain read-only one is not.
         $read = $this->arrAt($schemas, 'PlaylistsOrderedTracksPivot');
         self::assertSame(['position', 'addedAt', 'linkedAt', 'note'], \array_keys($this->arrAt($read, 'properties')));
         self::assertSame(['position', 'addedAt', 'linkedAt'], $this->listAt($read, 'required'));
-        self::assertSame('integer', $this->at($read, 'properties', 'position', 'type'));
+        self::assertSame(['integer', 'null'], $this->at($read, 'properties', 'position', 'type'));
         self::assertSame(['string', 'null'], $this->at($read, 'properties', 'addedAt', 'type'));
         self::assertSame('string', $this->at($read, 'properties', 'linkedAt', 'type'));
 

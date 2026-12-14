@@ -119,7 +119,7 @@ final class UnwritableNullableProjectionTest extends TestCase
     }
 
     #[Test]
-    public function aMemberOfAValueOnlyACreateWritesTakesTheCreatesConstraints(): void
+    public function aMemberOfAValueOnlyACreateWritesTakesNeitherWritesScopedConstraints(): void
     {
         $field = Obj::make('origin')->readOnlyOnUpdate()->guaranteed()->fields(
             Str::make('code')->guaranteed()->onCreate(static function (StrBuilder $f): void {
@@ -129,9 +129,10 @@ final class UnwritableNullableProjectionTest extends TestCase
             }),
         )->build();
 
-        // Only a create sets the member, so its create bound holds on read and the
-        // update's null never reaches a response.
-        self::assertSame(['type' => 'string', 'maxLength' => 8], self::at($this->attribute($field), 'properties', 'code'));
+        // A create-only bound describes what a create accepts, not what a response
+        // carries, and only a create sets the member, so the update's null never
+        // reaches a response either.
+        self::assertSame(['type' => 'string'], self::at($this->attribute($field), 'properties', 'code'));
     }
 
     #[Test]

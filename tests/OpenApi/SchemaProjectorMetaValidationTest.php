@@ -135,8 +135,8 @@ final class SchemaProjectorMetaValidationTest extends TestCase
     public function aReadSchemaTakesNullExactlyWhereNoValueIsGuaranteed(): void
     {
         $schema = $this->projector()->projectAttributes([
-            Str::make('name')->required()->build(),
-            Str::make('nickname')->build(),
+            Str::make('name')->required()->guaranteed()->build(),
+            Str::make('nickname')->required()->build(),
             Str::make('status')->enum(Status::class)->build(),
             Str::make('authorName')->on('author')->build(),
             DateTime::make('createdAt')->readOnly()->guaranteed()->build(),
