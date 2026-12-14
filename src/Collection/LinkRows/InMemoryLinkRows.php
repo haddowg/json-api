@@ -132,13 +132,17 @@ final readonly class InMemoryLinkRows implements LinkRowQueryInterface, LinkRowK
      * @param (\Closure(): mixed)|null                    $newRow
      * @param (\Closure(mixed, list<mixed>): mixed)|null $storeRows receives the parent and the rows, returns the parent
      *
-     * @throws \LogicException when the relation was not declared with identifiedByRows(), the
-     *                         parent's rows are not iterable, or a pass collides
+     * @throws \LogicException when the relation was not declared with identifiedByRows(),
+     *                         declares fillUsing(), the parent's rows are not iterable, or a
+     *                         pass collides
      */
     public function write(MorphToMany $relation, mixed $parent, LinkRowWritePlan $plan, ?\Closure $newRow = null, ?\Closure $storeRows = null): mixed
     {
         $fields = $relation->linkRowFields()
             ?? throw new \LogicException(\sprintf('MorphToMany relation "%s" was not declared with identifiedByRows(), so it has no link-row writes to apply.', $relation->name()));
+        if (!$relation->writesLinkRows()) {
+            throw new \LogicException(\sprintf('MorphToMany relation "%s" declares fillUsing(), which writes its link rows, so it has no link-row writes to apply.', $relation->name()));
+        }
         $member = $relation->column() ?? $relation->name();
         $held = Accessor::get($parent, $member) ?? [];
         if (!\is_iterable($held)) {

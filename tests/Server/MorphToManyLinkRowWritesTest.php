@@ -17,6 +17,7 @@ use haddowg\JsonApi\Resource\Field\MorphToMany;
 use haddowg\JsonApi\Resource\Field\MorphToManyBuilder;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
+use haddowg\JsonApi\Schema\ResourceIdentifier;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
@@ -221,12 +222,54 @@ final class MorphToManyLinkRowWritesTest extends TestCase
     }
 
     #[Test]
-    public function fillUsingOnADeclaredRelationFailsTheBuild(): void
+    public function aFillUsingHookWritesADeclaredRelationWhoseRowsStillDriveItsReads(): void
     {
-        $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('declares both identifiedByRows() and fillUsing()');
+        $calls = [];
+        $relation = self::builder()
+            ->positionedBy('position')
+            ->fillUsing(static function (mixed $owner, mixed $linkage, array $data) use (&$calls): mixed {
+                \assert($owner instanceof \stdClass && $linkage instanceof ToManyRelationship);
+                $calls[] = [$data['mode'] ?? null, $linkage->getResourceIdentifierIds()];
+                $owner->links = [];
 
-        self::builder()->fillUsing(static fn(mixed $owner): mixed => $owner)->build();
+                return $owner;
+            })
+            ->build();
+
+        self::assertFalse($relation->writesLinkRows());
+        self::assertNotNull($relation->linkRowFields());
+        self::assertTrue(self::positioned()->writesLinkRows());
+        self::assertSame([['agencies', 7], ['advertisers', 3], ['agencies', 2]], self::pairs(self::linkage($relation, self::owner())));
+
+        $linkage = new ToManyRelationship([new ResourceIdentifier('agencies', '1')]);
+        $owner = self::owner();
+        $relation->applyToMany($owner, $linkage, Mode::Add);
+        self::assertSame([], self::rows($owner));
+        $relation->hydrateRelationship(self::owner(), $linkage);
+
+        self::assertSame([[Mode::Add, ['1']], [null, ['1']]], $calls);
+    }
+
+    #[Test]
+    public function aRelationItsFillUsingHookWritesHasNoPlan(): void
+    {
+        $relation = self::builder()->fillUsing(static fn(mixed $owner): mixed => $owner)->build();
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('declares fillUsing(), which writes its link rows, so core plans no link-row writes for it');
+
+        self::plan($relation, self::owner(), Mode::Add, [['agencies', 1]]);
+    }
+
+    #[Test]
+    public function theWitnessAppliesNoPlanToARelationItsFillUsingHookWrites(): void
+    {
+        $relation = self::builder()->fillUsing(static fn(mixed $owner): mixed => $owner)->build();
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('declares fillUsing(), which writes its link rows, so it has no link-row writes to apply');
+
+        (new InMemoryLinkRows())->write($relation, self::owner(), new LinkRowWritePlan());
     }
 
     #[Test]

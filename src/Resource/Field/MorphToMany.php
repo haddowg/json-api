@@ -34,7 +34,9 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  * {@see MorphToManyBuilder::identifiedBy()}, the relation reads its members' `[type, id]`
  * pairs off the parent's link rows instead, so its linkage never loads a member. The
  * first declares the rows' fields ({@see linkRowFields()}), so a data layer can query
- * the rows itself; the second reads them through a closure only core can run. {@see storedIdentifiers()} gives a host the pairs of many parents grouped by
+ * the rows itself, and writes them from a plan core computes unless a `fillUsing()` hook
+ * writes them ({@see writesLinkRows()}); the second reads them through a closure only
+ * core can run. {@see storedIdentifiers()} gives a host the pairs of many parents grouped by
  * type, to load each type's members in one query.
  *
  * An identified relation can declare **pivot fields** on the rows it reads its pairs
@@ -185,6 +187,18 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
     public function linkRowFields(): ?LinkRowFields
     {
         return $this->linkRowFields;
+    }
+
+    /**
+     * Whether a data layer writes the link rows from a
+     * {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan}: the relation was
+     * declared with `identifiedByRows()` and no `fillUsing()`. A `fillUsing()` hook
+     * writes the relation on every write path instead, and the declared rows drive only
+     * its reads.
+     */
+    public function writesLinkRows(): bool
+    {
+        return $this->linkRowFields !== null && $this->state->fillUsing === null;
     }
 
     /**
@@ -391,18 +405,19 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
     }
 
     /**
-     * A relation declared with `identifiedByRows()` holds its link rows on the parent,
-     * which the data layer writes from a {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan},
-     * so the default write leaves the parent as it is rather than writing ids over them.
+     * A relation the data layer writes from a {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan}
+     * ({@see writesLinkRows()}) holds its link rows on the parent, so the default write
+     * leaves the parent as it is rather than writing ids over them. A `fillUsing()` hook
+     * still runs.
      */
     public function applyToMany(mixed $model, object $relationship, Mode $mode): mixed
     {
-        return $this->linkRowFields === null ? parent::applyToMany($model, $relationship, $mode) : $model;
+        return $this->writesLinkRows() ? $model : parent::applyToMany($model, $relationship, $mode);
     }
 
     protected function applyRelationship(mixed $model, object $relationship): mixed
     {
-        return $this->linkRowFields === null ? parent::applyRelationship($model, $relationship) : $model;
+        return $this->writesLinkRows() ? $model : parent::applyRelationship($model, $relationship);
     }
 
     protected function shouldDeferLinkage(mixed $model, SerializerResolverInterface $resolver): bool

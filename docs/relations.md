@@ -724,7 +724,6 @@ The build fails with a `\LogicException` when:
 | a `typeMap` value | names a type the relation doesn't declare |
 | a `typeMap` | maps no stored value, or more than one, to a declared type |
 | both `identifiedBy()` and `identifiedByRows()` | declare one |
-| `fillUsing()` with `identifiedByRows()` | the data layer writes the rows, see [writing link rows](#writing-link-rows-in-a-data-layer) |
 
 For storage these fields can't describe, declare `identifiedBy()` with a closure instead:
 
@@ -769,7 +768,8 @@ As with `MorphTo`, an identified `MorphToMany` is never lazy. Declared with
 `identifiedBy()` it changes reads only, so `fillUsing()` still owns writes. Declared with
 `identifiedByRows()`, the data layer writes the link rows itself from a plan core computes,
 as [writing link rows](#writing-link-rows-in-a-data-layer) describes, and the default
-write leaves the parent's rows alone. Its relationship endpoint pages the pairs the way its
+write leaves the parent's rows alone. Add `fillUsing()` to write them yourself instead, as
+[writing the rows with fillUsing()](#writing-the-rows-with-fillusing) describes. Its relationship endpoint pages the pairs the way its
 related endpoint does, so the OpenAPI document gives `GET …/relationships/{name}` the
 same `page` and `withCount` parameters. Metadata reports the relation through
 `DeclaresIdentifiedMembers`. An `identifierMeta()` resolver receives each member as its
@@ -996,11 +996,40 @@ The build fails with a `\LogicException` when `queriedBy()` is declared with:
 
 No warm-up notice fires for it, since nothing is served in memory.
 
+### Writing the rows with fillUsing()
+
+A relation declared with `identifiedByRows()` can also declare `fillUsing()`. The hook then
+writes the relation on every write path: the `data.relationships` of a create or an update,
+the relationship endpoint's replace, add and remove, and each such operation in an atomic
+batch. The data layer never plans or writes its rows. The declared rows still drive every
+read: the linkage, `WhereMorph`, the pivot sorts and filters, paging and the narrowing of a
+scoped type all run over them as before.
+
+```php
+MorphToMany::make('companies', ['agencies', 'advertisers', 'publishers'])
+    ->storedAs('userCompanies')
+    ->through(UserCompany::class)
+    ->identifiedByRows(owner: 'user', type: 'companyType', id: 'companyId')
+    ->fillUsing(static function (User $user, ToManyRelationship $linkage, array $data): User {
+        $user->syncCompanies($linkage, $data['mode'] ?? Mode::Replace);
+
+        return $user;
+    }),
+```
+
+Use it when the application keeps its own rules for the rows, such as a domain method or
+an audit trail, and still wants the relation filtered and paged in SQL. The hook receives
+what it receives on a relation declared with `identifiedBy()`: the linkage, each
+identifier carrying its `meta.pivot`, and on the relationship endpoint the mode in
+`$data['mode']`. `MorphToMany::writesLinkRows()` says which way a relation is written, and
+`LinkRowWritePlan::for()` and `InMemoryLinkRows::write()` throw a `\LogicException` for a
+relation whose hook writes it.
+
 ### Writing link rows in a data layer
 
-A relation declared with `identifiedByRows()` has no `fillUsing()`: declaring one fails the
-build, so there is one way its rows get written. A persister asks core for the writes a
-relationship write makes and applies them:
+A relation declared with `identifiedByRows()` and no `fillUsing()` is written by its data
+layer, from a plan core computes, so every adapter writes its rows alike. A persister asks
+core for the writes a relationship write makes and applies them:
 
 ```php
 $plan = LinkRowWritePlan::for($relation, $parent, $mode, $linkage, $current, $hidden);

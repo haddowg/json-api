@@ -65,9 +65,11 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
      * default order, with ties broken by the stored type then the id.
      *
      * The data layer writes the rows too, from the
-     * {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan} core computes, so the
-     * relation takes no `fillUsing()`, and a declared map must hold one stored value per
-     * declared type.
+     * {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan} core computes, and a
+     * declared map must hold one stored value per declared type. Declare `fillUsing()` to
+     * write the relation yourself instead: the hook then owns every write, the create and
+     * update bodies, the relationship endpoint's replace, add and remove, and each
+     * operation of an atomic batch, and the rows declared here drive only the reads.
      *
      * This replaces {@see identifiedBy()}, which stays for storage these fields can't
      * describe and whose rows only core's in-memory query can filter, sort and page.
@@ -313,13 +315,6 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
                     ));
                 }
             }
-        }
-
-        if ($this->fillUsing !== null) {
-            throw new \LogicException(\sprintf(
-                'MorphToMany relation "%s" declares both identifiedByRows() and fillUsing(). The data layer writes the link rows of a relation declared with identifiedByRows(), from a plan core computes; declare identifiedBy() instead to write them with fillUsing().',
-                $this->name,
-            ));
         }
 
         return new LinkRowFields($this->pivotThrough, $owner, $type, $id, $this->relatedTypes, $typeMap);
