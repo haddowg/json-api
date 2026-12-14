@@ -1020,8 +1020,8 @@ MorphToMany::make('companies', ['agencies', 'advertisers', 'publishers'])
 Use it when the application keeps its own rules for the rows, such as a domain method or
 an audit trail, and still wants the relation filtered and paged in SQL. The hook receives
 what it receives on a relation declared with `identifiedBy()`: the linkage, each
-identifier carrying its `meta.pivot`, and on the relationship endpoint the mode in
-`$data['mode']`. `MorphToMany::writesLinkRows()` says which way a relation is written, and
+identifier carrying its `meta.pivot`, and the mode in `$data['mode']`, `Mode::Replace` for a
+create or update body. `MorphToMany::writesLinkRows()` says which way a relation is written, and
 `LinkRowWritePlan::for()` and `InMemoryLinkRows::write()` throw a `\LogicException` for a
 relation whose hook writes it.
 
@@ -1788,7 +1788,7 @@ property — override the read/write:
 | Method | Role |
 | --- | --- |
 | `extractUsing(\Closure $callback)` | Supplies the related domain value(s) instead of reading the property. |
-| `fillUsing(\Closure $callback)` | Writes the parsed input relationship into the domain object instead of the default apply. |
+| `fillUsing(\Closure $callback)` | Writes the parsed input relationship into the domain object instead of the default apply. Called as `fn(mixed $model, ToOneRelationship\|ToManyRelationship $linkage, array $data, string $name)`. |
 | `readValue(mixed $model, $request)` | Public accessor: reads the related value(s) **without serializing**. |
 
 `readValue()` is what a data layer drives the related and relationship endpoints
@@ -1807,6 +1807,10 @@ running them. Every core relation implements `HookedRelationInterface`:
 | `extractsValue(): bool` | whether an `extractUsing()` closure supplies the value `readValue()` returns |
 | `fillsValue(): bool` | whether a `fillUsing()` closure writes the relationship instead of the default apply |
 | `resolvesIdentifierMeta(): bool` | whether an `identifierMeta()` resolver adds `meta` to each rendered identifier, with or without `fields:` |
+
+A to-many's `fillUsing()` always finds the write's mode in `$data['mode']`: `Mode::Replace`
+for the linkage of a create or an update, and the relationship endpoint's replace, add or
+remove there. A to-one's `$data` is empty.
 
 An adapter uses them to decide how to load and write a relation. A relation written by
 `fillUsing()` owns its write, so the adapter hands it the parsed relationship rather than

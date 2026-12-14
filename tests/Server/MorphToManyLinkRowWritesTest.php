@@ -247,7 +247,7 @@ final class MorphToManyLinkRowWritesTest extends TestCase
         self::assertSame([], self::rows($owner));
         $relation->hydrateRelationship(self::owner(), $linkage);
 
-        self::assertSame([[Mode::Add, ['1']], [null, ['1']]], $calls);
+        self::assertSame([[Mode::Add, ['1']], [Mode::Replace, ['1']]], $calls);
     }
 
     #[Test]
