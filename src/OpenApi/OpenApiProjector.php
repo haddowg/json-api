@@ -13,6 +13,7 @@ use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
 use haddowg\JsonApi\OpenApi\Metadata\AtomicOperationsMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresActionDeprecation;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresActionExtensions;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresAtomicTypes;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresDeprecation;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresExampleGeneration;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresWriteOnlyRelation;
@@ -1623,6 +1624,12 @@ final class OpenApiProjector
      * the `oneOf` over `<Type>AtomicIdentifier` discriminated by `type`, or
      * `AtomicIdentifiers`, its array. Each `<Type>AtomicIdentifier` takes an `id` or a `lid`.
      *
+     * A type the batch may not write ({@see DeclaresAtomicTypes}) contributes no write shape,
+     * no kind of its own and no result, and the shared remove and relationship kinds refuse a
+     * `ref` naming it. It stays in the identifier union, since linking to it writes nothing
+     * of it. When the metadata lists the types, a shared kind no listed type can take is
+     * left out.
+     *
      * @param array<string, Schema> $schemas
      */
     private function addAtomicComponents(array &$schemas, ServerMetadataInterface $server): void
@@ -1636,7 +1643,19 @@ final class OpenApiProjector
         // emitted only when the type's operation allow-list exposes the corresponding
         // write (a read-only type contributes no atomic write shape), so the atomic
         // `data` union references only shapes that exist.
+        $atomic = $server->atomicOperations();
+        $listed = $atomic instanceof DeclaresAtomicTypes && $atomic->types() !== null;
+        $writable = [];
+        $unwritable = [];
         foreach ($server->types() as $type) {
+            if (OperationFacts::batchMayWrite($server, $type->type())) {
+                $writable[] = $type;
+            } else {
+                $unwritable[] = $type;
+            }
+        }
+
+        foreach ($writable as $type) {
             $base = $this->componentBase($type->type());
             if ($this->allowsOperation($type, OperationType::Create)) {
                 $schemas[$base . 'AtomicAdd'] = $this->atomicAddSchema($type);
@@ -1654,8 +1673,17 @@ final class OpenApiProjector
 
         // One component per operation kind, each with its own `data` union. The `op` const
         // and the target, a relationship or not, keep the kinds exclusive.
-        $adds = $this->typesAllowing($server, OperationType::Create);
-        $updates = $this->typesAllowing($server, OperationType::Update);
+        $adds = $this->typesAllowing($writable, OperationType::Create);
+        $updates = $this->typesAllowing($writable, OperationType::Update);
+        // A batch refuses a `ref` naming a type it may not write, so the shared kinds that
+        // match on the `ref` leave those types out.
+        $unremovable = \array_map(static fn(string $type): array => [$type, null], $this->typesAllowing($unwritable, OperationType::Delete));
+        $unrelatable = [];
+        foreach ($unwritable as $type) {
+            if ($this->allowsOperation($type, OperationType::Update) && $this->relationshipTargets([$type], false) !== []) {
+                $unrelatable[] = [$type->type(), null];
+            }
+        }
         $kinds = [];
         // A type declaring an operation's `meta` takes a kind of its own, which types that
         // `meta` and is told apart from the shared kind by its `data` or its `ref`.
@@ -1668,10 +1696,12 @@ final class OpenApiProjector
         if ($untypedUpdates !== []) {
             $kinds['AtomicUpdateOperation'] = $this->atomicKindSchema('update', false, 'Updates a resource.', $this->discriminatedUnion($untypedUpdates, 'AtomicUpdate'), true);
         }
-        $kinds['AtomicRemoveOperation'] = self::excludingRefs(
-            $this->atomicKindSchema('remove', false, 'Removes a resource.', null, false),
-            \array_map(static fn(string $type): array => [$type, null], $typedKinds['remove']),
-        );
+        if (!$listed || \array_diff($this->typesAllowing($writable, OperationType::Delete), $typedKinds['remove']) !== []) {
+            $kinds['AtomicRemoveOperation'] = self::excludingRefs(
+                $this->atomicKindSchema('remove', false, 'Removes a resource.', null, false),
+                [...\array_map(static fn(string $type): array => [$type, null], $typedKinds['remove']), ...$unremovable],
+            );
+        }
         if ($linkageTypes !== []) {
             // The linkage union and its array are components, so a type joining the server
             // adds a branch to one named `oneOf` rather than reshaping three inline lists.
@@ -1686,9 +1716,25 @@ final class OpenApiProjector
                 'update' => Schema::create()->withOneOf([$identifier, Schema::ofType('null'), $toMany]),
                 'remove' => $toMany,
             ];
-            $kinds['AtomicRelationshipAddOperation'] = self::excludingRefs($this->atomicKindSchema('add', true, 'Adds members to a to-many relationship.', $toMany, true), $typedKinds['relationship']['add']);
-            $kinds['AtomicRelationshipUpdateOperation'] = self::excludingRefs($this->atomicKindSchema('update', true, 'Replaces a relationship: an identifier or `null` for a to-one, an array of identifiers for a to-many.', $relationshipData['update'], true), $typedKinds['relationship']['update']);
-            $kinds['AtomicRelationshipRemoveOperation'] = self::excludingRefs($this->atomicKindSchema('remove', true, 'Removes members from a to-many relationship.', $toMany, true), $typedKinds['relationship']['remove']);
+            $descriptions = [
+                'add' => 'Adds members to a to-many relationship.',
+                'update' => 'Replaces a relationship: an identifier or `null` for a to-one, an array of identifiers for a to-many.',
+                'remove' => 'Removes members from a to-many relationship.',
+            ];
+            $updatable = \array_values(\array_filter($writable, fn(TypeMetadataInterface $type): bool => $this->allowsOperation($type, OperationType::Update)));
+            foreach ($descriptions as $op => $description) {
+                $remaining = \array_diff(
+                    \array_map(static fn(array $target): string => $target[0] . "\0" . $target[1], $this->relationshipTargets($updatable, $op !== 'update')),
+                    \array_map(static fn(array $target): string => $target[0] . "\0" . $target[1], $typedKinds['relationship'][$op]),
+                );
+                if ($listed && $remaining === []) {
+                    continue;
+                }
+                $kinds['AtomicRelationship' . \ucfirst($op) . 'Operation'] = self::excludingRefs(
+                    $this->atomicKindSchema($op, true, $description, $relationshipData[$op], true),
+                    [...$typedKinds['relationship'][$op], ...$unrelatable],
+                );
+            }
         }
         foreach ($typedKinds['schemas'] as $name => [$op, $type, $relation, $meta]) {
             $base = $this->componentBase($type);
@@ -1707,9 +1753,10 @@ final class OpenApiProjector
             $schemas[$name] = $kind;
             $branches[] = Schema::ref('#/components/schemas/' . $name);
         }
-        $schemas['AtomicOperation'] = Schema::create()
-            ->withDescription('One operation in the batch. Its `op` and its target, a relationship or a resource, decide its kind and the shape of its `data`.')
-            ->withOneOf($branches);
+        $operation = Schema::create()
+            ->withDescription('One operation in the batch. Its `op` and its target, a relationship or a resource, decide its kind and the shape of its `data`.');
+        // A server whose batch may write none of its types accepts no operation at all.
+        $schemas['AtomicOperation'] = $branches === [] ? $operation->withNot(Schema::create()) : $operation->withOneOf($branches);
 
         $schemas['AtomicOperationsRequest'] = $this->atomicOperationsRequestSchema();
         [$plainLinkageTypes, $typedLinkage] = $this->atomicResultLinkage($server);
@@ -1728,6 +1775,9 @@ final class OpenApiProjector
     {
         $kinds = ['add' => [], 'update' => [], 'remove' => [], 'relationship' => ['add' => [], 'update' => [], 'remove' => []], 'schemas' => []];
         foreach ($server->types() as $type) {
+            if (!OperationFacts::batchMayWrite($server, $type->type())) {
+                continue;
+            }
             $base = $this->componentBase($type->type());
             foreach (['add' => OperationType::Create, 'update' => OperationType::Update, 'remove' => OperationType::Delete] as $op => $operation) {
                 if (!$this->allowsOperation($type, $operation)) {
@@ -1817,20 +1867,44 @@ final class OpenApiProjector
     }
 
     /**
-     * The registered types whose operation allow-list exposes `$operation`.
+     * The names of `$types` whose operation allow-list exposes `$operation`.
+     *
+     * @param list<TypeMetadataInterface> $types
      *
      * @return list<string>
      */
-    private function typesAllowing(ServerMetadataInterface $server, OperationType $operation): array
+    private function typesAllowing(array $types, OperationType $operation): array
     {
-        $types = [];
-        foreach ($server->types() as $type) {
+        $names = [];
+        foreach ($types as $type) {
             if ($this->allowsOperation($type, $operation)) {
-                $types[] = $type->type();
+                $names[] = $type->type();
             }
         }
 
-        return $types;
+        return $names;
+    }
+
+    /**
+     * The type and relation pairs of `$types` a relationship operation can target: each
+     * relation exposing a relationship endpoint, only the to-many ones when `$toMany`.
+     *
+     * @param list<TypeMetadataInterface> $types
+     *
+     * @return list<array{string, string}>
+     */
+    private function relationshipTargets(array $types, bool $toMany): array
+    {
+        $targets = [];
+        foreach ($types as $type) {
+            foreach ($type->relations() as $relation) {
+                if ($relation->exposesRelationshipEndpoint() && (!$toMany || $relation->isToMany())) {
+                    $targets[] = [$type->type(), $relation->name()];
+                }
+            }
+        }
+
+        return $targets;
     }
 
     /**
@@ -1940,7 +2014,7 @@ final class OpenApiProjector
         $typed = [];
         foreach ($server->types() as $type) {
             $base = $this->componentBase($type->type());
-            $updatable = $this->allowsOperation($type, OperationType::Update);
+            $updatable = $this->allowsOperation($type, OperationType::Update) && OperationFacts::batchMayWrite($server, $type->type());
             foreach ($type->relations() as $relation) {
                 $relBase = $base . $this->componentBase($relation->name());
                 if ($this->linkageMetaNarrowing($type, $relation, $relBase, writing: false) === null) {

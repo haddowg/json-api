@@ -40,6 +40,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeAtomicOperationsMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ListedAtomicOperationsMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ReadOnlyAttributeRejectingServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeDeclaringServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeTables;
@@ -233,6 +234,18 @@ final class CodeErrorScopeProjectionTest extends TestCase
 
         $plain = $this->project($this->server(atomic: true));
         self::assertNotContains('ADDITION_PROHIBITED', $this->codes($plain, '/operations', 'post'), 'no relation to add to');
+    }
+
+    #[Test]
+    public function theBatchLeavesOutTheRefusalsOfATypeItMayNotWrite(): void
+    {
+        $document = $this->project($this->server(
+            articles: ['relations' => [new FakeRelationMetadata('comments', ['comments'], true, allowsAdd: false)]],
+            server: ['atomicOperations' => new ListedAtomicOperationsMetadata(['comments'])],
+        ));
+
+        self::assertNotContains('ADDITION_PROHIBITED', $this->codes($document, '/operations', 'post'));
+        self::assertContains('ATTRIBUTE_VALUE_INVALID', $this->codes($document, '/operations', 'post'), 'comments are still written');
     }
 
     #[Test]

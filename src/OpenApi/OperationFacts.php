@@ -9,6 +9,7 @@ use haddowg\JsonApi\OpenApi\Metadata\ActionDeclarations;
 use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
 use haddowg\JsonApi\OpenApi\Metadata\ActionMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\ActionResource;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresAtomicTypes;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresDroppedFilterDefaults;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKind;
 use haddowg\JsonApi\OpenApi\Metadata\OperationResponseInterface;
@@ -508,5 +509,20 @@ final class OperationFacts
         }
 
         return $names;
+    }
+
+    /**
+     * Whether an Atomic Operations batch may write the type: the server has the endpoint and
+     * its metadata lists the type, or lists no types at all.
+     */
+    public static function batchMayWrite(ServerMetadataInterface $server, string $type): bool
+    {
+        $atomic = $server->atomicOperations();
+        if ($atomic === null) {
+            return false;
+        }
+        $types = $atomic instanceof DeclaresAtomicTypes ? $atomic->types() : null;
+
+        return $types === null || \in_array($type, $types, true);
     }
 }

@@ -158,6 +158,18 @@ does: build `Target::singleton()`, resolve the id once through the server's
 `resolveSingletonId()`, and answer `404` when it is `null`. A `/{uriType}/{id}` `href` on a
 singleton type names no endpoint, so it is refused like any other unknown path.
 
+## Types a batch may not write
+
+An adapter can refuse a batch that names some types, for example a type whose storage can't
+join the batch's transaction. Its atomic metadata then implements
+[`DeclaresAtomicTypes`](../src/OpenApi/Metadata/DeclaresAtomicTypes.php), whose `types()`
+lists the types a batch may write, or returns `null` for all of them. The OpenAPI document
+leaves every other type out of the batch's schemas and error codes, as
+[the OpenAPI guide](openapi.md#what-the-schemas-capture) describes, so a generated client never offers
+a batch the server always refuses. The refusal itself is the adapter's, made before any
+write runs. Linking to such a type from a listed one stays allowed, because it writes
+nothing of the linked type.
+
 ## Operations as an independent extension
 
 The Atomic Operations extension defines exactly three operation codes — `add`,

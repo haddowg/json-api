@@ -343,7 +343,8 @@ final class ErrorCoverage
                 // whose endpoint the document therefore leaves out.
                 static fn(ServerMetadataInterface $server, bool $viaWrites): bool => $viaWrites || self::anyRelation(
                     $server,
-                    static fn(TypeMetadataInterface $type, Metadata\RelationMetadataInterface $relation): bool => $relation->isToMany() && !$relation->allowsAdd(),
+                    static fn(TypeMetadataInterface $type, Metadata\RelationMetadataInterface $relation): bool => $relation->isToMany() && !$relation->allowsAdd()
+                        && OperationFacts::batchMayWrite($server, $type->type()),
                 ),
             ],
             self::FIXED_MEMBERSHIP => [static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::guardsMembership($type, $operation), $inherit],
@@ -423,7 +424,7 @@ final class ErrorCoverage
      * The operations of the server's types `$covers` accepts, as `<type>\0<operation name>`,
      * sorted. The Atomic Operations endpoint belongs to no type, so it is keyed under the
      * empty type; `$batch` decides it, told whether a covered operation is a write a batch
-     * entry can perform.
+     * entry can perform, which a type the batch may not write never is.
      *
      * @param \Closure(TypeMetadataInterface, EnumeratedOperation): bool $covers
      * @param \Closure(ServerMetadataInterface, bool): bool              $batch
@@ -438,7 +439,7 @@ final class ErrorCoverage
             foreach (OperationEnumerator::forType($type) as $enumerated) {
                 if ($covers($type, $enumerated)) {
                     $covered[] = $type->type() . "\0" . $enumerated->key->name();
-                    $viaWrites = $viaWrites || $enumerated->key->kind->isAtomicWrite();
+                    $viaWrites = $viaWrites || ($enumerated->key->kind->isAtomicWrite() && OperationFacts::batchMayWrite($server, $type->type()));
                 }
             }
         }

@@ -10,6 +10,7 @@ use haddowg\JsonApi\Exception\ErrorScope;
 use haddowg\JsonApi\Exception\ScopedErrorSource;
 use haddowg\JsonApi\OpenApi\ErrorCatalogProjector;
 use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
+use haddowg\JsonApi\OpenApi\Metadata\AtomicOperationsMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\OperationKind;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
@@ -25,6 +26,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeAtomicOperationsMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ListedAtomicOperationsMetadata;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -246,6 +248,38 @@ final class ErrorScopeProjectionTest extends TestCase
     }
 
     #[Test]
+    public function aScopedWriteOfATypeTheBatchMayNotWriteLeavesTheBatchAlone(): void
+    {
+        $document = $this->projectServer(new ListedAtomicOperationsMetadata(['tags']), new ScopedErrorSource(ErrorScope::on('articles', 'create'), PaymentRequired::class));
+
+        self::assertArrayNotHasKey('402', $this->arr($document, 'paths', '/operations', 'post', 'responses'));
+        self::assertSame('ArticlesCreate402', $this->errorDocument($document, '/articles', 'post', '402'));
+    }
+
+    #[Test]
+    public function aScopeNamingTheBatchStillCoversItWhenTheTypeIsLeftOff(): void
+    {
+        $document = $this->projectServer(
+            new ListedAtomicOperationsMetadata(['tags']),
+            new ScopedErrorSource(ErrorScope::on('articles', 'create')->and(ErrorScope::kinds(OperationKind::Atomic)), PaymentRequired::class),
+        );
+
+        self::assertSame('AtomicOperations402', $this->errorDocument($document, '/operations', 'post', '402'));
+    }
+
+    #[Test]
+    public function aBatchListingNoTypeOffersOnlyTheCodesOfTheBatchItself(): void
+    {
+        $document = $this->projectServer(new ListedAtomicOperationsMetadata([]));
+
+        // No write runs inside it, so the codes a write raises leave it.
+        self::assertSame(['$ref' => '#/components/responses/Conflict', 'description' => 'Conflict — an operation conflicts with the resource state (e.g. a type or id mismatch).'], $this->arr($document, 'paths', '/operations', 'post', 'responses', '409'));
+        self::assertSame('AtomicOperations400', $this->errorDocument($document, '/operations', 'post', '400'));
+        self::assertContains('Error400PointerAtomicOperationsInvalid', $this->offered($document, '/operations', 'post', '400'));
+        self::assertNotSame(['$ref' => '#/components/responses/Conflict'], $this->arr($document, 'paths', '/articles/{id}', 'patch', 'responses', '409'));
+    }
+
+    #[Test]
     public function aScopedReadLeavesTheBatchAlone(): void
     {
         $document = $this->projectWithAtomic(new ScopedErrorSource(ErrorScope::on('articles', 'fetchOne')->and(ErrorScope::kinds(OperationKind::FetchCollection)), PaymentRequired::class));
@@ -334,7 +368,7 @@ final class ErrorScopeProjectionTest extends TestCase
     /**
      * @return array<array-key, mixed>
      */
-    private function projectServer(?FakeAtomicOperationsMetadata $atomic, ErrorCatalogSourceInterface ...$sources): array
+    private function projectServer(?AtomicOperationsMetadataInterface $atomic, ErrorCatalogSourceInterface ...$sources): array
     {
         $server = new FakeServerMetadata(title: 'API', version: '1.0.0', types: [
             FakeTypeMetadata::resource(type: 'articles', fields: [Id::make()->example('1')->build(), Str::make('title')->example('Hello')->build()]),
