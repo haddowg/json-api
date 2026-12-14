@@ -15,7 +15,8 @@ use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
 
 /**
  * The link-row writes one relationship write makes on a {@see MorphToMany} declared with
- * `identifiedByRows()`, which a data layer applies in place of a `fillUsing()` hook.
+ * `identifiedByRows()` and no `fillUsing()` ({@see MorphToMany::writesLinkRows()}), which
+ * a data layer applies to the rows.
  *
  * Apply it in property order, each pass complete before the next, so a unique owner and
  * position key never sees two rows at one position: delete {@see $deletes}, move the rows
@@ -67,12 +68,16 @@ final readonly class LinkRowWritePlan
      * @param iterable<array{0: string, 1: string|int}>                           $hidden
      *
      * @throws \LogicException when the relation was not declared with identifiedByRows(),
-     *                         or the linkage names a type it does not declare
+     *                         declares fillUsing(), or the linkage names a type it does
+     *                         not declare
      */
     public static function for(MorphToMany $relation, mixed $parent, Mode $mode, iterable $linkage, iterable $current, iterable $hidden = []): self
     {
         $fields = $relation->linkRowFields()
             ?? throw new \LogicException(\sprintf('MorphToMany relation "%s" was not declared with identifiedByRows(), so core cannot plan its link-row writes; its fillUsing() writes them.', $relation->name()));
+        if (!$relation->writesLinkRows()) {
+            throw new \LogicException(\sprintf('MorphToMany relation "%s" declares fillUsing(), which writes its link rows, so core plans no link-row writes for it.', $relation->name()));
+        }
 
         /** @var array<string, IdentifiedMember> $existing */
         $existing = [];

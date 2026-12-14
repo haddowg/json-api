@@ -65,9 +65,13 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
      * default order, with ties broken by the stored type then the id.
      *
      * The data layer writes the rows too, from the
-     * {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan} core computes, so the
-     * relation takes no `fillUsing()`, and a declared map must hold one stored value per
-     * declared type.
+     * {@see \haddowg\JsonApi\Collection\LinkRows\LinkRowWritePlan} core computes, and a
+     * declared map must hold one stored value per declared type. Declare `fillUsing()` to
+     * write the relation yourself instead: the hook then owns every write, the create and
+     * update bodies, the relationship endpoint's replace, add and remove, and each
+     * operation of an atomic batch, and the rows declared here drive only the reads. With
+     * a hook the map may give a type several stored values, each read as that type, since
+     * the hook picks the value of each row it creates.
      *
      * This replaces {@see identifiedBy()}, which stays for storage these fields can't
      * describe and whose rows only core's in-memory query can filter, sort and page.
@@ -301,10 +305,20 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
             }
         }
 
+        // A fill hook writes the rows, so a type may read several stored values; without
+        // one, a new row needs exactly one value to write.
+        $hookWritten = $this->fillUsing !== null;
         if ($typeMap !== []) {
             foreach ($this->relatedTypes as $declared) {
                 $stored = \array_keys($typeMap, $declared, true);
-                if (\count($stored) !== 1) {
+                if ($hookWritten && $stored === []) {
+                    throw new \LogicException(\sprintf(
+                        'MorphToMany relation "%s" maps no stored value to the type "%s". A typeMap maps at least one stored value to each declared type.',
+                        $this->name,
+                        $declared,
+                    ));
+                }
+                if (!$hookWritten && \count($stored) !== 1) {
                     throw new \LogicException(\sprintf(
                         'MorphToMany relation "%s" maps %s to the type "%s". A typeMap maps one stored value to each declared type, so a new link row has one value to write.',
                         $this->name,
@@ -315,14 +329,7 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
             }
         }
 
-        if ($this->fillUsing !== null) {
-            throw new \LogicException(\sprintf(
-                'MorphToMany relation "%s" declares both identifiedByRows() and fillUsing(). The data layer writes the link rows of a relation declared with identifiedByRows(), from a plan core computes; declare identifiedBy() instead to write them with fillUsing().',
-                $this->name,
-            ));
-        }
-
-        return new LinkRowFields($this->pivotThrough, $owner, $type, $id, $this->relatedTypes, $typeMap);
+        return new LinkRowFields($this->pivotThrough, $owner, $type, $id, $this->relatedTypes, $typeMap, $hookWritten);
     }
 
     /**

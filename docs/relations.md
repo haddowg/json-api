@@ -710,7 +710,10 @@ JSON:API type, as an Eloquent morph map stores `agency` for `agencies`:
 ```
 
 Core never infers the map. A declared map holds exactly one stored value for each declared
-type, so a new row has one value to write, and it is complete: a row whose stored type it doesn't
+type, so a new row has one value to write. A relation whose [`fillUsing()` hook writes the
+rows](#writing-the-rows-with-fillusing) creates them itself, so its map needs at least one
+stored value for each type and may hold several, every one read as that type. The map is
+complete either way: a row whose stored type it doesn't
 list is not a member. Without a map, a row whose type isn't a declared type is not a
 member, and neither is a row with no id. A repeated pair renders once, and each `id` goes
 through its type's id encoder.
@@ -722,9 +725,8 @@ The build fails with a `\LogicException` when:
 | `identifiedByRows()` | a field is empty or a dotted path, or one field fills two roles |
 | `identifiedByRows()` without `through()` | a data layer has no row class to query |
 | a `typeMap` value | names a type the relation doesn't declare |
-| a `typeMap` | maps no stored value, or more than one, to a declared type |
+| a `typeMap` | maps no stored value to a declared type, or more than one without `fillUsing()` |
 | both `identifiedBy()` and `identifiedByRows()` | declare one |
-| `fillUsing()` with `identifiedByRows()` | the data layer writes the rows, see [writing link rows](#writing-link-rows-in-a-data-layer) |
 
 For storage these fields can't describe, declare `identifiedBy()` with a closure instead:
 
@@ -769,7 +771,8 @@ As with `MorphTo`, an identified `MorphToMany` is never lazy. Declared with
 `identifiedBy()` it changes reads only, so `fillUsing()` still owns writes. Declared with
 `identifiedByRows()`, the data layer writes the link rows itself from a plan core computes,
 as [writing link rows](#writing-link-rows-in-a-data-layer) describes, and the default
-write leaves the parent's rows alone. Its relationship endpoint pages the pairs the way its
+write leaves the parent's rows alone. Add `fillUsing()` to write them yourself instead, as
+[writing the rows with fillUsing()](#writing-the-rows-with-fillusing) describes. Its relationship endpoint pages the pairs the way its
 related endpoint does, so the OpenAPI document gives `GET …/relationships/{name}` the
 same `page` and `withCount` parameters. Metadata reports the relation through
 `DeclaresIdentifiedMembers`. An `identifierMeta()` resolver receives each member as its
@@ -996,11 +999,47 @@ The build fails with a `\LogicException` when `queriedBy()` is declared with:
 
 No warm-up notice fires for it, since nothing is served in memory.
 
+### Writing the rows with fillUsing()
+
+A relation declared with `identifiedByRows()` can also declare `fillUsing()`. The hook then
+writes the relation on every write path: the `data.relationships` of a create or an update,
+the relationship endpoint's replace, add and remove, and each such operation in an atomic
+batch. The data layer never plans or writes its rows. The declared rows still drive every
+read: the linkage, `WhereMorph`, the pivot sorts and filters, paging and the narrowing of a
+scoped type all run over them as before.
+
+```php
+MorphToMany::make('companies', ['agencies', 'advertisers', 'publishers'])
+    ->storedAs('userCompanies')
+    ->through(UserCompany::class)
+    ->identifiedByRows(owner: 'user', type: 'companyType', id: 'companyId')
+    ->fillUsing(static function (User $user, ToManyRelationship $linkage, array $data): User {
+        $user->syncCompanies($linkage, $data['mode'] ?? Mode::Replace);
+
+        return $user;
+    }),
+```
+
+Use it when the application keeps its own rules for the rows, such as a domain method or
+an audit trail, and still wants the relation filtered and paged in SQL. The hook receives
+what it receives on a relation declared with `identifiedBy()`: the linkage, each
+identifier carrying its `meta.pivot`, and the mode in `$data['mode']`, `Mode::Replace` for a
+create or update body. `MorphToMany::writesLinkRows()` says which way a relation is written, and
+`LinkRowWritePlan::for()` and `InMemoryLinkRows::write()` throw a `\LogicException` for a
+relation whose hook writes it.
+
+Its `typeMap` may map several stored values to one type, such as a legacy value beside the
+current one. Every mapped value reads as the type, in the linkage, `WhereMorph`, the sorts
+and the narrowing of a scoped type, and the hook decides which value a new row stores.
+`LinkRowFields::$hookWritten` is true for such a relation, and
+`LinkRowFields::storedValueFor()` throws a `\LogicException` for it, since no data layer
+writes a row.
+
 ### Writing link rows in a data layer
 
-A relation declared with `identifiedByRows()` has no `fillUsing()`: declaring one fails the
-build, so there is one way its rows get written. A persister asks core for the writes a
-relationship write makes and applies them:
+A relation declared with `identifiedByRows()` and no `fillUsing()` is written by its data
+layer, from a plan core computes, so every adapter writes its rows alike. A persister asks
+core for the writes a relationship write makes and applies them:
 
 ```php
 $plan = LinkRowWritePlan::for($relation, $parent, $mode, $linkage, $current, $hidden);
@@ -1759,7 +1798,7 @@ property — override the read/write:
 | Method | Role |
 | --- | --- |
 | `extractUsing(\Closure $callback)` | Supplies the related domain value(s) instead of reading the property. |
-| `fillUsing(\Closure $callback)` | Writes the parsed input relationship into the domain object instead of the default apply. |
+| `fillUsing(\Closure $callback)` | Writes the parsed input relationship into the domain object instead of the default apply. Called as `fn(mixed $model, ToOneRelationship\|ToManyRelationship $linkage, array $data, string $name)`. |
 | `readValue(mixed $model, $request)` | Public accessor: reads the related value(s) **without serializing**. |
 
 `readValue()` is what a data layer drives the related and relationship endpoints
@@ -1778,6 +1817,10 @@ running them. Every core relation implements `HookedRelationInterface`:
 | `extractsValue(): bool` | whether an `extractUsing()` closure supplies the value `readValue()` returns |
 | `fillsValue(): bool` | whether a `fillUsing()` closure writes the relationship instead of the default apply |
 | `resolvesIdentifierMeta(): bool` | whether an `identifierMeta()` resolver adds `meta` to each rendered identifier, with or without `fields:` |
+
+A to-many's `fillUsing()` always finds the write's mode in `$data['mode']`: `Mode::Replace`
+for the linkage of a create or an update, and the relationship endpoint's replace, add or
+remove there. A to-one's `$data` is empty.
 
 An adapter uses them to decide how to load and write a relation. A relation written by
 `fillUsing()` owns its write, so the adapter hands it the parsed relationship rather than

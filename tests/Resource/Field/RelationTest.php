@@ -17,6 +17,7 @@ use haddowg\JsonApi\Resource\Field\DateTime as DateTimeField;
 use haddowg\JsonApi\Resource\Field\HasMany;
 use haddowg\JsonApi\Resource\Field\HasOne;
 use haddowg\JsonApi\Resource\Field\Integer;
+use haddowg\JsonApi\Resource\Field\Mode;
 use haddowg\JsonApi\Resource\Field\MorphTo;
 use haddowg\JsonApi\Resource\Field\MorphToMany;
 use haddowg\JsonApi\Resource\Field\PolymorphicRelationInterface;
@@ -453,6 +454,22 @@ final class RelationTest extends TestCase
         $result = $relation->hydrateRelationship(['filled' => null], new InputToOne(new ResourceIdentifier('users', '5')));
         self::assertIsArray($result);
         self::assertSame('5', $result['filled']);
+    }
+
+    #[Test]
+    public function aWholeResourceWriteHandsAToManyFillHookTheReplaceModeAndAToOneNone(): void
+    {
+        $seen = [];
+        $record = static function (mixed $model, mixed $linkage, array $data) use (&$seen): mixed {
+            $seen[] = $data;
+
+            return $model;
+        };
+
+        HasMany::make('comments', 'comments')->fillUsing($record)->build()->hydrateRelationship([], new InputToMany([new ResourceIdentifier('comments', '1')]));
+        BelongsTo::make('author', 'users')->fillUsing($record)->build()->hydrateRelationship([], new InputToOne(new ResourceIdentifier('users', '5')));
+
+        self::assertSame([['mode' => Mode::Replace], []], $seen);
     }
 
     #[Test]

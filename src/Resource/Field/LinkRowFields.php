@@ -25,7 +25,8 @@ final readonly class LinkRowFields
      * @param string                   $type    the row field holding the member's stored type
      * @param string                   $id      the row field holding the member's storage key
      * @param list<string>             $types   the relation's declared JSON:API types
-     * @param array<array-key, string> $typeMap stored type => JSON:API type; `[]` when the stored type is the JSON:API type
+     * @param array<array-key, string> $typeMap    stored type => JSON:API type; `[]` when the stored type is the JSON:API type
+     * @param bool                     $hookWritten whether the relation's `fillUsing()` hook writes the rows, so no data layer creates one
      */
     public function __construct(
         public string $through,
@@ -34,6 +35,7 @@ final readonly class LinkRowFields
         public string $id,
         public array $types,
         public array $typeMap = [],
+        public bool $hookWritten = false,
     ) {}
 
     /**
@@ -75,12 +77,17 @@ final readonly class LinkRowFields
     /**
      * The stored value a new row writes for the JSON:API `$type`: its one `$typeMap` key,
      * or the type itself when no map is declared. The build guarantees a declared map
-     * holds exactly one key per declared type.
+     * holds exactly one key per declared type unless a `fillUsing()` hook writes the rows,
+     * and then no data layer creates a row, so there is no value to choose.
      *
-     * @throws \LogicException when `$type` is not a declared type
+     * @throws \LogicException when the relation's fill hook writes its rows, or `$type` is not a declared type
      */
     public function storedValueFor(string $type): string
     {
+        if ($this->hookWritten) {
+            throw new \LogicException(\sprintf('The link rows of type "%s" are written by the relation\'s fillUsing() hook, which picks the stored value of each row it creates; a typeMap may map several stored values to the type.', $type));
+        }
+
         return $this->storedValues($type)[0]
             ?? throw new \LogicException(\sprintf('The link rows have no stored value for type "%s", which the relation does not declare. Declared types: %s.', $type, \implode(', ', $this->types)));
     }

@@ -89,10 +89,15 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         return null;
     }
 
+    /**
+     * A `fillUsing()` hook on a to-many receives `['mode' => Mode::Replace]`, since a
+     * whole-resource write replaces the members, as the relationship endpoint's replace
+     * does; a to-one's receives `[]`.
+     */
     public function hydrateRelationship(mixed $model, object $relationship): mixed
     {
         if ($this->state->fillUsing !== null) {
-            $result = ($this->state->fillUsing)($model, $relationship, [], $this->state->name);
+            $result = ($this->state->fillUsing)($model, $relationship, $relationship instanceof InputToMany ? ['mode' => Mode::Replace] : [], $this->state->name);
 
             return $result ?? $model;
         }
