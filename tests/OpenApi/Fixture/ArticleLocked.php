@@ -28,7 +28,7 @@ final class ArticleLocked extends AbstractJsonApiException implements DescribedE
             title: 'Article locked',
             meta: [
                 Str::make('reason')->enum(Status::class)->required(),
-                Obj::make('lock')->component('LockDetails')->fields(Str::make('by')->required()),
+                Obj::make('lock')->component('LockDetails')->fields(Str::make('by')->required()->guaranteed()),
             ],
         );
     }

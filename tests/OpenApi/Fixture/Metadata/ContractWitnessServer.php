@@ -417,10 +417,10 @@ final class ContractWitnessServer
                 Time::make('embargoLifts')->build(),
                 Email::make('editorEmail')->build(),
                 Url::make('canonicalUrl')->build(),
-                // Constraint contexts: a create-only bound narrows only the create body, an
-                // update can also write it so the read schema drops it; a field only a
-                // create can write keeps its create-only bound on read; a conditional
-                // `nullable()` widens every schema; an either-family IP carries no format.
+                // Constraint contexts: a create-only bound narrows only the create body, and
+                // the read schema drops it even on a field only a create can write; a
+                // conditional `nullable()` widens every schema; an either-family IP carries
+                // no format.
                 Str::make('excerpt')->onCreate(static function (StrBuilder $f): void {
                     $f->maxLength(280);
                 })->build(),
@@ -550,7 +550,7 @@ final class ContractWitnessServer
                 // reference, and an object whose read-only member makes its write shapes
                 // differ, so it projects a read, a create and an update component.
                 ...($namedComponents ? [
-                    self::placeholderValue('defaultValue')->required()->describedAs('The value a placeholder takes when nothing is bound.')->build(),
+                    self::placeholderValue('defaultValue')->required()->guaranteed()->describedAs('The value a placeholder takes when nothing is bound.')->build(),
                     self::placeholderValue('fallbackValue')->nullable()->build(),
                     self::reviewer('reviewedBy')->describedAs('Who reviewed the article.')->build(),
                     self::reviewer('approvedBy')->nullable()->deprecated()->build(),
@@ -957,20 +957,20 @@ final class ContractWitnessServer
             countable: true,
             actions: [
                 new FakeActionMetadata('mark-read', ['POST'], ActionScope::Collection, ActionInputMode::None, responds: [
-                    new ActionResource('notices', meta: [Integer::make('marked')->required()->describedAs('How many notices this call marked read.')->example(12)]),
+                    new ActionResource('notices', meta: [Integer::make('marked')->required()->guaranteed()->describedAs('How many notices this call marked read.')->example(12)]),
                 ], tags: ['People']),
                 new FakeActionMetadata('snapshot', ['POST'], ActionScope::Resource, ActionInputMode::None, responds: [
-                    new MetaResult(meta: [Boolean::make('unchanged')->required()->example(true)]),
-                    new ActionCreated('notices', meta: [Str::make('snapshotOf')->required()->example('n-1')]),
+                    new MetaResult(meta: [Boolean::make('unchanged')->required()->guaranteed()->example(true)]),
+                    new ActionCreated('notices', meta: [Str::make('snapshotOf')->required()->guaranteed()->example('n-1')]),
                 ], tags: ['People']),
             ],
-            responses: [OperationType::Delete->value => [new MetaResult(meta: [Integer::make('archived')->required()->example(1)])]],
+            responses: [OperationType::Delete->value => [new MetaResult(meta: [Integer::make('archived')->required()->guaranteed()->example(1)])]],
             documentMeta: [
                 OperationType::FetchCollection->value => [
-                    Integer::make('unread')->required()->describedAs('How many notices are unread.')->example(3),
+                    Integer::make('unread')->required()->guaranteed()->describedAs('How many notices are unread.')->example(3),
                     Str::make('digest')->nullable(),
                 ],
-                OperationType::FetchOne->value => [Str::make('etag')->required()->example('W/"7"')],
+                OperationType::FetchOne->value => [Str::make('etag')->required()->guaranteed()->example('W/"7"')],
                 OperationType::Update->value => [Str::make('etag')->example('W/"8"')],
             ],
         );

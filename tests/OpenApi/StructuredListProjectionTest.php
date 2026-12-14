@@ -63,7 +63,7 @@ final class StructuredListProjectionTest extends TestCase
             'items' => [
                 'type' => 'object',
                 'properties' => [
-                    'href' => ['type' => 'string', 'format' => 'uri', 'minLength' => 1],
+                    'href' => ['type' => ['string', 'null'], 'format' => 'uri', 'minLength' => 1],
                     'retrievedAt' => ['type' => ['string', 'null'], 'format' => 'date-time'],
                 ],
                 'required' => ['href', 'retrievedAt'],

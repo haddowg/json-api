@@ -78,15 +78,15 @@ final class ConstraintContextProjectionTest extends TestCase
     }
 
     #[Test]
-    public function aBoundOnEveryWriteThatCanSetTheFieldNarrowsTheRead(): void
+    public function aBoundScopedToTheOnlyWriteThatCanSetTheFieldLeavesTheReadAlone(): void
     {
-        // Only a create writes `revision`, so its create-only bound holds for every
-        // stored value.
+        // Only a create writes `revision`, but the server may still render values no
+        // create sent, so a create-only bound narrows the create body alone.
         $field = Integer::make('revision')->readOnlyOnUpdate()->onCreate(static function (IntegerBuilder $f): void {
             $f->min(1);
         })->build();
 
-        self::assertSame(1, $this->attribute($field, RepresentationContext::Read)['minimum'] ?? null);
+        self::assertArrayNotHasKey('minimum', $this->attribute($field, RepresentationContext::Read));
         self::assertSame(1, $this->attribute($field, RepresentationContext::Create)['minimum'] ?? null);
     }
 

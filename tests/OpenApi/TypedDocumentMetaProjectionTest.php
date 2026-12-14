@@ -260,7 +260,7 @@ final class TypedDocumentMetaProjectionTest extends TestCase
             type: 'notes',
             fields: [Id::make()->example('1')->build()],
             documentMeta: [
-                OperationType::FetchCollection->value => [Integer::make('unread')->required()->describedAs('How many notes are unread.')->example(3)],
+                OperationType::FetchCollection->value => [Integer::make('unread')->required()->guaranteed()->describedAs('How many notes are unread.')->example(3)],
                 OperationType::FetchOne->value => [Str::make('etag')->example('W/"1"')],
                 // A delete answering 204 has no document to type.
                 OperationType::Delete->value => [Integer::make('ignored')->required()],

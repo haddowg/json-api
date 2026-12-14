@@ -387,19 +387,22 @@ sketch:
   `uniqueItems`, `minProperties` / `maxProperties`, `enum`, `not`, and the `email` / `uri`
   / `uuid` / `ipv4` / `ipv6` formats. Which schema carries a keyword follows the context it
   is enforced in. The create shape takes the constraints that apply on create, and the
-  update shape those that apply on update. The read shape takes a constraint only when
-  every write that can set the field enforces it, so a create-only `maxLength(280)` on a
-  field an update can also write narrows the create shape and nothing else. A field only a
-  create can write (`readOnlyOnUpdate()`) keeps its create-only bounds on read. `null` goes
-  the other way: the read shape admits it when any write that can set the field does. A
+  update shape those that apply on update. The read shape takes only the constraints that
+  apply on both writes. A constraint scoped to one write says what that write accepts, not
+  what the server renders, so a create-only `maxLength(280)` narrows the create shape and
+  nothing else, even on a field only a create can write (`readOnlyOnUpdate()`). A
+  `readOnlyOnCreate()` enum with an `onUpdate()` subset reads as the whole enum, because
+  the server may render cases no client is allowed to send. `null` goes the other way: the
+  read shape admits it when any write that can set the field does. A
   filter value takes every constraint the filter declares, whatever its context, because
   the filter validator runs them all.
-- **`null` on read only when it can happen.** A response attribute admits `null` unless
-  the server guarantees a value, because an optional member a create left out renders as
-  `null`. A value is guaranteed when every create had to supply it (`required()` or
-  `requiredOnCreate()` on a field a create can write, and no write declares `nullable()`),
-  when the closure producing it declares a non-null return type, or when the field
-  declares [`guaranteed()`](fields.md#null-on-read-guaranteed). A read-only field and an
+- **`null` on read unless guaranteed.** A response attribute admits `null` unless the
+  server guarantees a value. A value is guaranteed when the closure producing it declares a
+  non-null return type, or when the field declares
+  [`guaranteed()`](fields.md#null-on-read-guaranteed). What a write requires doesn't count:
+  a `required()` field still reads as nullable, since a create having to send a value says
+  nothing about what the server renders later. Add `guaranteed()` to read it as non-null.
+  A read-only field and an
   [`on()`](fields.md#flattened-related-attributes-on) value admit `null` until asserted, and a
   field no write can set admits it whenever it declares `nullable()`, guaranteed or not. A
   nullable enum adds `null` to its `enum` list, or unions its `$ref` with `{"type":

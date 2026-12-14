@@ -52,8 +52,8 @@ final class EnumReferenceKeywordsTest extends TestCase
             ['type' => 'string', 'maxLength' => 9, 'pattern' => '^[a-z]+$', 'allOf' => [['$ref' => self::STATUS]]],
         ];
         yield 'required int-backed bounds' => [
-            Integer::make('priority')->required()->min(1)->max(2)->enum(Priority::class)->build(),
-            Integer::make('priority')->required()->enum(Priority::class)->min(1)->max(2)->build(),
+            Integer::make('priority')->required()->guaranteed()->min(1)->max(2)->enum(Priority::class)->build(),
+            Integer::make('priority')->required()->guaranteed()->enum(Priority::class)->min(1)->max(2)->build(),
             ['type' => 'integer', 'minimum' => 1, 'maximum' => 2, 'allOf' => [['$ref' => self::PRIORITY]]],
         ];
         yield 'exclusive bound and multiple' => [
@@ -103,7 +103,7 @@ final class EnumReferenceKeywordsTest extends TestCase
     #[Test]
     public function aReadKeepsTheKeywordBesideTheReference(): void
     {
-        $field = Str::make('status')->required()->minLength(2)->enum(Status::class)->build();
+        $field = Str::make('status')->required()->guaranteed()->minLength(2)->enum(Status::class)->build();
 
         self::assertSame(
             ['type' => 'string', 'minLength' => 2, 'allOf' => [['$ref' => self::STATUS]]],
