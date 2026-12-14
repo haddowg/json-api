@@ -174,6 +174,18 @@ final class PolymorphicNestedIncludeTest extends TestCase
         self::assertSame(['imports:7'], self::includedKeys($body));
     }
 
+    #[Test]
+    public function aToOneTargetsWhitelistJudgesOnlyThePathsItsTypeServes(): void
+    {
+        $version = new NestedVersion('1', self::import('7'));
+
+        // Only imports have `source`, so the versions' whitelist leaves it alone.
+        $this->ok('/entries/1/subject', 'source', $version, related: true);
+
+        // Versions declare `archive` but their whitelist leaves it out.
+        $this->assertRefused(InclusionNotAllowed::class, 'archive', fn() => $this->get('/entries/1/subject', 'archive', $version, related: true));
+    }
+
     /**
      * @param list<object>|object   $data
      * @param array<string, string> $fields
@@ -428,7 +440,7 @@ final class NestedVersionResource extends AbstractResource
 
     public function getAllowedIncludePaths(): array
     {
-        return ['import.source', 'archive', 'owner'];
+        return ['import.source', 'owner'];
     }
 }
 

@@ -340,10 +340,10 @@ A polymorphic related endpoint has no single root type, so the safeguards come f
 the relation's types:
 
 - The target of a `MorphTo`, at `GET /{type}/{id}/{relation}`, is held to its own
-  type's safeguards in full, as if it were fetched at `GET /{its-type}/{id}`. A path
-  only another type of the relation declares is still recognised there, but the
-  target's own allowed paths, excluded paths and depth cap judge every path, as
-  they would for that type's own endpoint.
+  type's safeguards, as if it were fetched at `GET /{its-type}/{id}`: its excluded
+  paths and depth cap judge every path. Its allowed paths judge only the paths it
+  could serve, so a path only another type of the relation declares is recognised
+  and never refused by the target's whitelist.
 - A page that may mix types, such as the related endpoint of a `MorphToMany`, applies
   every type's safeguards whatever the page holds. Each type's allowed and excluded
   paths judge only the paths it could serve, those whose first segment is a relation

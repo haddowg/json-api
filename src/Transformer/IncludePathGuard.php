@@ -99,11 +99,7 @@ final class IncludePathGuard
                 continue;
             }
 
-            $resource = RegisteredResource::of($candidate, null);
-            $served = $resource === null ? $requestedPaths : \array_values(\array_filter(
-                $requestedPaths,
-                static fn(string $path): bool => self::declaredRelation($resource, $resource::$type, \explode('.', $path, 2)[0], $request) !== null,
-            ));
+            $served = self::servedPaths($requestedPaths, $candidate, $request);
 
             \array_push($outsideAllowed, ...self::outsideAllowed($served, $candidate->getAllowedIncludePaths()));
             \array_push($underExcluded, ...self::underExcluded($served, $candidate->getExcludedIncludePaths()));
@@ -125,6 +121,57 @@ final class IncludePathGuard
         self::refuseTooDeep($requestedPaths, $effective);
 
         return $effective;
+    }
+
+    /**
+     * The root safeguards of the single target of a polymorphic to-one, held to its own
+     * type's: its excluded include paths and depth cap judge every path, as when it is
+     * fetched by itself, and its allowed include paths judge only the paths it could
+     * serve, as {@see unionSafeguards()} reads them, so a path only another type of the
+     * relation declares is never refused by the target's whitelist.
+     *
+     * @param list<string> $requestedPaths
+     *
+     * @throws InclusionNotAllowed
+     * @throws InclusionDepthExceeded
+     */
+    public static function targetSafeguards(array $requestedPaths, IncludeControlsInterface&SerializerInterface $target, ?int $serverDefaultDepth, JsonApiRequestInterface $request): ?int
+    {
+        foreach ([
+            self::outsideAllowed(self::servedPaths($requestedPaths, $target, $request), $target->getAllowedIncludePaths()),
+            self::underExcluded($requestedPaths, $target->getExcludedIncludePaths()),
+        ] as $offending) {
+            if ($offending !== []) {
+                throw new InclusionNotAllowed($offending);
+            }
+        }
+
+        $effective = self::normalisedDepth($target->maxIncludeDepth() ?? $serverDefaultDepth);
+        self::refuseTooDeep($requestedPaths, $effective);
+
+        return $effective;
+    }
+
+    /**
+     * The requested paths `$serializer` could serve: those whose first segment is a
+     * relation its Resource declares, as {@see validateTree()} reads it. Every path when
+     * it has no Resource to say.
+     *
+     * @param list<string> $paths
+     *
+     * @return list<string>
+     */
+    private static function servedPaths(array $paths, SerializerInterface $serializer, JsonApiRequestInterface $request): array
+    {
+        $resource = RegisteredResource::of($serializer, null);
+        if ($resource === null) {
+            return $paths;
+        }
+
+        return \array_values(\array_filter(
+            $paths,
+            static fn(string $path): bool => self::declaredRelation($resource, $resource::$type, \explode('.', $path, 2)[0], $request) !== null,
+        ));
     }
 
     /**

@@ -48,35 +48,44 @@ abstract class AbstractResourceDocument implements ResourceDocumentInterface
     ): ?int {
         $this->validateCountedRelationships($transformation, $primary);
 
+        $target = $this->polymorphicTarget($primary, $transformation);
+        if ($target !== null) {
+            return IncludePathGuard::targetSafeguards(
+                $transformation->request->getIncludePaths(),
+                $target,
+                $transformation->maxIncludeDepth,
+                $transformation->request,
+            );
+        }
+
         return IncludePathGuard::rootSafeguards(
             $transformation->request->getIncludePaths(),
-            $this->safeguardedPrimary($primary, $transformation),
+            $primary,
             $transformation->maxIncludeDepth,
             $transformation->request,
         );
     }
 
     /**
-     * The serializer whose root safeguards a render applies. A single resource of a
-     * mixed primary, such as the target of a polymorphic to-one, is held to its own
-     * type's safeguards in full, as when it is fetched by itself; any other primary
-     * keeps its serializer, and a mixed collection the safeguards of every member type.
+     * The Resource of a single resource of a mixed primary, such as the target of a
+     * polymorphic to-one, which is held to its own type's safeguards; `null` for any
+     * other primary, a mixed collection taking the safeguards of every member type.
      */
-    private function safeguardedPrimary(SerializerInterface $primary, ResourceDocumentTransformation $transformation): SerializerInterface
+    private function polymorphicTarget(SerializerInterface $primary, ResourceDocumentTransformation $transformation): ?\haddowg\JsonApi\Resource\AbstractResource
     {
         if (!$primary instanceof PolymorphicSerializer || $this instanceof AbstractCollectionDocument || !\is_object($transformation->object)) {
-            return $primary;
+            return null;
         }
 
         $type = $primary->getType($transformation->object);
         foreach ($primary->members() as $member) {
             $resource = RegisteredResource::of($member, null);
             if ($resource !== null && $resource::$type === $type) {
-                return $member;
+                return $resource;
             }
         }
 
-        return $primary;
+        return null;
     }
 
     /**
