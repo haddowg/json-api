@@ -335,9 +335,13 @@ sketch:
   `type`, the same shape a declaring type's own kind uses. It keeps its
   `<Type>AtomicIdentifier`, because a listed type can still link to it. When the list is
   given and no listed type can take a kind, that kind is left out, and a list naming no
-  type makes `AtomicOperation` a `not: {}` that accepts nothing. The batch endpoint stops
-  offering the error codes of that type's writes. Returning `null` from `types()` leaves
-  every type in, exactly as metadata without the interface does.
+  type makes `AtomicOperation` a `not: {}` that accepts nothing. An operation addressing
+  the type by `href` still matches the shared kind, and the adapter refuses it at runtime.
+  The batch endpoint stops
+  offering the error codes of that type's writes. A document whose metadata gives a list
+  carries the `ATOMIC_TYPES` tier in its
+  [`x-generator`](#the-generator-contract-x-generator) stamp. Returning `null` from `types()`
+  leaves every type in, exactly as metadata without the interface does.
 - **Pagination, filters, sorts, includes.** A collection `GET` advertises its `page[…]`
   parameters (per the resolved paginator kind), its declared `filter[…]` value schemas,
   its `sort` keys (and the patterns of its [sort families](#sort-families-x-sort-families)), and `include` — the last only when the type actually exposes an

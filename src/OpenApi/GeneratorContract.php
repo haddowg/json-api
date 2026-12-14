@@ -82,8 +82,9 @@ namespace haddowg\JsonApi\OpenApi;
  * ({@see COMBINED_CONSTRAINTS}), a to-many relationship object requiring its `data`
  * ({@see RENDERED_LINKAGE}), a to-one whose read linkage is never `null`
  * ({@see GUARANTEED_LINKAGE}), a linkage identifier requiring its declared `meta`
- * ({@see REQUIRED_IDENTIFIER_META}) and identifier meta declared as a shared, named
- * component ({@see NAMED_IDENTIFIER_META}).
+ * ({@see REQUIRED_IDENTIFIER_META}), identifier meta declared as a shared, named
+ * component ({@see NAMED_IDENTIFIER_META}) and an atomic batch limited to the types its
+ * metadata lists ({@see ATOMIC_TYPES}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -98,7 +99,7 @@ final class GeneratorContract
      * per release; see the class docblock for what warrants it and `docs/openapi.md`
      * for the discipline around it.
      */
-    public const CONTRACT = 51;
+    public const CONTRACT = 52;
 
     /**
      * The contract a document carries when it uses none of the scoped structures below:
@@ -478,6 +479,17 @@ final class GeneratorContract
     public const NAMED_IDENTIFIER_META = 51;
 
     /**
+     * The contract that introduced atomic type lists: when the Atomic Operations metadata
+     * names the types a batch may write, a type left off has no `<Type>AtomicAdd` or
+     * `<Type>AtomicUpdate` and no branch in the resource kinds or `AtomicResult`, the shared
+     * remove and relationship kinds refuse a `ref` naming it with a `not` on its `type`, and a
+     * shared kind no listed type can take is left out, `AtomicOperation` becoming `not: {}`
+     * when none is left. A generator that reads every type from the identifier union offers
+     * batches the server refuses. A document carries it only when the metadata lists types.
+     */
+    public const ATOMIC_TYPES = 52;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -519,6 +531,7 @@ final class GeneratorContract
         bool $guaranteedLinkage = false,
         bool $requiredIdentifierMeta = false,
         bool $namedIdentifierMeta = false,
+        bool $atomicTypes = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -558,6 +571,7 @@ final class GeneratorContract
             $guaranteedLinkage ? self::GUARANTEED_LINKAGE : self::BASELINE,
             $requiredIdentifierMeta ? self::REQUIRED_IDENTIFIER_META : self::BASELINE,
             $namedIdentifierMeta ? self::NAMED_IDENTIFIER_META : self::BASELINE,
+            $atomicTypes ? self::ATOMIC_TYPES : self::BASELINE,
         )];
     }
 }

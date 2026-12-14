@@ -219,25 +219,31 @@ final class ContractWitnessServer
      *                                whose reads drop `null` and whose writes take request
      *                                shapes of their own, which the baseline witness leaves
      *                                out too
+     * @param bool $atomicTypes whether the atomic metadata lists the types a batch may write,
+     *                          leaving out the bookings, whose writes declare their meta and
+     *                          whose rooms relation has a relationship endpoint, and the
+     *                          tags, which the baseline witness leaves out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true): ServerMetadataInterface
     {
+        $types = [
+            self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $guaranteedLinkage),
+            self::people(),
+            self::tags($deprecations),
+            self::images($declaredLinks),
+            // Names one video in prose through the opt-in singular-name seam.
+            new SingularNameTypeMetadata(self::videos($relatedOnly), 'video clip'),
+            FakeTypeMetadata::standalone('healthcheck', tags: ['Ops']),
+            ...($relatedOnly ? [self::credits()] : []),
+            ...($singletons ? [self::inboxes()] : []),
+            ...($typedDocumentMeta ? [self::notices()] : []),
+            ...($typedRequestMeta ? [TypedRequestMetaTypes::bookings(), TypedRequestMetaTypes::rooms(declaresResourceMeta: true), TypedRequestMetaTypes::jobs()] : []),
+        ];
+        $atomicSecurity = [SecurityRequirement::scheme('bearer')];
         $server = new FakeServerMetadata(
             title: 'Contract Witness API',
             version: '3.4.1',
-            types: [
-                self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $guaranteedLinkage),
-                self::people(),
-                self::tags($deprecations),
-                self::images($declaredLinks),
-                // Names one video in prose through the opt-in singular-name seam.
-                new SingularNameTypeMetadata(self::videos($relatedOnly), 'video clip'),
-                FakeTypeMetadata::standalone('healthcheck', tags: ['Ops']),
-                ...($relatedOnly ? [self::credits()] : []),
-                ...($singletons ? [self::inboxes()] : []),
-                ...($typedDocumentMeta ? [self::notices()] : []),
-                ...($typedRequestMeta ? [TypedRequestMetaTypes::bookings(), TypedRequestMetaTypes::rooms(declaresResourceMeta: true), TypedRequestMetaTypes::jobs()] : []),
-            ],
+            types: $types,
             description: 'Every projector branch the witness can reach, in one document.',
             contact: new Contact('API Team', 'https://example.com/support', 'api@example.com'),
             license: new License('MIT', identifier: 'MIT'),
@@ -258,7 +264,12 @@ final class ContractWitnessServer
             ],
             defaultSecurity: [SecurityRequirement::scheme('bearer')],
             externalDocs: new ExternalDocumentation('https://example.com/docs', 'The narrative guide'),
-            atomicOperations: new FakeAtomicOperationsMetadata('/operations', 'Atomic Operations', [SecurityRequirement::scheme('bearer')]),
+            atomicOperations: $atomicTypes
+                ? new ListedAtomicOperationsMetadata(
+                    \array_values(\array_diff(\array_map(static fn(TypeMetadataInterface $type): string => $type->type(), $types), ['bookings', 'tags'])),
+                    $atomicSecurity,
+                )
+                : new FakeAtomicOperationsMetadata('/operations', 'Atomic Operations', $atomicSecurity),
             profiles: [CountableProfile::URI, RelationshipQueriesProfile::URI],
             generatesExamples: $examples,
             // Only the article writes carry a security gate an authenticated caller can

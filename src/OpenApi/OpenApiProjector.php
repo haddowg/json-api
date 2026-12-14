@@ -599,7 +599,19 @@ final class OpenApiProjector
             guaranteedLinkage: $guaranteedLinkage,
             requiredIdentifierMeta: $requiredIdentifierMeta,
             namedIdentifierMeta: $namedIdentifierMeta,
+            atomicTypes: self::listsAtomicTypes($server),
         ));
+    }
+
+    /**
+     * Whether the Atomic Operations metadata lists the types a batch may write, which
+     * shapes the batch's schemas as {@see GeneratorContract::ATOMIC_TYPES} describes.
+     */
+    private static function listsAtomicTypes(ServerMetadataInterface $server): bool
+    {
+        $atomic = $server->atomicOperations();
+
+        return $atomic instanceof DeclaresAtomicTypes && $atomic->types() !== null;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\OpenApi;
 
+use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\Metadata\AtomicOperationsMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresAtomicTypes;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
@@ -29,28 +30,28 @@ use PHPUnit\Framework\TestCase;
  */
 #[CoversClass(OpenApiProjector::class)]
 #[CoversClass(OperationFacts::class)]
+#[CoversClass(GeneratorContract::class)]
 final class AtomicTypesProjectionTest extends TestCase
 {
-    /**
-     * @return iterable<string, array{list<string>|null}>
-     */
-    public static function listsNamingEveryType(): iterable
-    {
-        yield 'no list' => [null];
-        yield 'every type listed' => [['articles', 'people', 'tags']];
-    }
-
-    /**
-     * @param list<string>|null $types
-     */
     #[Test]
-    #[DataProvider('listsNamingEveryType')]
-    public function aListLeavingNoTypeOutProjectsTheSameDocument(?array $types): void
+    public function metadataListingNoTypesProjectsTheSameDocument(): void
     {
         self::assertSame(
             self::project(new FakeAtomicOperationsMetadata())->toJsonString(),
-            self::project(new ListedAtomicOperationsMetadata($types))->toJsonString(),
+            self::project(new ListedAtomicOperationsMetadata(null))->toJsonString(),
         );
+    }
+
+    #[Test]
+    public function aListLeavingNoTypeOutChangesOnlyTheContract(): void
+    {
+        $plain = self::project(new FakeAtomicOperationsMetadata())->toArray();
+        $listed = self::project(new ListedAtomicOperationsMetadata(['articles', 'people', 'tags']))->toArray();
+
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::ATOMIC_TYPES)], self::arr($listed, 'info', 'x-generator'));
+        self::assertSame(['contract' => GeneratorContract::BASELINE], self::arr($plain, 'info', 'x-generator'));
+        unset($plain['info'], $listed['info']);
+        self::assertSame($plain, $listed);
     }
 
     #[Test]

@@ -167,8 +167,10 @@ lists the types a batch may write, or returns `null` for all of them. The OpenAP
 leaves every other type out of the batch's schemas and error codes, as
 [the OpenAPI guide](openapi.md#what-the-schemas-capture) describes, so a generated client never offers
 a batch the server always refuses. The refusal itself is the adapter's, made before any
-write runs. Linking to such a type from a listed one stays allowed, because it writes
-nothing of the linked type.
+write runs. The schemas refuse an operation naming such a type by its `ref`, but not one
+addressing it by `href`: an `href` is a free URI the document can't tie to a type, so the
+adapter refuses that one at runtime. Linking to such a type from a listed one stays allowed,
+because it writes nothing of the linked type.
 
 ## Operations as an independent extension
 
