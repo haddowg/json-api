@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Examples\MusicCatalog\Filter;
 
+use haddowg\JsonApi\OpenApi\ParameterStyle;
+use haddowg\JsonApi\OpenApi\QueryParameterShape;
+use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Resource\Constraint\ConstraintInterface;
 use haddowg\JsonApi\Resource\Filter\DescribedFilter;
+use haddowg\JsonApi\Resource\Filter\DescribesQueryParameter;
 use haddowg\JsonApi\Resource\Filter\FilterInterface;
 use haddowg\JsonApi\Resource\Filter\HasValueConstraints;
 
@@ -18,11 +22,13 @@ use haddowg\JsonApi\Resource\Filter\HasValueConstraints;
  * Doctrine adapter would add an arm of its own.
  *
  * Metadata only: it names the latitude/longitude columns to read off each row.
- * The request value is the `{lat, lng, km}` centre + radius. Reusing
+ * The request value is the `{lat, lng, km}` centre + radius, which the filter declares
+ * through {@see DescribesQueryParameter}: a filter without a keyed shape takes one value,
+ * so `filter[<key>][lat]=…` would be refused before the arm runs. Reusing
  * {@see HasValueConstraints} shows a custom filter inherits the same `constrain()`
  * / type-shortcut value-constraint vocabulary as the built-ins.
  */
-final readonly class WithinRadius implements DescribedFilter
+final readonly class WithinRadius implements DescribedFilter, DescribesQueryParameter
 {
     use HasValueConstraints;
 
@@ -47,6 +53,19 @@ final readonly class WithinRadius implements DescribedFilter
     public function key(): string
     {
         return $this->key;
+    }
+
+    public function describeQueryParameter(Schema $valueSchema): QueryParameterShape
+    {
+        $number = Schema::ofType('number');
+
+        return new QueryParameterShape(
+            Schema::ofType('object')
+                ->withProperties(['lat' => $number, 'lng' => $number, 'km' => $number])
+                ->withAdditionalProperties(false),
+            ParameterStyle::DeepObject,
+            true,
+        );
     }
 
     /**

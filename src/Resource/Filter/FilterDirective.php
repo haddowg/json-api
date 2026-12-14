@@ -24,8 +24,8 @@ final readonly class FilterDirective
      * The directive for `$value` requested under `$key`, once its shape is one `$filter`
      * reads: a list filter's value as the members {@see ListValue::values()} reads, a
      * range's once {@see Range::bounds()} accepts it, and any other value as requested,
-     * unless it is the array form `filter[<key>][]=…` of a filter that
-     * {@see takesList() takes a single value}.
+     * unless it is an array, a list or keyed, sent to a filter that
+     * {@see takesSingleValue() takes a single value}.
      *
      * @throws FilterValueInvalid when the value is not of a shape the filter reads
      */
@@ -40,7 +40,7 @@ final readonly class FilterDirective
             return new self($filter, $list->values($key, $value));
         }
 
-        if (\is_array($value) && $value !== [] && \array_is_list($value) && !self::takesList($filter)) {
+        if (\is_array($value) && $value !== [] && self::takesSingleValue($filter)) {
             throw new FilterValueInvalid($key, [\sprintf('filter[%s] takes a single value.', $key)]);
         }
 
@@ -48,42 +48,44 @@ final readonly class FilterDirective
     }
 
     /**
-     * Whether `$filter` reads the array form `filter[<key>][]=…`. A filter that declares a
-     * {@see AcceptsList list} does, and so do the set filters, which read either form
-     * without one. A filter that {@see DescribesQueryParameter describes its own parameter}
-     * does unless the shape it describes is a single value, so a range, a morph filter and a
-     * custom filter documenting an object or a list read their value themselves. A group
-     * passes its value to its children, so it does when every child that reads the value
-     * does. Every other filter, a presence-triggered one included, takes a single value.
+     * Whether `$filter` takes one value, so an array, `filter[<key>][]=…` or
+     * `filter[<key>][name]=…`, is refused. A filter that declares a {@see AcceptsList list}
+     * doesn't, nor do the set filters, which read either form without one. A filter that
+     * {@see DescribesQueryParameter describes its own parameter} doesn't unless the shape
+     * it describes is a single value, so a range, a morph filter and a custom filter
+     * documenting an object, a list or a serialization style read their value themselves.
+     * A group passes its value to its children, so it does when any child that reads the
+     * value does, and so does an all-fixed group. Every other filter, a
+     * presence-triggered one included, takes a single value.
      */
-    public static function takesList(FilterInterface $filter): bool
+    public static function takesSingleValue(FilterInterface $filter): bool
     {
         if ($filter instanceof AcceptsList && $filter->listValue() !== null) {
-            return true;
+            return false;
         }
 
         if ($filter instanceof WhereIn || $filter instanceof WhereNotIn || $filter instanceof WhereIdIn || $filter instanceof WhereIdNotIn) {
-            return true;
+            return false;
         }
 
         if ($filter instanceof DescribesQueryParameter) {
-            return !self::describesSingleValue($filter);
+            return self::describesSingleValue($filter);
         }
 
         if (!$filter instanceof WhereGroup || $filter->isPresenceTriggered()) {
-            return false;
+            return true;
         }
 
         foreach ($filter->children as $child) {
             if ($child instanceof PresenceTriggeredFilter && $child->isPresenceTriggered()) {
                 continue;
             }
-            if (!self::takesList($child)) {
-                return false;
+            if (self::takesSingleValue($child)) {
+                return true;
             }
         }
 
-        return true;
+        return false;
     }
 
     /**

@@ -328,7 +328,7 @@ The music catalog ships both. A custom **filter**,
 latitude/longitude columns to read — pure metadata, no execution:
 
 ```php
-final readonly class WithinRadius implements FilterInterface
+final readonly class WithinRadius implements DescribesQueryParameter
 {
     public function __construct(
         public string $key,
@@ -337,6 +337,12 @@ final readonly class WithinRadius implements FilterInterface
     ) {}
 
     public function key(): string { return $this->key; }
+
+    public function constraints(): array { return []; }
+
+    // The {lat, lng, km} value is keyed, so the filter declares it; a filter without a
+    // keyed shape takes one value and core refuses an array before the arm sees it.
+    public function describeQueryParameter(Schema $valueSchema): QueryParameterShape { /* … */ }
 }
 ```
 

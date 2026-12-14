@@ -1341,13 +1341,15 @@ A custom filter declares a list by implementing
 
 ### A filter that takes a single value
 
-Every other filter takes one value, and the array form is refused rather than compared
-against the column. `filter[channel][]=email` on a `Where::make('channel')` is a `400`
-`FILTER_VALUE_INVALID` at `filter[channel]`, with the detail `filter[channel] takes a
-single value.`, where it would otherwise have matched nothing.
+Every other filter takes one value, and an array is refused rather than compared against
+the column. `filter[channel][]=email` or `filter[channel][x]=email` on a
+`Where::make('channel')` is a `400` `FILTER_VALUE_INVALID` at `filter[channel]`, with the
+detail `filter[channel] takes a single value.`, where it would otherwise have matched
+nothing.
 [`FilterMatcher::directives()`](#matching-requested-filters-filtermatcher) makes the check
 through `FilterDirective::for()`, so every adapter refuses the same values, and
-`FilterDirective::takesList($filter)` tells you which filters read the array form:
+`FilterDirective::takesSingleValue($filter)` tells you which filters do. These read an
+array:
 
 - a filter that declares a list with `acceptsList()` or `AcceptsList`, and `WhereSet`;
 - the set filters `WhereIn`, `WhereNotIn`, `WhereIdIn` and `WhereIdNotIn`, which read
@@ -1355,14 +1357,15 @@ through `FilterDirective::for()`, so every adapter refuses the same values, and
 - a filter that describes its own parameter with
   [`DescribesQueryParameter`](#structured-parameters-describesqueryparameter), unless the
   shape it describes is a single value (no `style`, and a `type` that is neither `array`
-  nor `object`). A `Range`, a `WhereMorph` and a custom filter documenting an object or a
-  list read their value themselves;
+  nor `object`). A `Range` (`filter[price][min]=5`), a `WhereMorph` (`[type]` and `[id]`)
+  and a custom filter documenting an object, a list or a style read their value
+  themselves;
 - a [group](#filter-groups-whereall--whereany) whose children that read the value all do.
 
-Only a list is refused. An object keyed by name, such as a range's `filter[price][min]=5`
-or a custom filter's `filter[near][lat]=…`, still reaches the filter as sent. A
-presence-triggered filter ignores its value, but it refuses a list all the same, because
-its parameter documents a single value.
+A set filter without `acceptsList()` keeps reading an array keyed by name as its values,
+as it always has; a declared list refuses one. A presence-triggered filter ignores its
+value, but it refuses an array all the same, because its parameter documents a single
+value.
 
 ### Mapping a requested list: `deserializeUsing()`
 
@@ -1470,7 +1473,7 @@ key meets the declared vocabulary, shared with
 - `directives($requested, $filters, $request)` returns one `FilterDirective` per
   requested key, in request order, carrying the matched filter and its value, read as a
   list when the filter accepts one. An unknown key is a `400` `FilterParamUnrecognized`,
-  and a list sent to a filter that [takes a single value](#a-filter-that-takes-a-single-value)
+  and an array sent to a filter that [takes a single value](#a-filter-that-takes-a-single-value)
   a `400` `FilterValueInvalid`.
 - `merge(...$vocabularies)` merges vocabularies, a later filter replacing an earlier
   one with the same key while a family and an exact filter of the same key both stay.
@@ -1488,9 +1491,9 @@ the boolean algebra is assembled.
 Two properties make groups expressive:
 
 - The group **passes its own request value to every child**. So a group of
-  value-carrying children fans one value across columns. A group takes the array form
-  `filter[<key>][]=…` only when every child that reads the value takes a list, so a
-  group fanning over `Contains` children refuses one with a `400`.
+  value-carrying children fans one value across columns. A group takes an array only
+  when every child that reads the value does, so a group fanning over `Contains`
+  children refuses one with a `400`.
 - A child's own `key()` is **ignored as a request parameter** (only the group's
   key is a `filter[...]`), but still drives the child's **column** — so
   `Contains::make('name')` filters column `name` whatever the group key is.
@@ -1597,9 +1600,12 @@ execute it. The [`WithinRadius`](../examples/music-catalog/src/Filter/WithinRadi
 geo filter names the latitude/longitude columns to read off each row:
 
 ```php
-use haddowg\JsonApi\Resource\Filter\FilterInterface;
+use haddowg\JsonApi\OpenApi\ParameterStyle;
+use haddowg\JsonApi\OpenApi\QueryParameterShape;
+use haddowg\JsonApi\OpenApi\Schema;
+use haddowg\JsonApi\Resource\Filter\DescribesQueryParameter;
 
-final readonly class WithinRadius implements FilterInterface
+final readonly class WithinRadius implements DescribesQueryParameter
 {
     public function __construct(
         public string $key,
@@ -1616,13 +1622,30 @@ final readonly class WithinRadius implements FilterInterface
     {
         return $this->key;
     }
+
+    public function constraints(): array
+    {
+        return [];
+    }
+
+    // filter[near][lat]=…&filter[near][lng]=…&filter[near][km]=…
+    public function describeQueryParameter(Schema $valueSchema): QueryParameterShape
+    {
+        $number = Schema::ofType('number');
+
+        return new QueryParameterShape(
+            Schema::ofType('object')->withProperties(['lat' => $number, 'lng' => $number, 'km' => $number]),
+            ParameterStyle::DeepObject,
+            true,
+        );
+    }
 }
 ```
 
 A custom filter takes a single value unless it implements `AcceptsList`, or
-`DescribesQueryParameter` with an object or list shape, so `filter[near][]=…` is a `400`
-before your handler sees it. An object value keyed by name, such as
-`filter[near][lat]=…&filter[near][lng]=…`, still reaches it as sent.
+`DescribesQueryParameter` with an object, list or styled shape, so any array is a `400`
+before your handler sees it. `WithinRadius` reads `filter[near][lat]=…&filter[near][lng]=…`,
+so it describes that object as a `deepObject` parameter, which also documents it.
 
 List it in a Resource's `filters()` like any built-in. For it to *do* anything,
 a handler must recognise it — the reference `ArrayFilterHandler` doesn't, so the

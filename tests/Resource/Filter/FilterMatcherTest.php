@@ -6,6 +6,7 @@ namespace haddowg\JsonApi\Tests\Resource\Filter;
 
 use haddowg\JsonApi\Exception\FilterParamUnrecognized;
 use haddowg\JsonApi\Exception\FilterValueInvalid;
+use haddowg\JsonApi\OpenApi\ParameterStyle;
 use haddowg\JsonApi\OpenApi\QueryParameterShape;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\Request\JsonApiRequest;
@@ -361,15 +362,15 @@ final class FilterMatcherTest extends TestCase
 
     #[Test]
     #[DataProvider('singleValueFilters')]
-    public function aFilterTakingASingleValueRefusesAList(FilterInterface $filter): void
+    public function aFilterTakingASingleValueRefusesAnArray(FilterInterface $filter): void
     {
-        self::assertFalse(FilterDirective::takesList($filter));
+        self::assertTrue(FilterDirective::takesSingleValue($filter));
         self::assertSame('email', FilterMatcher::directives(['channel' => 'email'], [$filter])[0]->value);
 
-        foreach ([['email'], ['email', 'sms']] as $value) {
+        foreach ([['email'], ['email', 'sms'], ['x' => 'email'], ['min' => '1'], [1 => 'email']] as $value) {
             try {
                 FilterMatcher::directives(['channel' => $value], [$filter]);
-                self::fail('A list sent to a filter taking a single value must be refused.');
+                self::fail('An array sent to a filter taking a single value must be refused.');
             } catch (FilterValueInvalid $e) {
                 $errors = $e->getErrors();
                 self::assertCount(1, $errors);
@@ -379,14 +380,6 @@ final class FilterMatcherTest extends TestCase
                 self::assertSame('filter[channel] takes a single value.', $errors[0]->detail);
             }
         }
-    }
-
-    #[Test]
-    public function aFilterTakingASingleValueKeepsAKeyedValueAsRequested(): void
-    {
-        $filter = Where::make('channel')->build();
-
-        self::assertSame(['x' => 'email'], FilterMatcher::directives(['channel' => ['x' => 'email']], [$filter])[0]->value);
     }
 
     /**
@@ -440,16 +433,18 @@ final class FilterMatcherTest extends TestCase
     #[DataProvider('listTakingFilters')]
     public function aFilterTakingAListKeepsTheArrayForm(FilterInterface $filter): void
     {
-        self::assertTrue(FilterDirective::takesList($filter));
+        self::assertFalse(FilterDirective::takesSingleValue($filter));
         self::assertSame(['email', 'sms'], FilterMatcher::directives(['channel' => ['email', 'sms']], [$filter])[0]->value);
     }
 
     #[Test]
-    public function aFilterDescribingAnObjectReadsItsOwnValue(): void
+    public function aFilterDescribingAKeyedShapeReadsItsOwnValue(): void
     {
-        self::assertTrue(FilterDirective::takesList(WhereMorph::make('subject')->build()));
-        self::assertTrue(FilterDirective::takesList(Range::make('score')->build()));
-        self::assertTrue(FilterDirective::takesList(new class implements DescribesQueryParameter {
+        $morph = WhereMorph::make('subject')->build();
+        self::assertFalse(FilterDirective::takesSingleValue($morph));
+        self::assertSame(['type' => 'posts', 'id' => '1'], FilterMatcher::directives(['subject' => ['type' => 'posts', 'id' => '1']], [$morph])[0]->value);
+        self::assertFalse(FilterDirective::takesSingleValue(Range::make('score')->build()));
+        self::assertFalse(FilterDirective::takesSingleValue(new class implements DescribesQueryParameter {
             public function key(): string
             {
                 return 'near';
@@ -465,6 +460,32 @@ final class FilterMatcherTest extends TestCase
                 return new QueryParameterShape(Schema::ofType('object'));
             }
         }));
+        $near = new class implements DescribesQueryParameter {
+            public function key(): string
+            {
+                return 'near';
+            }
+
+            public function constraints(): array
+            {
+                return [];
+            }
+
+            public function describeQueryParameter(Schema $valueSchema): QueryParameterShape
+            {
+                return new QueryParameterShape(Schema::create(), ParameterStyle::DeepObject, true);
+            }
+        };
+        self::assertFalse(FilterDirective::takesSingleValue($near));
+        self::assertSame(['lat' => '1', 'lng' => '2'], FilterMatcher::directives(['near' => ['lat' => '1', 'lng' => '2']], [$near])[0]->value);
+    }
+
+    #[Test]
+    public function aSetFilterWithoutADeclaredListKeepsAKeyedArray(): void
+    {
+        $filter = WhereIn::make('ids')->build();
+
+        self::assertSame(['a' => '1', 'b' => '2'], FilterMatcher::directives(['ids' => ['a' => '1', 'b' => '2']], [$filter])[0]->value);
     }
 
     #[Test]
