@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.34.0](https://github.com/haddowg/json-api/compare/v2.33.0...v2.34.0) (2026-12-14)
+
+
+### Features
+
+* leave types a batch can't write out of the Atomic Operations schemas; when the atomic metadata lists the types a batch may write, the other types drop out of the add and update unions and AtomicResult, their removes and relationship operations are excluded by ref.type, and their write errors no longer appear on the batch endpoint ([8f5612f](https://github.com/haddowg/json-api/commit/8f5612f077d4b947eb534b89ab879ca5566babb2))
+* let fillUsing() write a MorphToMany declared with identifiedByRows(); the hook then owns every write while the rows still drive reads, its typeMap may map several stored values to a type, and a to-many fill hook now receives Mode::Replace in $data['mode'] on a whole-resource write ([a24a4a0](https://github.com/haddowg/json-api/commit/a24a4a0a10a98eb0a2d1c69df900be820227cc34))
+
+
+### Bug Fixes
+
+* decide includes below a polymorphic relation from its types, not the page; a nested include that only some of a polymorphic relation's types declare now answers 200 and objects of the other types render without it, while a segment any of those types makes non-includable is refused even when the page holds none of them, and a polymorphic related page now applies every one of the relation's types' allowed and excluded include paths and the smallest of their maximum include depths ([4127f04](https://github.com/haddowg/json-api/commit/4127f04d6be96c3cef914322c253fb0703a9e0f0))
+* refuse an array for a filter that takes a single value; such a filter now answers 400 FILTER_VALUE_INVALID for any array, list or keyed, instead of filtering on it, a group refuses a value it would fan out to a single-value child, and a custom filter that reads a keyed value must declare that shape through DescribesQueryParameter ([d1c2a00](https://github.com/haddowg/json-api/commit/d1c2a007b9fefd021122378fb581fa81e1ed6a6a))
+* stop write constraints shaping read schemas; a writable field required on create, or constrained only through onCreate()/onUpdate(), now reads as nullable and without those keywords, so generated read types gain `| null` there, and guaranteed() keeps a field non-null; required() still keeps a read-only or response-only member non-null, and every document is stamped generator contract 53 ([535f74f](https://github.com/haddowg/json-api/commit/535f74f7447d295f72ea3e871a064a74de2eccce))
+
 ## [2.33.0](https://github.com/haddowg/json-api/compare/v2.32.2...v2.33.0) (2026-12-13)
 
 
