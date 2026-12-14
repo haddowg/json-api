@@ -337,7 +337,7 @@ final readonly class DocumentMeta
      */
     public function violations(array $meta): array
     {
-        return $this->shape()->violations($meta, $this->collection ? self::COLLECTION_MEMBERS : []);
+        return $this->shape()->violations($meta, $this->collection ? self::COLLECTION_MEMBERS : [], responseOnly: true);
     }
 
     /**

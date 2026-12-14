@@ -215,7 +215,7 @@ final class ExtractKeepsDeclaredShapeTest extends TestCase
         yield 'open Obj' => [Obj::make('v')->fields(Str::make('a'))->additionalProperties(DateTime::make('*'))];
         yield 'Map' => [Map::make('v')->fields(Str::make('a'), Obj::make('nested')->fields(Decimal::make('n')))];
         yield 'discriminated OneOf' => [OneOf::make('v')->discriminator('kind')->variant('one', Str::make('a'))->variant('two', Decimal::make('b'))];
-        yield 'undiscriminated OneOf' => [OneOf::make('v')->variant('one', Str::make('a')->required())->variant('two', Str::make('b')->required())];
+        yield 'undiscriminated OneOf' => [OneOf::make('v')->variant('one', Str::make('a')->required()->guaranteed())->variant('two', Str::make('b')->required()->guaranteed())];
         yield 'list of Obj' => [ArrayList::make('v')->of(Obj::make('e')->fields(Str::make('a')))];
         yield 'list of OneOf' => [ArrayList::make('v')->of(OneOf::make('e')->discriminator('kind')->variant('one', Str::make('a')))];
         yield 'list of Union' => [ArrayList::make('v')->of(Union::of(Date::make(), Decimal::make()))];

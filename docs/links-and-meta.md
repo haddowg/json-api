@@ -96,9 +96,10 @@ The rules:
 - A member declared `required()` is in every such document, so `meta` is required; any other
   is optional. Each member's `example()` feeds the operation's example, and a required member
   without one drops it.
-- A member reads as nullable unless it is `guaranteed()` or its `extractUsing()` hook declares
-  a return type without `null`. `required()` says the member is present, not that it holds a
-  value.
+- No client writes a document's `meta`, so a member declared `required()` is present and never
+  `null` on read, unless it also declares `nullable()`. Any other member reads as nullable
+  unless it is `guaranteed()` or its `extractUsing()` hook declares a return type without
+  `null`.
 - The OpenAPI projection calls `documentMeta()` once per operation the type exposes, with no
   request, so its result must not depend on one.
 - A related endpoint serving the type uses its `FetchCollection` members for a to-many and its
@@ -125,7 +126,7 @@ values with `withMeta()` or through a member's `extractUsing()`:
 public function documentMeta(int $status): iterable
 {
     return match ($status) {
-        200 => [Integer::make('marked')->required()->guaranteed()->describedAs('How many items this call marked read.')->example(12)],
+        200 => [Integer::make('marked')->required()->describedAs('How many items this call marked read.')->example(12)],
         default => [],
     };
 }

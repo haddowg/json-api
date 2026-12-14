@@ -400,8 +400,12 @@ sketch:
   server guarantees a value. A value is guaranteed when the closure producing it declares a
   non-null return type, or when the field declares
   [`guaranteed()`](fields.md#null-on-read-guaranteed). What a write requires doesn't count:
-  a `required()` field still reads as nullable, since a create having to send a value says
-  nothing about what the server renders later. Add `guaranteed()` to read it as non-null.
+  a `required()` field a client can write still reads as nullable, since a create having to
+  send a value says nothing about what the server renders later. Add `guaranteed()` to read
+  it as non-null. Where no client write can set the value, `required()` can only be a
+  promise about the response, so it drops `null` too: a read-only field, a member of a
+  value no write sets, and a member of a document's, an action response's or a linkage
+  identifier's declared `meta`.
   A read-only field and an
   [`on()`](fields.md#flattened-related-attributes-on) value admit `null` until asserted, and a
   field no write can set admits it whenever it declares `nullable()`, guaranteed or not. A

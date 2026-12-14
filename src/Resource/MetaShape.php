@@ -374,14 +374,16 @@ final readonly class MetaShape
      * `required()` missing where every read renders it, a member it does not declare on a closed object, or a value of
      * the wrong JSON type, an extra member's checked against the entry's value field. A
      * member in `$alsoAllowed`, such as a collection's `page`, is always allowed. Empty when
-     * it conforms, and always for an empty declaration.
+     * it conforms, and always for an empty declaration. `$responseOnly` checks it as a shape
+     * no client write sets, as a document's or a linkage identifier's `meta` is, where a
+     * `required()` member may not be `null`.
      *
      * @param array<array-key, mixed> $rendered
      * @param list<string>            $alsoAllowed
      *
      * @return list<string>
      */
-    public function violations(array $rendered, array $alsoAllowed = []): array
+    public function violations(array $rendered, array $alsoAllowed = [], bool $responseOnly = false): array
     {
         if ($this->isEmpty()) {
             return [];
@@ -401,7 +403,7 @@ final readonly class MetaShape
                 continue;
             }
 
-            $violation = self::typeViolation($schemas, $field, $name, $rendered[$name]);
+            $violation = self::typeViolation($schemas, $field, $name, $rendered[$name], $responseOnly);
             if ($violation !== null) {
                 $violations[] = $violation;
             }
@@ -418,7 +420,7 @@ final readonly class MetaShape
 
                 continue;
             }
-            $violation = $of === null ? null : self::typeViolation($schemas, $of, $name, $value);
+            $violation = $of === null ? null : self::typeViolation($schemas, $of, $name, $value, $responseOnly);
             if ($violation !== null) {
                 $violations[] = $violation;
             }
@@ -436,9 +438,10 @@ final readonly class MetaShape
         return $schemas->projectMetaObject($this, $writing, $creating, $collector);
     }
 
-    private static function typeViolation(SchemaProjector $schemas, FieldInterface $field, string $name, mixed $value): ?string
+    private static function typeViolation(SchemaProjector $schemas, FieldInterface $field, string $name, mixed $value, bool $responseOnly): ?string
     {
-        $schema = $schemas->projectDocumentMeta([$field])->get('properties');
+        $project = static fn(): Schema => $schemas->projectDocumentMeta([$field]);
+        $schema = ($responseOnly ? $schemas->responseOnly($project) : $project())->get('properties');
         $schema = \is_array($schema) ? \array_values($schema)[0] ?? null : null;
         $expected = $schema instanceof Schema ? self::jsonTypes($schema->toArray()) : null;
         if ($expected === null) {

@@ -84,7 +84,7 @@ final class TypedRequestMetaTypes
                 AdditionalProperties::make()->of(Str::make('*')),
             ],
             documentMeta: [
-                OperationType::AddRelationship->value => [Integer::make('moved')->required()->guaranteed()->example(1)],
+                OperationType::AddRelationship->value => [Integer::make('moved')->required()->example(1)],
                 OperationType::UpdateRelationship->value . ':guest' => [Str::make('swappedBy')->example('desk')],
                 OperationType::CreateAccepted->value => [Integer::make('queuePosition')->example(7)],
             ],

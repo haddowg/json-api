@@ -6,7 +6,10 @@ namespace haddowg\JsonApi\Tests\OpenApi;
 
 use haddowg\JsonApi\OpenApi\EnumComponentCollector;
 use haddowg\JsonApi\OpenApi\RepresentationContext;
+use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\OpenApi\SchemaProjector;
+use haddowg\JsonApi\OpenApi\TypedDocumentMeta;
+use haddowg\JsonApi\Resource\DocumentMeta;
 use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\FieldBuilderInterface;
 use haddowg\JsonApi\Resource\Field\Integer;
@@ -199,5 +202,56 @@ final class WriteScopedReadNarrowingTest extends TestCase
         self::assertSame(['type' => 'string', 'minLength' => 1], $schemas['read']);
         self::assertSame(['type' => 'string', 'minLength' => 1], $schemas['create']);
         self::assertSame(['type' => 'string', 'minLength' => 1], $schemas['update']);
+    }
+
+    #[Test]
+    public function aRequiredMemberOfResponseMetaReadsNonNull(): void
+    {
+        $meta = new DocumentMeta([Integer::make('marked')->required()->min(0), Integer::make('skipped')->min(0), Str::make('note')->required()->nullable()]);
+        $schema = TypedDocumentMeta::schema(Schema::ref('#/components/schemas/Document'), $meta, new SchemaProjector())->toArray();
+        $properties = self::at($schema, 'allOf', 1, 'properties', 'meta', 'properties');
+        self::assertIsArray($properties);
+
+        // No client writes a response's meta, so required() promises the value.
+        self::assertSame(['type' => 'integer', 'minimum' => 0], $properties['marked'] ?? null);
+        self::assertSame(['type' => ['integer', 'null'], 'minimum' => 0], $properties['skipped'] ?? null);
+        self::assertSame(['type' => ['string', 'null'], 'minLength' => 1], $properties['note'] ?? null);
+        self::assertSame([], $meta->violations(['marked' => 1, 'skipped' => null, 'note' => null]));
+        self::assertSame(['the member "marked" is null, not integer'], $meta->violations(['marked' => null, 'note' => null]));
+    }
+
+    #[Test]
+    public function aRequiredReadOnlyFieldReadsNonNull(): void
+    {
+        $schemas = $this->project(Str::make('reference')->readOnly()->required());
+        $member = $this->project(Obj::make('origin')->readOnly()->fields(Str::make('code')->required()));
+
+        self::assertSame(['type' => 'string', 'minLength' => 1], $schemas['read']);
+        self::assertNull($schemas['create']);
+        self::assertSame(['type' => 'string', 'minLength' => 1], self::at($member['read'], 'properties', 'code'));
+    }
+
+    #[Test]
+    public function aWritableFieldRequiredOnCreateStillReadsNullable(): void
+    {
+        $schemas = $this->project(Str::make('title')->requiredOnCreate());
+
+        self::assertSame(['type' => ['string', 'null']], $schemas['read']);
+        self::assertSame(['type' => 'string', 'minLength' => 1], $schemas['create']);
+        self::assertSame(['type' => 'string'], $schemas['update']);
+    }
+
+    /**
+     * The value at `$path` inside a decoded schema, asserting each step is an array.
+     */
+    private static function at(mixed $value, string|int ...$path): mixed
+    {
+        foreach ($path as $key) {
+            self::assertIsArray($value);
+            self::assertArrayHasKey($key, $value);
+            $value = $value[$key];
+        }
+
+        return $value;
     }
 }

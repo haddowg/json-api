@@ -94,8 +94,8 @@ final class StandaloneResourceObject
             ? $schemas->projectReadPivotObject($relation->pivotFields(), null, RelationFacts::pivotAdditional($relation))
             : null;
         if (RelationFacts::hasIdentifierMeta($relation)) {
-            $meta = $schemas->projectReadObject(RelationFacts::identifierMetaFields($relation))
-                ->withAdditionalProperties($schemas->additionalMembers(RelationFacts::identifierMetaAdditional($relation)));
+            $meta = $schemas->responseOnly(static fn(): Schema => $schemas->projectReadObject(RelationFacts::identifierMetaFields($relation))
+                ->withAdditionalProperties($schemas->additionalMembers(RelationFacts::identifierMetaAdditional($relation))));
 
             if ($pivot === null) {
                 return $meta;

@@ -221,9 +221,11 @@ final class ReadNullabilityProjectionTest extends TestCase
     {
         // Any hop in the to-one chain can be null, which short-circuits the value.
         $required = Str::make('authorName')->on('author')->required()->build();
+        $readOnly = Str::make('editorName')->on('editor')->readOnly()->required()->build();
         $asserted = Str::make('publisherName')->on('publisher')->guaranteed()->build();
 
         self::assertSame(['string', 'null'], $this->attribute($required)['type'] ?? null);
+        self::assertSame(['string', 'null'], $this->attribute($readOnly)['type'] ?? null);
         self::assertSame('string', $this->attribute($asserted)['type'] ?? null);
     }
 

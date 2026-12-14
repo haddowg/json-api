@@ -286,7 +286,7 @@ final class TypedDocumentMeta
      */
     public static function schema(Schema $shared, DocumentMeta $meta, SchemaProjector $schemas, ?EnumComponentCollector $collector = null): Schema
     {
-        $object = $schemas->projectMetaObject($meta->shape(), collector: $collector);
+        $object = $schemas->responseOnly(static fn(): Schema => $schemas->projectMetaObject($meta->shape(), collector: $collector));
         if ($meta->collection) {
             $object = $object
                 ->withProperty('page', Schema::ofType('object')->withDescription('The members of the current page, written by the server.'))

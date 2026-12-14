@@ -1418,9 +1418,10 @@ final class SchemaProjector
      * A response admits it unless the field promises a value ({@see readGuarantee()}).
      * The id always has one. What a write requires says nothing about what the server
      * renders, so a field every create must supply still admits `null` without that
-     * promise. A field no write can set has only its rendered value for `nullable()` to
-     * describe, so there it admits `null` even beside a guarantee, as it does inside a
-     * named shape, which some use may not let a write set.
+     * promise. On a field no write can set, `required()` can only describe the response,
+     * so it promises a value as `guaranteed()` does ({@see requiredOnRead()}). There
+     * `nullable()` has only the rendered value to describe, so it admits `null` even beside
+     * a promise, as it does inside a named shape, which some use may not let a write set.
      */
     private function applyNullability(Schema $schema, FieldInterface $field, bool $creating, ?EnumComponentCollector $collector): Schema
     {
@@ -1428,7 +1429,7 @@ final class SchemaProjector
             return $this->declaresNullable($field, $this->wideningScope($field, $creating)) ? $this->admitNull($schema, $collector) : $schema;
         }
 
-        if (!$this->readGuarantee($field)) {
+        if (!$this->readGuarantee($field) && !$this->requiredOnRead($field)) {
             return $this->admitNull($schema, $collector);
         }
 
@@ -1445,6 +1446,29 @@ final class SchemaProjector
     private function readGuarantee(FieldInterface $field): bool
     {
         return $field instanceof AbstractFieldValue && $field->readValueGuarantee();
+    }
+
+    /**
+     * Whether the field is `required()` and no client write can set it, as a read-only
+     * field, a member of a value no write sets, or a member of a response-only shape
+     * ({@see responseOnly()}). A `Required` inside a {@see When} holds for only some
+     * requests, so it does not count. A named shape's body is shared by uses a write may
+     * set, so it never counts there, and a value flattened through `on()` can be `null`
+     * at any hop.
+     */
+    private function requiredOnRead(FieldInterface $field): bool
+    {
+        if ($this->sharedShape || $field->relatedVia() !== null || $this->isWritable($field)) {
+            return false;
+        }
+
+        foreach ($field->constraints() as $constraint) {
+            if ($constraint instanceof Required) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -1793,6 +1817,29 @@ final class SchemaProjector
     {
         $previous = $this->enclosingWrites;
         $this->enclosingWrites = $this->writes($field);
+
+        try {
+            return $projection();
+        } finally {
+            $this->enclosingWrites = $previous;
+        }
+    }
+
+    /**
+     * Runs `$projection` for a shape only a response carries, such as a document's or an
+     * action response's `meta` or a linkage identifier's `meta`, so no client write sets
+     * any of its members.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $projection
+     *
+     * @return T
+     */
+    public function responseOnly(\Closure $projection): mixed
+    {
+        $previous = $this->enclosingWrites;
+        $this->enclosingWrites = [false, false];
 
         try {
             return $projection();

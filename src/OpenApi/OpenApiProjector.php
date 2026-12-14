@@ -1415,8 +1415,8 @@ final class OpenApiProjector
             // properties rather than a sibling `allOf` branch, which the closed branch would refuse.
             // A response renders `pivot` on every member, so it is required.
             if (RelationFacts::hasIdentifierMeta($relation)) {
-                $identifierMeta = $this->schemaProjector->projectReadObject(RelationFacts::identifierMetaFields($relation), $collector)
-                    ->withAdditionalProperties($this->schemaProjector->additionalMembers(RelationFacts::identifierMetaAdditional($relation), false, true, $collector));
+                $identifierMeta = $this->schemaProjector->responseOnly(fn(): Schema => $this->schemaProjector->projectReadObject(RelationFacts::identifierMetaFields($relation), $collector)
+                    ->withAdditionalProperties($this->schemaProjector->additionalMembers(RelationFacts::identifierMetaAdditional($relation), false, true, $collector)));
                 if (RelationFacts::hasPivot($relation)) {
                     $required = $identifierMeta->get('required');
                     $identifierMeta = $identifierMeta->withProperty('pivot', Schema::ref('#/components/schemas/' . $relBase . 'Pivot'))

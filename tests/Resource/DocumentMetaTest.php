@@ -278,7 +278,7 @@ final class DocumentMetaTest extends TestCase
         $meta = new DocumentMeta([Integer::make('unread')->required(), Boolean::make('stale')], owner: 'the "notes" FetchOne document');
 
         self::assertSame(['the required member "unread" is missing'], $meta->violations([]));
-        self::assertSame(['the member "unread" is string, not integer or null'], $meta->violations(['unread' => '3']));
+        self::assertSame(['the member "unread" is string, not integer'], $meta->violations(['unread' => '3']));
         self::assertSame(['the member "page" is not declared'], $meta->violations(['unread' => 1, 'page' => []]));
         self::assertSame(['the member "stale" is integer, not boolean or null'], $meta->violations(['unread' => 1, 'stale' => 1]));
 

@@ -354,11 +354,16 @@ guarantees a value:
   could return anything, so it counts as nullable;
 - the author asserts it with `guaranteed()`.
 
-Everything else admits `null` on read, including a `required()` field, a read-only field
-and a value [flattened through `on()`](#flattened-related-attributes-on) (any hop in the
-chain may be null). A write's rules describe what a client may send, not what the server
-renders: a create had to send a value, but a later migration, a server-side change or a
-row written outside the API can still leave it `null`. Core can't see a column default, a
+On a field no client write can set, `required()` counts as that promise too: a read-only
+field, a member of a read-only or computed value, and a member of a document's or a
+linkage identifier's `meta` read without `null` when declared `required()`.
+
+Everything else admits `null` on read, including a `required()` field a client can write,
+a read-only field that isn't `required()`, and a value
+[flattened through `on()`](#flattened-related-attributes-on) (any hop in the chain may be
+null). A write's rules describe what a client may send, not what the server renders: a
+create had to send a value, but a later migration, a server-side change or a row written
+outside the API can still leave it `null`. Core can't see a column default, a
 `fillUsing()` that supplies one, or a timestamp the server always sets, so declare those:
 
 ```php
