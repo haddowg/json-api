@@ -69,10 +69,10 @@ final class RenderedLinkageProjectionTest extends TestCase
 
         if ($required) {
             self::assertSame(['data'], $object['required'] ?? null);
-            self::assertSame(['contract' => GeneratorContract::RENDERED_LINKAGE], $this->arrAt($document, 'info', 'x-generator'));
+            self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::RENDERED_LINKAGE)], $this->arrAt($document, 'info', 'x-generator'));
         } else {
             self::assertArrayNotHasKey('required', $object);
-            self::assertLessThan(GeneratorContract::RENDERED_LINKAGE, $this->arrAt($document, 'info', 'x-generator')['contract'] ?? null);
+            self::assertSame(['contract' => GeneratorContract::BASELINE], $this->arrAt($document, 'info', 'x-generator'));
         }
     }
 

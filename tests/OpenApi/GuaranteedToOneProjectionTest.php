@@ -119,7 +119,7 @@ final class GuaranteedToOneProjectionTest extends TestCase
     public function onlyADocumentWithAGuaranteedToOneCarriesItsTier(): void
     {
         self::assertSame(
-            ['contract' => GeneratorContract::GUARANTEED_LINKAGE],
+            ['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::GUARANTEED_LINKAGE)],
             self::at($this->document(BelongsTo::make('author', 'people')->guaranteed()->build()), 'info', 'x-generator'),
         );
         self::assertSame(

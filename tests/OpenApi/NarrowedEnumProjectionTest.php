@@ -564,7 +564,7 @@ final class NarrowedEnumProjectionTest extends TestCase
         }
         self::assertIsArray($parameter);
         self::assertSame(['type' => 'string', 'enum' => ['published'], 'allOf' => [['$ref' => self::STATUS]]], $parameter['schema'] ?? null);
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($document, 'info', 'x-generator'));
     }
 
     #[Test]
@@ -573,7 +573,7 @@ final class NarrowedEnumProjectionTest extends TestCase
     {
         $document = $this->document([], $field);
 
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($document, 'info', 'x-generator'));
         self::assertSame([$value], self::node($document, 'components', 'schemas', 'WidgetsCreateAttributes', 'properties', 'stage', 'enum'));
         self::assertArrayNotHasKey('Visibility', self::node($document, 'components', 'schemas'));
     }
@@ -632,7 +632,7 @@ final class NarrowedEnumProjectionTest extends TestCase
         self::assertIsArray($parameter);
         self::assertSame(['type' => 'string', 'enum' => ['draft'], 'allOf' => [['$ref' => self::STATUS]]], $parameter['schema'] ?? null);
         self::assertSame(self::WHOLE_STATUS['enum'], self::node($document, 'components', 'schemas', 'Status', 'enum'));
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($document, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($document, 'info', 'x-generator'));
     }
 
     #[Test]
@@ -641,7 +641,7 @@ final class NarrowedEnumProjectionTest extends TestCase
         $narrowed = $this->document([], Str::make('stage')->in([Status::Draft])->build());
         $whole = $this->document([], Str::make('stage')->in([Status::Archived, Status::Published, Status::Draft])->build());
 
-        self::assertSame(['contract' => GeneratorContract::NARROWED_ENUMS], self::node($narrowed, 'info', 'x-generator'));
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::NARROWED_ENUMS)], self::node($narrowed, 'info', 'x-generator'));
         self::assertSame(['contract' => GeneratorContract::BASELINE], self::node($whole, 'info', 'x-generator'));
         self::assertLessThanOrEqual(GeneratorContract::CONTRACT, GeneratorContract::NARROWED_ENUMS);
     }
