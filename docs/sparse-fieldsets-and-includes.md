@@ -334,6 +334,26 @@ includable, it is within the effective max depth, it is in the root's allowed
 paths when one is set, and it is not at or below one of the root's excluded paths.
 Declaring both lists lets you allow a deep tree and carve a branch out of it.
 
+### When the primary data may hold several types
+
+A polymorphic related endpoint has no single root type, so the safeguards come from
+the relation's types:
+
+- The target of a `MorphTo`, at `GET /{type}/{id}/{relation}`, is held to its own
+  type's safeguards in full, as if it were fetched at `GET /{its-type}/{id}`. A path
+  only another type of the relation declares is still recognised there, but the
+  target's own allowed paths, excluded paths and depth cap judge every path, as
+  they would for that type's own endpoint.
+- A page that may mix types, such as the related endpoint of a `MorphToMany`, applies
+  every type's safeguards whatever the page holds. Each type's allowed and excluded
+  paths judge only the paths it could serve, those whose first segment is a relation
+  it declares, so one type's whitelist never refuses a path only another type has.
+  The depth cap is the smallest of the types' caps, each its own override else the
+  server default.
+
+A segment below a polymorphic relation that any of the relation's types declares
+`cannotBeIncluded()` is refused, even on a page holding only types that allow it.
+
 ## Reading the parsed query
 
 Inside a [handler](operations.md), the parsed query parameters hang off the
@@ -394,8 +414,9 @@ document, so, like a delete, it ignores `include`. The linkage document itself
 carries no `included` member, whatever paths are valid.
 
 A nested path walks the related types through
-the registry, and a segment after a polymorphic relation is accepted when any of
-its declared types has it. An object of a type that lacks it renders without
+the registry, and a segment after a polymorphic relation is recognised when any of
+its declared types has it, and refused with `InclusionNotAllowed` when any of them
+declares it `cannotBeIncluded()`. An object of a type that lacks it renders without
 that relationship, so `?include=subject.import` on a `MorphTo` over `versions`
 and `imports`, where only `versions` declares `import`, answers the same whichever
 types are on the page. The same holds for a mixed primary, such as the related

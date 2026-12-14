@@ -50,9 +50,33 @@ abstract class AbstractResourceDocument implements ResourceDocumentInterface
 
         return IncludePathGuard::rootSafeguards(
             $transformation->request->getIncludePaths(),
-            $primary,
+            $this->safeguardedPrimary($primary, $transformation),
             $transformation->maxIncludeDepth,
+            $transformation->request,
         );
+    }
+
+    /**
+     * The serializer whose root safeguards a render applies. A single resource of a
+     * mixed primary, such as the target of a polymorphic to-one, is held to its own
+     * type's safeguards in full, as when it is fetched by itself; any other primary
+     * keeps its serializer, and a mixed collection the safeguards of every member type.
+     */
+    private function safeguardedPrimary(SerializerInterface $primary, ResourceDocumentTransformation $transformation): SerializerInterface
+    {
+        if (!$primary instanceof PolymorphicSerializer || $this instanceof AbstractCollectionDocument || !\is_object($transformation->object)) {
+            return $primary;
+        }
+
+        $type = $primary->getType($transformation->object);
+        foreach ($primary->members() as $member) {
+            $resource = RegisteredResource::of($member, null);
+            if ($resource !== null && $resource::$type === $type) {
+                return $member;
+            }
+        }
+
+        return $primary;
     }
 
     /**

@@ -168,12 +168,10 @@ final class PolymorphicSerializer implements SerializerInterface, IncludeControl
     }
 
     /**
-     * The root-scoped depth override and include path lists resolve
-     * against the request's PRIMARY/root serializer, never a relationship-member
-     * one — a polymorphic serializer only ever serializes related members, where
-     * there is no single inner serializer to delegate to (members span types). It
-     * is therefore unrestricted on all three: a member's own resource still enforces
-     * its per-relation includability during the recursion.
+     * Unrestricted on all three, since members span types. A document rooted at a
+     * polymorphic serializer applies its members' own root safeguards instead, and a
+     * member's resource still enforces its per-relation includability during the
+     * recursion.
      */
     public function maxIncludeDepth(): ?int
     {

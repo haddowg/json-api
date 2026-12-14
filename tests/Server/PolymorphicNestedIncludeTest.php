@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\Server;
 
+use haddowg\JsonApi\Exception\InclusionDepthExceeded;
+use haddowg\JsonApi\Exception\InclusionNotAllowed;
 use haddowg\JsonApi\Exception\InclusionUnrecognized;
 use haddowg\JsonApi\Operation\JsonApiOperationInterface;
 use haddowg\JsonApi\Operation\OperationHandlerInterface;
@@ -128,6 +130,50 @@ final class PolymorphicNestedIncludeTest extends TestCase
         self::assertNotContains('import', self::relationshipNames($data));
     }
 
+    #[Test]
+    public function aSegmentAnyTypeOfTheUnionForbidsIsRefusedOnAPageHoldingOnlyTheAllowingType(): void
+    {
+        // Versions let `owner` be included and imports forbid it, so a page of versions
+        // alone is refused too.
+        $versions = [self::entry('1', new NestedVersion('1', self::import('7')))];
+
+        $this->assertRefused(InclusionNotAllowed::class, 'subject.owner', fn() => $this->get('/entries', 'subject.owner', $versions));
+    }
+
+    #[Test]
+    public function aMixedPageAppliesEachTypesWhitelistOnlyToThePathsItServes(): void
+    {
+        // Only imports have `source`, so the versions' whitelist doesn't judge it.
+        $body = $this->ok('/entries/1/related', 'source', self::entries()[0]->related, related: true);
+
+        self::assertSame([], self::includedKeys($body));
+    }
+
+    #[Test]
+    public function aMixedPageAppliesEachTypesExcludedPaths(): void
+    {
+        $this->assertRefused(InclusionNotAllowed::class, 'origin', fn() => $this->get('/entries/1/related', 'origin', self::entries()[0]->related, related: true));
+    }
+
+    #[Test]
+    public function aMixedPageTakesTheSmallestDepthCapOfItsTypes(): void
+    {
+        // Imports cap the depth at one, so a path only versions could follow is refused too.
+        $this->assertRefused(InclusionDepthExceeded::class, 'import.source', fn() => $this->get('/entries/1/related', 'import.source', self::entries()[0]->related, related: true));
+        $this->assertRefused(InclusionDepthExceeded::class, 'import.source', fn() => $this->get('/entries/1/related', 'import.source', [], related: true));
+    }
+
+    #[Test]
+    public function aToOneTargetIsHeldToItsOwnTypesSafeguards(): void
+    {
+        $this->assertRefused(InclusionNotAllowed::class, 'origin', fn() => $this->get('/entries/2/subject', 'origin', self::import('7'), related: true));
+        $this->assertRefused(InclusionDepthExceeded::class, 'source.import', fn() => $this->get('/entries/2/subject', 'source.import', self::import('7'), related: true));
+
+        // A version has no depth cap and lists `import.source`.
+        $body = $this->ok('/entries/1/subject', 'import.source', new NestedVersion('1', self::import('7')), related: true);
+        self::assertSame(['imports:7'], self::includedKeys($body));
+    }
+
     /**
      * @param list<object>|object   $data
      * @param array<string, string> $fields
@@ -206,6 +252,21 @@ final class PolymorphicNestedIncludeTest extends TestCase
             self::fail('Expected INCLUSION_UNRECOGNIZED.');
         } catch (InclusionUnrecognized $e) {
             self::assertSame(\sprintf("Included paths '%s' can't be recognized!", $path), $e->getMessage());
+        }
+    }
+
+    /**
+     * @param class-string<\Throwable> $exception
+     * @param \Closure(): mixed        $request
+     */
+    private function assertRefused(string $exception, string $path, \Closure $request): void
+    {
+        try {
+            $request();
+            self::fail(\sprintf('Expected %s for %s.', $exception, $path));
+        } catch (InclusionNotAllowed|InclusionDepthExceeded $e) {
+            self::assertInstanceOf($exception, $e);
+            self::assertStringContainsString("'" . $path . "'", $e->getMessage());
         }
     }
 
@@ -361,7 +422,13 @@ final class NestedVersionResource extends AbstractResource
             BelongsTo::make('import', 'imports'),
             BelongsTo::make('archive', 'imports')->extractUsing(static fn(mixed $version): mixed => $version instanceof NestedVersion ? $version->import : null),
             BelongsTo::make('notes', 'imports')->sparseByDefault()->extractUsing(static fn(mixed $version): mixed => $version instanceof NestedVersion ? $version->import : null),
+            BelongsTo::make('owner', 'imports')->extractUsing(static fn(mixed $version): mixed => null),
         ];
+    }
+
+    public function getAllowedIncludePaths(): array
+    {
+        return ['import.source', 'archive', 'owner'];
     }
 }
 
@@ -382,6 +449,19 @@ final class NestedImportResource extends AbstractResource
             BelongsTo::make('archive', 'imports')
                 ->hidden(static fn(mixed $import, JsonApiRequestInterface $request): bool => true)
                 ->extractUsing(static fn(mixed $import): mixed => null),
+            BelongsTo::make('source', 'versions')->extractUsing(static fn(mixed $import): mixed => null),
+            BelongsTo::make('origin', 'versions')->extractUsing(static fn(mixed $import): mixed => null),
+            BelongsTo::make('owner', 'versions')->cannotBeIncluded()->extractUsing(static fn(mixed $import): mixed => null),
         ];
+    }
+
+    public function maxIncludeDepth(): int
+    {
+        return 1;
+    }
+
+    public function getExcludedIncludePaths(): array
+    {
+        return ['origin'];
     }
 }
