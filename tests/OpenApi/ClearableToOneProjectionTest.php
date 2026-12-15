@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Tests\OpenApi;
 
 use haddowg\JsonApi\OpenApi\ErrorCoverage;
+use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\OpenApi\RelationFacts;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
@@ -106,6 +107,16 @@ final class ClearableToOneProjectionTest extends TestCase
 
         self::assertArrayNotHasKey('patch', $this->arrAt($paths, '/articles/{id}/relationships/owner'));
         self::assertArrayHasKey('get', $this->arrAt($paths, '/articles/{id}/relationships/owner'));
+    }
+
+    #[Test]
+    public function onlyADocumentWithAClearOnlyToOneCarriesItsContractTier(): void
+    {
+        $stamp = fn(string ...$only): mixed => $this->arrAt($this->document(only: \array_values($only)), 'info')['x-generator'] ?? null;
+
+        self::assertSame(['contract' => GeneratorContract::CLEAR_ONLY_LINKAGE], $stamp('owner'));
+        self::assertSame(['contract' => GeneratorContract::CLEAR_ONLY_LINKAGE], $stamp('guarded'));
+        self::assertSame(['contract' => GeneratorContract::BASELINE], $stamp('author', 'kept', 'held', 'locked', 'needed', 'frozen', 'tags'));
     }
 
     #[Test]

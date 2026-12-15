@@ -223,12 +223,16 @@ final class ContractWitnessServer
      *                          leaving out the bookings, whose writes declare their meta and
      *                          whose rooms relation has a relationship endpoint, and the
      *                          tags, which the baseline witness leaves out too
+     * @param bool $clearOnlyLinkage whether people declare a to-one an update may only clear,
+     *                               with and without a removal predicate, and one it may
+     *                               re-point but never clear, which the baseline witness
+     *                               leaves out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true, bool $clearOnlyLinkage = true): ServerMetadataInterface
     {
         $types = [
             self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $guaranteedLinkage),
-            self::people(),
+            self::people($clearOnlyLinkage),
             self::tags($deprecations),
             self::images($declaredLinks),
             // Names one video in prose through the opt-in singular-name seam.
@@ -805,8 +809,17 @@ final class ContractWitnessServer
      * collection offers a pagination **menu** — the one page shape that projects as a
      * `oneOf` of strategies and makes `page[kind]` selectable (and therefore refusable).
      */
-    private static function people(): FakeTypeMetadata
+    private static function people(bool $clearOnlyLinkage): FakeTypeMetadata
     {
+        // A to-one an update may clear but not re-point, the same behind a removal predicate,
+        // and one an update may re-point but never clear. The data layer refuses no
+        // detachment, so only the declarations decide the codes.
+        $guarded = $clearOnlyLinkage ? [
+            BelongsTo::make('mentor', 'people')->cannotReplace()->build(),
+            BelongsTo::make('sponsor', 'people')->cannotReplace()->cannotRemove(static fn(mixed $model, JsonApiRequestInterface $request): bool => false)->build(),
+            BelongsTo::make('manager', 'people')->cannotRemove()->build(),
+        ] : [];
+
         return FakeTypeMetadata::resource(
             type: 'people',
             fields: [
@@ -817,10 +830,23 @@ final class ContractWitnessServer
                 // Every person works for a company: a create must name it and no write may
                 // clear it.
                 BelongsTo::make('company', 'companies')->required()->build(),
+                ...$guarded,
             ],
             // The company is an owning foreign key the data layer sets without loading,
             // so its linkage never misses and detaching it is never refused.
-            relations: [new FakeRelationMetadata('company', ['companies'], false, relatedEndpoint: false, canRefuseDetachment: false, canMissLinkage: false)],
+            relations: [
+                new FakeRelationMetadata('company', ['companies'], false, relatedEndpoint: false, canRefuseDetachment: false, canMissLinkage: false),
+                ...\array_map(static fn(BelongsTo $field): FakeRelationMetadata => new FakeRelationMetadata(
+                    $field->name(),
+                    ['people'],
+                    false,
+                    relatedEndpoint: false,
+                    allowsReplace: $field->allowsReplace(),
+                    allowsRemove: $field->allowsRemove(),
+                    canRefuseDetachment: false,
+                    canMissLinkage: false,
+                ), $guarded),
+            ],
             tags: ['People'],
             allowsClientId: true,
             // No include safeguards of its own: the server's depth applies.

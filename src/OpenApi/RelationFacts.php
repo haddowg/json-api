@@ -110,6 +110,26 @@ final class RelationFacts
     }
 
     /**
+     * Whether some to-one of a type on `$server` exposing updates {@see isClearOnlyOnUpdate()},
+     * which shapes its update request as {@see GeneratorContract::CLEAR_ONLY_LINKAGE} describes.
+     */
+    public static function anyClearOnlyOnUpdate(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            if (!\in_array(Metadata\OperationType::Update, $type->operations(), true)) {
+                continue;
+            }
+            foreach ($type->relations() as $relation) {
+                if (self::isClearOnlyOnUpdate($type, $relation)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Whether an update's body may re-point the relation but never clear it: a to-one
      * that allows replacement and refuses removal outright. A removal refused only by a
      * predicate still takes `null` from the callers the predicate lets through.

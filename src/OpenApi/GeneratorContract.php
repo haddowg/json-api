@@ -49,7 +49,7 @@ namespace haddowg\JsonApi\OpenApi;
  * **A bump can be scoped to a structure only some documents use.** {@see CONTRACT} is the
  * highest contract the projector emits, and a document using none of the scoped
  * structures carries {@see BASELINE} instead, so a generator that cannot read a structure
- * is warned only by the documents that contain it. There are thirty-six scoped
+ * is warned only by the documents that contain it. There are thirty-seven scoped
  * structures today: an action's non-JSON:API response bodies ({@see RAW_CONTENT}), the
  * request bodies it declares it accepts ({@see ACCEPTED_BODIES}), the worked example
  * on an operation's request and responses ({@see EXAMPLES}), the named links a
@@ -83,8 +83,9 @@ namespace haddowg\JsonApi\OpenApi;
  * ({@see RENDERED_LINKAGE}), a to-one whose read linkage is never `null`
  * ({@see GUARANTEED_LINKAGE}), a linkage identifier requiring its declared `meta`
  * ({@see REQUIRED_IDENTIFIER_META}), identifier meta declared as a shared, named
- * component ({@see NAMED_IDENTIFIER_META}) and an atomic batch limited to the types its
- * metadata lists ({@see ATOMIC_TYPES}).
+ * component ({@see NAMED_IDENTIFIER_META}), an atomic batch limited to the types its
+ * metadata lists ({@see ATOMIC_TYPES}) and a to-one an update may only clear
+ * ({@see CLEAR_ONLY_LINKAGE}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -99,7 +100,7 @@ final class GeneratorContract
      * per release; see the class docblock for what warrants it and `docs/openapi.md`
      * for the discipline around it.
      */
-    public const CONTRACT = 53;
+    public const CONTRACT = 54;
 
     /**
      * The contract a document carries when it uses none of the scoped structures below:
@@ -490,6 +491,16 @@ final class GeneratorContract
     public const ATOMIC_TYPES = 52;
 
     /**
+     * The contract that introduced clear-only linkage: a to-one that refuses replacement
+     * but may still be cleared is listed in its type's update request with its `data`
+     * narrowed to the `null` type beside the relationship object in an `allOf`, and in the
+     * atomic `update` resource with `data` of the `null` type. A generator that reads a
+     * write narrowing only as a refusal of `null` offers an identifier the server refuses.
+     * A document carries it only when some to-one is clear-only on update.
+     */
+    public const CLEAR_ONLY_LINKAGE = 54;
+
+    /**
      * The `info.x-generator` value for a document, given the scoped structures it uses.
      *
      * @return array{contract: int}
@@ -532,6 +543,7 @@ final class GeneratorContract
         bool $requiredIdentifierMeta = false,
         bool $namedIdentifierMeta = false,
         bool $atomicTypes = false,
+        bool $clearOnlyLinkage = false,
     ): array {
         return ['contract' => \max(
             self::BASELINE,
@@ -572,6 +584,7 @@ final class GeneratorContract
             $requiredIdentifierMeta ? self::REQUIRED_IDENTIFIER_META : self::BASELINE,
             $namedIdentifierMeta ? self::NAMED_IDENTIFIER_META : self::BASELINE,
             $atomicTypes ? self::ATOMIC_TYPES : self::BASELINE,
+            $clearOnlyLinkage ? self::CLEAR_ONLY_LINKAGE : self::BASELINE,
         )];
     }
 }

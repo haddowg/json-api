@@ -600,6 +600,7 @@ final class OpenApiProjector
             requiredIdentifierMeta: $requiredIdentifierMeta,
             namedIdentifierMeta: $namedIdentifierMeta,
             atomicTypes: self::listsAtomicTypes($server),
+            clearOnlyLinkage: RelationFacts::anyClearOnlyOnUpdate($server),
         ));
     }
 
