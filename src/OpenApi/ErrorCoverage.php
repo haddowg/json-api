@@ -987,7 +987,10 @@ final class ErrorCoverage
     {
         $kind = $operation->key->kind;
         if ($kind === OperationKind::AddRelationship || $kind === OperationKind::UpdateRelationship) {
-            return $operation->relation !== null && RelationFacts::canRefuseMemberMove($operation->relation);
+            // A replacement a to-one only takes `null` through clears it and moves nothing.
+            return $operation->relation !== null
+                && RelationFacts::canRefuseMemberMove($operation->relation)
+                && ($kind === OperationKind::AddRelationship || $operation->relation->allowsReplace());
         }
         if ($kind !== OperationKind::Create && $kind !== OperationKind::Update) {
             return false;

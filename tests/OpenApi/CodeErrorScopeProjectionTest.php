@@ -654,6 +654,14 @@ final class CodeErrorScopeProjectionTest extends TestCase
         self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($unsettable, '/articles/{id}', 'patch'));
         self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($unsettable, '/articles', 'post'));
         self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($unsettable, $comments, 'post'), 'an addition still can');
+
+        $clearOnly = $this->project($this->server(articles: [
+            'fields' => [Id::make()->example('1')->build(), BelongsTo::make('pinned', 'comments')->cannotReplace()->build()],
+            'relations' => [new FakeRelationMetadata('pinned', ['comments'], false, allowsReplace: false, canRefuseMemberMove: true)],
+        ]));
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($clearOnly, '/articles/{id}/relationships/pinned', 'patch'), 'a clear moves nothing');
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($clearOnly, '/articles/{id}', 'patch'));
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($clearOnly, '/articles', 'post'), 'a create can set it');
     }
 
     #[Test]
