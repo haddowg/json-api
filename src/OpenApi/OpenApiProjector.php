@@ -2376,7 +2376,9 @@ final class OpenApiProjector
      * **create** sets a relation's initial linkage, so it lists every relation not
      * read-only on create ({@see RelationFacts::isReadOnlyOnCreate()}); an **update**
      * replaces an existing association, so it lists only the relations whose replacement
-     * is permitted ({@see RelationMetadataInterface::allowsReplace()}). Either way a
+     * is permitted ({@see RelationMetadataInterface::allowsReplace()}), and a to-one it may
+     * still clear, with its linkage narrowed to `null`
+     * ({@see RelationFacts::isClearOnlyOnUpdate()}). Either way a
      * relation read-only only by a request predicate stays, as such an attribute does. Returns `null` when the write exposes no settable relation,
      * so the caller emits no `relationships` property at all.
      */
@@ -2386,7 +2388,7 @@ final class OpenApiProjector
         $properties = [];
         $required = [];
         foreach ($type->relations() as $relation) {
-            if ($creating ? RelationFacts::isReadOnlyOnCreate($type, $relation) : !$relation->allowsReplace()) {
+            if ($creating ? RelationFacts::isReadOnlyOnCreate($type, $relation) : !RelationFacts::isSettableOnUpdate($type, $relation)) {
                 continue;
             }
             $relBase = $base . $this->componentBase($relation->name());
@@ -2395,8 +2397,8 @@ final class OpenApiProjector
             } else {
                 $property = Schema::ref('#/components/schemas/' . $relBase . (RelationFacts::splitsWriteLinkage($type, $relation) ? 'WriteRelationship' : 'Relationship'));
                 // The relationship object is shared with the read side, so a write's item
-                // bounds, or its refusal of a null to-one, narrow it here rather than on the
-                // component.
+                // bounds, its refusal of a null to-one, or an update that may only clear it,
+                // narrow it here rather than on the component.
                 $narrowing = RelationFacts::writeLinkageNarrowing($type, $relation, $creating);
                 if ($narrowing->toArray() !== []) {
                     $property = Schema::create()->withAllOf([$property, Schema::create()->withProperty('data', $narrowing)]);
@@ -2428,6 +2430,7 @@ final class OpenApiProjector
      * `<Type>AtomicIdentifier`s, so a member may be named by the `lid` of a resource an
      * earlier operation in the batch created, typed with the request pivot where the
      * relation has one, and a to-many's linkage bounded by its item bounds for the write.
+     * A to-one an update may only clear takes `null` alone.
      */
     private function atomicRelationshipObjectSchema(RelationMetadataInterface $relation, string $relBase, TypeMetadataInterface $type, bool $creating): Schema
     {
@@ -2452,7 +2455,11 @@ final class OpenApiProjector
         $schema = Schema::ofType('object')
             ->withProperty('data', $relation->isToMany()
                 ? RelationFacts::withItemBounds(Schema::ofType('array')->withItems($identifier), $type, $relation, $creating)
-                : (RelationFacts::refusesNull($type, $relation, $creating) ? $identifier : $this->nullable($identifier)))
+                : match (true) {
+                    !$creating && RelationFacts::isClearOnlyOnUpdate($type, $relation) => Schema::ofType('null'),
+                    RelationFacts::refusesNull($type, $relation, $creating) => $identifier,
+                    default => $this->nullable($identifier),
+                })
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withRequired(['data']);
 

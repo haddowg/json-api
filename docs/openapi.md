@@ -213,9 +213,13 @@ sketch:
   such a to-one declares the `GUARANTEED_LINKAGE` contract tier in its
   [`x-generator`](#the-generator-contract-x-generator) stamp. A write request lists
   only the relations settable in that write: a create leaves out a relation that is
-  `readOnly()` or `readOnlyOnCreate()`, and an update one whose replacement is refused. A
-  relation read-only only by a `when:` predicate stays listed, as such an attribute
-  does. The request example follows the same rule. A write request marks a write-only relation's property
+  `readOnly()` or `readOnlyOnCreate()`, and an update one whose replacement is refused. An
+  update can still clear a to-one that refuses replacement, so it lists one that allows
+  removal and is not required without `nullable()`, with its `data` narrowed to `null`
+  beside the relationship object in an `allOf`. The atomic `update` types that `data` as
+  `null`. A relation read-only only by a `when:` predicate stays listed, as such an
+  attribute does. The request example follows the same rule, and leaves out a to-one an
+  update can only clear. A write request marks a write-only relation's property
   `writeOnly: true`, so a generator can keep it on its input types and off its read types.
   A to-many relation's `minItems()` / `maxItems()` bound the linkage array of every write
   that sets the whole membership: the create and update requests, the atomic `add` and

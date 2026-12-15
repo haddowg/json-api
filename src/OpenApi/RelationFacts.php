@@ -96,6 +96,29 @@ final class RelationFacts
     }
 
     /**
+     * Whether an update's body may clear the relation but not re-point it: a to-one that
+     * refuses replacement, still allows removal, and takes `null` on update. An update
+     * gates a to-one sent as `null` as a removal, so `cannotReplace()` does not refuse it.
+     */
+    public static function isClearOnlyOnUpdate(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return !$relation->isToMany()
+            && !$relation->allowsReplace()
+            && $relation->allowsRemove()
+            && !self::isReadOnlyOnUpdate($type, $relation)
+            && !self::refusesNull($type, $relation, false);
+    }
+
+    /**
+     * Whether an update's body may carry the relation's linkage: its replacement is
+     * permitted, or it {@see isClearOnlyOnUpdate()}.
+     */
+    public static function isSettableOnUpdate(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return $relation->allowsReplace() || self::isClearOnlyOnUpdate($type, $relation);
+    }
+
+    /**
      * The relation's definition among the type's fields, or `null` when the type declares
      * no field of that name.
      */
@@ -520,10 +543,14 @@ final class RelationFacts
     /**
      * What a write in the context narrows the relation's shared linkage `data` to, beside
      * the relationship object it references: a to-many's {@see itemBounds()}, or `object`
-     * for a to-one that {@see refusesNull()}. Empty when the write takes the shared shape.
+     * for a to-one that {@see refusesNull()}, or `null` for one an update may only clear
+     * ({@see isClearOnlyOnUpdate()}). Empty when the write takes the shared shape.
      */
     public static function writeLinkageNarrowing(TypeMetadataInterface $type, RelationMetadataInterface $relation, bool $creating): Schema
     {
+        if (!$creating && self::isClearOnlyOnUpdate($type, $relation)) {
+            return Schema::ofType('null');
+        }
         if (self::refusesNull($type, $relation, $creating)) {
             return Schema::ofType('object');
         }
