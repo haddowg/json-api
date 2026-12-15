@@ -4,4 +4,4 @@ The relationship guards and the cardinality check always pointed at `/data/relat
 
 ## Consequences
 
-The OpenAPI example for each of these codes is one shared `components.examples` entry, so it still shows the resource form on every operation. Showing each operation's own pointer needs an example per form, which is new document structure and a separate decision.
+The OpenAPI example for each of these codes is one shared `components.examples` entry, so it still shows the resource form on every operation, and on a relationship operation or the Atomic Operations endpoint the example's pointer is not the one returned. Showing each operation's own pointer needs an example per form, which is new document structure, so the examples stay as they are and the docs say which pointer each path returns.

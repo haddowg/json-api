@@ -266,6 +266,11 @@ at `/data/relationships/<name>`, and `RelationshipTypeInappropriate`'s two named
 constructors take the same three arguments its constructor does. The batch loop adds the
 operation's prefix to whichever pointer the exception carries.
 
+The OpenAPI document has one shared example per error code, and for these five it shows
+the resource-body pointer. On a relationship operation and on the Atomic Operations
+endpoint that example's `source.pointer` is not the one the operation returns. The table
+above is.
+
 `assertMembershipUnchanged()` raises the resource form, since a relation cannot tell which
 body it is checking. At a relationship endpoint, catch it and throw
 `MembershipChangeProhibited::atRelationship()` with its `relationshipName`, as
