@@ -320,32 +320,26 @@ final class ErrorCoverage
             self::REPLACEMENT => [
                 static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => match ($operation->key->kind) {
                     OperationKind::UpdateRelationship => $operation->relation !== null && self::guards($type, $operation->relation, Mode::Replace),
-                    OperationKind::Update => self::anyDetachable($type, static fn(Metadata\RelationMetadataInterface $relation): bool => true),
+                    OperationKind::Update => self::updateGuards($type, Mode::Replace),
                     default => false,
                 },
-                $inherit,
+                self::batchReaches(static fn(Metadata\RelationMetadataInterface $relation): bool => !$relation->allowsReplace()),
             ],
             self::REMOVAL => [
                 static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => match ($operation->key->kind) {
                     OperationKind::RemoveRelationship => $operation->relation !== null && self::guards($type, $operation->relation, Mode::Remove),
                     OperationKind::UpdateRelationship => $operation->relation !== null && !$operation->relation->isToMany() && self::guards($type, $operation->relation, Mode::Remove),
                     // An update clears a to-one with `null`; a to-many it replaces.
-                    OperationKind::Update => self::anyDetachable($type, static fn(Metadata\RelationMetadataInterface $relation): bool => !$relation->isToMany()),
+                    OperationKind::Update => self::updateGuards($type, Mode::Remove),
                     default => false,
                 },
-                $inherit,
+                self::batchReaches(static fn(Metadata\RelationMetadataInterface $relation): bool => !$relation->allowsRemove()),
             ],
             self::ADDITION => [
                 static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => $operation->key->kind === OperationKind::AddRelationship
                     && $operation->relation !== null
                     && RelationFacts::mutation($type, $operation->relation, Mode::Add) !== MutationPermission::Allowed,
-                // A batch entry can add to a relation that refuses additions outright,
-                // whose endpoint the document therefore leaves out.
-                static fn(ServerMetadataInterface $server, bool $viaWrites): bool => $viaWrites || self::anyRelation(
-                    $server,
-                    static fn(TypeMetadataInterface $type, Metadata\RelationMetadataInterface $relation): bool => $relation->isToMany() && !$relation->allowsAdd()
-                        && OperationFacts::batchMayWrite($server, $type->type()),
-                ),
+                self::batchReaches(static fn(Metadata\RelationMetadataInterface $relation): bool => $relation->isToMany() && !$relation->allowsAdd()),
             ],
             self::FIXED_MEMBERSHIP => [static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::guardsMembership($type, $operation), $inherit],
             self::RESOURCE => [
@@ -449,6 +443,23 @@ final class ErrorCoverage
         \sort($covered, \SORT_STRING);
 
         return $covered;
+    }
+
+    /**
+     * The batch arm of a relationship guard: a batch entry can mutate a relation that
+     * `$refuses` the mutation outright, whose endpoint the document therefore leaves out.
+     *
+     * @param \Closure(Metadata\RelationMetadataInterface): bool $refuses
+     *
+     * @return \Closure(ServerMetadataInterface, bool): bool
+     */
+    private static function batchReaches(\Closure $refuses): \Closure
+    {
+        return static fn(ServerMetadataInterface $server, bool $viaWrites): bool => $viaWrites || self::anyRelation(
+            $server,
+            static fn(TypeMetadataInterface $type, Metadata\RelationMetadataInterface $relation): bool => $refuses($relation)
+                && OperationFacts::batchMayWrite($server, $type->type()),
+        );
     }
 
     /**
@@ -591,16 +602,18 @@ final class ErrorCoverage
     }
 
     /**
-     * Whether an update can send linkage replacing a relation `$which` accepts whose data
-     * layer can refuse to detach a member. The relationship guards run only on the
-     * relationship endpoints; an update meets the data layer's refusal alone.
-     *
-     * @param \Closure(Metadata\RelationMetadataInterface): bool $which
+     * Whether an update can send linkage a relationship guard in `$mode` can refuse. An
+     * update gates each relation its body names as a replacement, and a to-one sent as
+     * `null` as a removal, so only a to-one is asked about a removal. A relation
+     * unconditionally read-only on update is skipped before the gate.
      */
-    private static function anyDetachable(TypeMetadataInterface $type, \Closure $which): bool
+    private static function updateGuards(TypeMetadataInterface $type, Mode $mode): bool
     {
         foreach ($type->relations() as $relation) {
-            if ($relation->allowsReplace() && $which($relation) && RelationFacts::canRefuseDetachment($relation)) {
+            if ($mode === Mode::Remove && $relation->isToMany()) {
+                continue;
+            }
+            if (!RelationFacts::isReadOnlyOnUpdate($type, $relation) && self::guards($type, $relation, $mode)) {
                 return true;
             }
         }

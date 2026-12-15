@@ -85,6 +85,16 @@ final class RelationFacts
     }
 
     /**
+     * Whether an update never writes the relation from its body: its relation field among
+     * the type's fields is unconditionally read-only on update. A relation read-only only
+     * by a request predicate is written for the callers the predicate lets through.
+     */
+    public static function isReadOnlyOnUpdate(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return self::field($type, $relation)?->isReadOnly(false) ?? false;
+    }
+
+    /**
      * The relation's definition among the type's fields, or `null` when the type declares
      * no field of that name.
      */

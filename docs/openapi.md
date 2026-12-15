@@ -705,17 +705,18 @@ raise is left out, such as `FILTER_VALUE_INVALID` on a server that declares no f
 | `CLIENT_GENERATED_ID_REQUIRED` | the create of a type that requires a client id, and such an action |
 | `CLIENT_GENERATED_ID_ALREADY_EXISTS` | the create of a type that permits a client id and whose data layer detects a taken one, and such an action |
 | `RESOURCE_ID_UNDECODABLE` | the create of a type that permits a client id and encodes its ids, and such an action |
-| `FULL_REPLACEMENT_PROHIBITED` | a relationship replacement the relation does not always allow or whose data layer can refuse to detach a member, and the update of a type with such a data-layer refusal |
+| `FULL_REPLACEMENT_PROHIBITED` | a relationship replacement the relation does not always allow or whose data layer can refuse to detach a member, and the update of a type with such a relation, unless the relation is read-only on every update |
 | `ADDITION_PROHIBITED` | a relationship addition the relation does not always allow |
-| `REMOVAL_PROHIBITED` | a relationship removal, or the replacement of a to-one, which `null` clears, that the relation does not always allow or whose data layer can refuse, and the update of a type with a to-one the data layer can refuse to clear |
+| `REMOVAL_PROHIBITED` | a relationship removal, or the replacement of a to-one, which `null` clears, that the relation does not always allow or whose data layer can refuse, and the update of a type with such a to-one, unless the to-one is read-only on every update |
 | `MEMBERSHIP_CHANGE_PROHIBITED` | the relationship replacement of a relation declared `cannotChangeMembership()`, and the update of its type |
 | the atomic and local-id codes | the atomic batch |
 
 The batch offers a code when it can perform a write that does, since a batch entry runs that
 write through the same handler, unless the batch skips that check: its document has no
 top-level `data`, its entries may carry a `lid`, and nothing checks an entry's `id` against
-its `ref`. It also offers `ADDITION_PROHIBITED` when a relation refuses additions outright,
-since a batch entry can still target one. A code the batch raises itself, such as a
+its `ref`. It also offers `ADDITION_PROHIBITED`, `FULL_REPLACEMENT_PROHIBITED` or
+`REMOVAL_PROHIBITED` when a relation refuses that mutation outright, since a batch entry can
+still target one. A code the batch raises itself, such as a
 malformed body, is always offered there.
 
 A delete, a single read, a write or a relationship mutation never reads `sort` or `filter`,
