@@ -181,7 +181,10 @@ $projection = $unpruned->prune($document);   // a Projection: the document and i
 ```
 
 The pass then runs over the decorated document, so a `$ref` a decorator adds to a generated
-schema keeps that schema and everything it references. `$unpruned->roots` lists the
+schema keeps that schema and everything it references. Only generated schemas are dropped:
+one a decorator adds under a name of its own stays, referenced or not, with whatever it
+references. A generated schema a decorator replaces under the same name is still dropped
+when nothing references it. `$unpruned->roots` lists the
 components kept by name, and `UnreferencedSchemas::prune($document, $roots)` is the pass
 itself. Running it twice changes nothing. An adapter that applies build-time decorators
 prunes after them this way.

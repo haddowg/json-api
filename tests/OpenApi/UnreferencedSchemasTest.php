@@ -282,6 +282,39 @@ final class UnreferencedSchemasTest extends TestCase
     }
 
     #[Test]
+    public function aSchemaADecoratorAddsStaysWithWhatItReferences(): void
+    {
+        $unpruned = (new OpenApiProjector())->projectUnpruned(self::server(FakeTypeMetadata::resource('drafts', self::fields(), operations: [])));
+
+        $components = $unpruned->document->components
+            ->withSchema('Envelope', Schema::ofType('object')->withProperty('drafts', self::ref('DraftsCollection')))
+            ->withSchema('Unused', Schema::ofType('object'));
+        $pruned = $unpruned->prune($unpruned->document->withComponents($components));
+        $schemas = $pruned->document->components->schemas;
+
+        self::assertArrayHasKey('Unused', $schemas);
+        self::assertArrayHasKey('Envelope', $schemas);
+        self::assertArrayHasKey('DraftsCollection', $schemas);
+        self::assertArrayHasKey('DraftsResource', $schemas);
+        // A generated schema nothing references still goes.
+        self::assertArrayNotHasKey('DraftsDocument', $schemas);
+        self::assertArrayNotHasKey('DraftsResourceIdentifier', $schemas);
+        // The finished document no longer tells the added schemas apart, so pruning it again keeps them.
+        self::assertSame($pruned->document, $unpruned->prune($pruned->document)->document);
+    }
+
+    #[Test]
+    public function aGeneratedSchemaADecoratorReplacedStillGoesWhenNothingReferencesIt(): void
+    {
+        $unpruned = (new OpenApiProjector())->projectUnpruned(self::server(FakeTypeMetadata::resource('drafts', self::fields(), operations: [])));
+
+        $components = $unpruned->document->components->withSchema('DraftsDocument', Schema::ofType('object'));
+        $schemas = $unpruned->prune($unpruned->document->withComponents($components))->document->components->schemas;
+
+        self::assertArrayNotHasKey('DraftsDocument', $schemas);
+    }
+
+    #[Test]
     public function pruningTwiceChangesNothing(): void
     {
         $unpruned = (new OpenApiProjector())->projectUnpruned(ContractWitnessServer::build());
