@@ -14,6 +14,7 @@ use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
 use haddowg\JsonApi\OpenApi\Metadata\ContributesErrorCodes;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresMethodNotAllowed;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyAttributeRejection;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyRelationshipRejection;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\Pagination\CursorPaginationProfile;
@@ -485,6 +486,9 @@ final class ErrorCatalogProjector
             ErrorFeature::Writes => $this->exposesAWrite($server),
             ErrorFeature::ReadOnlyAttributeRejection => $server instanceof DeclaresReadOnlyAttributeRejection
                 && $server->rejectsReadOnlyAttributes()
+                && $this->exposesAWrite($server),
+            ErrorFeature::ReadOnlyRelationshipRejection => $server instanceof DeclaresReadOnlyRelationshipRejection
+                && $server->rejectsReadOnlyRelationships()
                 && $this->exposesAWrite($server),
             ErrorFeature::OperationScopes => OperationScopes::of($server) !== null,
             ErrorFeature::MethodNotAllowed => $server instanceof DeclaresMethodNotAllowed

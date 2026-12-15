@@ -35,7 +35,7 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  *           and resolve a type via {@see Server::resourceFor()},
  *           {@see Server::serializerFor()} and {@see Server::hydratorFor()}
  */
-final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
 {
     /**
      * @var array<string, Entry>
@@ -134,6 +134,12 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     private bool $rejectsReadOnlyAttributes = false;
 
     /**
+     * Whether a read-only relationship in a create or update body is rejected rather than
+     * ignored. Threaded down from the {@see Server} like the relation authorizer.
+     */
+    private bool $rejectsReadOnlyRelationships = false;
+
+    /**
      * The related-only types, keyed by type. Threaded down from the {@see Server} like
      * the relation authorizer.
      *
@@ -191,6 +197,16 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     public function rejectsReadOnlyAttributes(): bool
     {
         return $this->rejectsReadOnlyAttributes;
+    }
+
+    public function setRejectsReadOnlyRelationships(bool $reject): void
+    {
+        $this->rejectsReadOnlyRelationships = $reject;
+    }
+
+    public function rejectsReadOnlyRelationships(): bool
+    {
+        return $this->rejectsReadOnlyRelationships;
     }
 
     /**

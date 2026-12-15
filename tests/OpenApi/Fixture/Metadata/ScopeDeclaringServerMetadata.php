@@ -13,6 +13,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresExampleGeneration;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkObjects;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationScopeTable;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyAttributeRejection;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyRelationshipRejection;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\SecurityScheme;
 use haddowg\JsonApi\Scope\ScopeTable;
@@ -22,7 +23,7 @@ use haddowg\JsonApi\Scope\ScopeTable;
  * implementation. It adds the scope scheme to the inner security schemes and passes
  * every other opt-in the inner metadata declares through unchanged.
  */
-final readonly class ScopeDeclaringServerMetadata implements DeclaresOperationScopeTable, DeclaresLinkObjects, ContributesErrorCodes, DeclaresExampleGeneration, DeclaresReadOnlyAttributeRejection, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
+final readonly class ScopeDeclaringServerMetadata implements DeclaresOperationScopeTable, DeclaresLinkObjects, ContributesErrorCodes, DeclaresExampleGeneration, DeclaresReadOnlyAttributeRejection, DeclaresReadOnlyRelationshipRejection, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
 {
     use ForwardsRuntimeFacts;
 
@@ -76,6 +77,11 @@ final readonly class ScopeDeclaringServerMetadata implements DeclaresOperationSc
     public function rejectsReadOnlyAttributes(): bool
     {
         return $this->inner instanceof DeclaresReadOnlyAttributeRejection && $this->inner->rejectsReadOnlyAttributes();
+    }
+
+    public function rejectsReadOnlyRelationships(): bool
+    {
+        return $this->inner instanceof DeclaresReadOnlyRelationshipRejection && $this->inner->rejectsReadOnlyRelationships();
     }
 
     public function title(): string

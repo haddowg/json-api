@@ -236,7 +236,8 @@ These gates are applied by [`AbstractResource::hydrateRelationship()`](../src/Re
 the single-named-relationship path the relationship endpoints drive — so if you mutate
 through it rather than owning the object-graph write yourself, those `403`s come for
 free. Note the scope: a relationship **embedded in a whole-resource write**
-(`hydrateRelationships()`) silently skips a read-only relation and applies **no**
+(`hydrateRelationships()`) silently skips a read-only relation, unless the server
+[rejects read-only relationships](server.md#rejecting-read-only-relationships), and applies **no**
 replace/add/remove gate, only the [fixed membership](#fixed-membership) check, so re-gating an embedded full replacement is the framework adapter's job — the
 Symfony bundle enforces `cannotReplace()` on an embedded `PATCH`. See [hydrators](hydrators.md).
 

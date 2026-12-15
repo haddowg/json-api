@@ -42,6 +42,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ListedAtomicOperationsMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ReadOnlyAttributeRejectingServerMetadata;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ReadOnlyRelationshipRejectingServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeDeclaringServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeTables;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\WriteOnlyRelationMetadata;
@@ -516,6 +517,101 @@ final class CodeErrorScopeProjectionTest extends TestCase
         foreach (['FULL_REPLACEMENT_PROHIBITED', 'REMOVAL_PROHIBITED'] as $code) {
             self::assertNotContains($code, $this->codes($unwritten, '/operations', 'post'), "{$code}: the batch may not write articles");
         }
+    }
+
+    #[Test]
+    public function aWriteProhibitedRelationshipNeedsARelationshipThatCanBeReadOnly(): void
+    {
+        $server = $this->server(
+            articles: [
+                'fields' => [
+                    Id::make()->example('1')->build(),
+                    BelongsTo::make('author', 'comments')->readOnlyOnUpdate()->build(),
+                    HasMany::make('drafts', 'comments')->readOnly()->hidden()->build(),
+                ],
+                'relations' => [new FakeRelationMetadata('author', ['comments'], false, allowsReplace: false, allowsRemove: false)],
+                'actions' => [new FakeActionMetadata('import', ['POST'], inputMode: ActionInputMode::Document, inputType: 'tags')],
+            ],
+            comments: [
+                'fields' => [
+                    Id::make()->example('1')->build(),
+                    HasMany::make('replies', 'comments')->readOnlyOnCreate(static fn(JsonApiRequestInterface $request): bool => true)->build(),
+                ],
+                'relations' => [new FakeRelationMetadata('replies', ['comments'], true)],
+            ],
+            tags: true,
+            atomic: true,
+        );
+        $document = $this->project(new ReadOnlyRelationshipRejectingServerMetadata($server));
+
+        self::assertContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/articles/{id}', 'patch'), 'the author is read-only on update');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/articles', 'post'), 'a create may set the author, and a hidden relationship is unknown to a body');
+        self::assertContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/comments', 'post'), 'a predicate can make the replies read-only');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/comments/{id}', 'patch'), 'the predicate gates creates only');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/tags', 'post'), 'a tag declares no relationship');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/articles/{id}/-actions/import', 'post'), 'the action hydrates a tag');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/comments/{id}/relationships/replies', 'patch'), 'a relationship mutation hydrates no resource');
+        self::assertContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($document, '/operations', 'post'), 'a batch entry runs the update');
+
+        foreach ([$server, new ReadOnlyRelationshipRejectingServerMetadata($server, rejects: false), new ReadOnlyAttributeRejectingServerMetadata($server)] as $ignoring) {
+            $ignored = $this->project($ignoring);
+            foreach ([['/articles/{id}', 'patch'], ['/comments', 'post'], ['/operations', 'post']] as [$path, $method]) {
+                self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($ignored, $path, $method), "{$method} {$path}: the server ignores the relationship");
+            }
+        }
+
+        $writable = $this->project(new ReadOnlyRelationshipRejectingServerMetadata($this->server(
+            articles: [
+                'fields' => [Id::make()->example('1')->build(), BelongsTo::make('author', 'comments')->build()],
+                'relations' => [new FakeRelationMetadata('author', ['comments'], false)],
+            ],
+            atomic: true,
+        )));
+        foreach ([['/articles/{id}', 'patch'], ['/articles', 'post'], ['/operations', 'post']] as [$path, $method]) {
+            self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($writable, $path, $method), "{$method} {$path}: no relationship is ever read-only");
+        }
+    }
+
+    #[Test]
+    public function anUpdateOffersTheReadOnlyRefusalOrTheGuardAsTheRelationReachesEach(): void
+    {
+        $readOnlyFor = static fn(JsonApiRequestInterface $request): bool => true;
+        $update = fn(\haddowg\JsonApi\Resource\Field\RelationInterface $field): FakeServerMetadata => $this->server(articles: [
+            'fields' => [Id::make()->example('1')->build(), $field],
+            'relations' => [new FakeRelationMetadata(
+                'comments',
+                ['comments'],
+                true,
+                allowsReplace: $field->allowsReplace(),
+                allowsAdd: $field->allowsAdd(),
+                allowsRemove: $field->allowsRemove(),
+                canRefuseDetachment: false,
+            )],
+        ]);
+
+        // Read-only on every update: refused as read-only when the server rejects, ignored otherwise, never gated.
+        $always = $update(HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnUpdate()->build());
+        $rejecting = $this->codes($this->project(new ReadOnlyRelationshipRejectingServerMetadata($always)), '/articles/{id}', 'patch');
+        self::assertContains('RELATIONSHIP_WRITE_PROHIBITED', $rejecting);
+        self::assertNotContains('FULL_REPLACEMENT_PROHIBITED', $rejecting);
+        $ignoring = $this->codes($this->project($always), '/articles/{id}', 'patch');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $ignoring);
+        self::assertNotContains('FULL_REPLACEMENT_PROHIBITED', $ignoring);
+
+        // Read-only for some callers: those are refused as read-only, the rest reach the guard.
+        $sometimes = $update(HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnUpdate($readOnlyFor)->build());
+        $rejecting = $this->codes($this->project(new ReadOnlyRelationshipRejectingServerMetadata($sometimes)), '/articles/{id}', 'patch');
+        self::assertContains('RELATIONSHIP_WRITE_PROHIBITED', $rejecting);
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $rejecting);
+        $ignoring = $this->codes($this->project($sometimes), '/articles/{id}', 'patch');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $ignoring);
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $ignoring);
+
+        // Never read-only: only the guard answers.
+        $never = $update(HasMany::make('comments', 'comments')->cannotReplace()->build());
+        $rejecting = $this->codes($this->project(new ReadOnlyRelationshipRejectingServerMetadata($never)), '/articles/{id}', 'patch');
+        self::assertNotContains('RELATIONSHIP_WRITE_PROHIBITED', $rejecting);
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $rejecting);
     }
 
     #[Test]

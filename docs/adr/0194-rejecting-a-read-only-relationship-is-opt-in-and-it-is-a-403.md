@@ -1,0 +1,3 @@
+# Rejecting a read-only relationship is opt-in, and it is a 403
+
+A create or update body naming a relationship the client may not write was always dropped, so a client could not tell a refused linkage from an applied one. A server may now opt in to `403 RELATIONSHIP_WRITE_PROHIBITED` with a `/data/relationships/<name>` pointer, the counterpart of [ADR 0069](0069-rejecting-a-read-only-attribute-is-opt-in-and-it-is-a-403.md), raised before anything is hydrated and before the relation's replace and remove guards. It is a switch of its own, not part of the attribute one, so an application already rejecting read-only attributes keeps ignoring such relationships until it chooses otherwise.

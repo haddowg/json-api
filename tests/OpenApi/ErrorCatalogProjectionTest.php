@@ -24,6 +24,8 @@ use haddowg\JsonApi\OpenApi\SecurityScheme;
 use haddowg\JsonApi\Pagination\CursorPaginator;
 use haddowg\JsonApi\Pagination\MultiPaginator;
 use haddowg\JsonApi\Pagination\PagePaginator;
+use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Field\BelongsTo;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Resource\Filter\Where;
@@ -39,6 +41,7 @@ use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\MethodNotAllowedServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ReadOnlyAttributeRejectingServerMetadata;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ReadOnlyRelationshipRejectingServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeDeclaringServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ScopeTables;
 use Opis\JsonSchema\Helper;
@@ -443,6 +446,27 @@ final class ErrorCatalogProjectionTest extends TestCase
     }
 
     #[Test]
+    public function theRelationshipWriteCodeAppearsOnlyWhenTheServerRejectsReadOnlyRelationships(): void
+    {
+        $this->assertGatedBy(
+            ErrorFeature::ReadOnlyRelationshipRejection,
+            $this->fullServer(),
+            $this->fullServer(rejectsReadOnlyRelationships: false),
+        );
+
+        $declined = new ReadOnlyRelationshipRejectingServerMetadata($this->fullServer(rejectsReadOnlyRelationships: false), rejects: false);
+        self::assertArrayNotHasKey('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($this->schemas($declined)));
+        self::assertEquals(
+            (new OpenApiProjector())->project($this->fullServer(rejectsReadOnlyRelationships: false))->toJson(),
+            (new OpenApiProjector())->project($declined)->toJson(),
+        );
+
+        // Rejecting writes means nothing on a server that takes none.
+        $readOnlySchemas = $this->schemas(new ReadOnlyRelationshipRejectingServerMetadata($this->readOnlyServer()));
+        self::assertArrayNotHasKey('RELATIONSHIP_WRITE_PROHIBITED', $this->codes($readOnlySchemas));
+    }
+
+    #[Test]
     public function aServerThatDoesNotOptInProjectsTheSameDocument(): void
     {
         $plain = (new OpenApiProjector())->project($this->fullServer(rejectsReadOnlyAttributes: false))->toJson();
@@ -586,8 +610,8 @@ final class ErrorCatalogProjectionTest extends TestCase
     /**
      * A server reaching every feature gate: the atomic extension, a pagination menu with
      * a cursor arm, the Countable profile, client-generated ids, a full write surface,
-     * read-only attribute rejection, an operation that needs an OAuth scope and a
-     * rendered method-not-allowed.
+     * read-only attribute and relationship rejection, an operation that needs an OAuth
+     * scope and a rendered method-not-allowed.
      *
      * @param list<string>|null $profiles
      */
@@ -599,12 +623,20 @@ final class ErrorCatalogProjectionTest extends TestCase
         bool $rejectsReadOnlyAttributes = true,
         bool $rendersMethodNotAllowed = true,
         bool $fixedMembership = true,
+        bool $rejectsReadOnlyRelationships = true,
     ): ServerMetadataInterface {
         $type = FakeTypeMetadata::resource(
             type: 'books',
-            // An encoded id and a read-only attribute, so an undecodable client id and a
-            // prohibited attribute write can arise.
-            fields: [Id::make()->encodeUsing(new ReversingIdEncoder())->build(), Str::make('title')->build(), Str::make('isbn')->readOnly()->build(), Str::make('publisherName')->on('publisher')->build()],
+            // An encoded id, a read-only attribute and a relationship a predicate makes
+            // read-only, so an undecodable client id and a prohibited attribute or
+            // relationship write can arise.
+            fields: [
+                Id::make()->encodeUsing(new ReversingIdEncoder())->build(),
+                Str::make('title')->build(),
+                Str::make('isbn')->readOnly()->build(),
+                Str::make('publisherName')->on('publisher')->build(),
+                BelongsTo::make('publisher', 'people')->readOnly(static fn(JsonApiRequestInterface $request): bool => true)->build(),
+            ],
             relations: [
                 new FakeRelationMetadata('authors', ['people'], true, relatedEndpoint: false, countable: true, fixesMembership: $fixedMembership),
                 new FakeRelationMetadata('publisher', ['people'], false),
@@ -639,7 +671,9 @@ final class ErrorCatalogProjectionTest extends TestCase
 
         $server = $rejectsReadOnlyAttributes ? new ReadOnlyAttributeRejectingServerMetadata($server) : $server;
 
-        return $rendersMethodNotAllowed ? new MethodNotAllowedServerMetadata($server) : $server;
+        $server = $rendersMethodNotAllowed ? new MethodNotAllowedServerMetadata($server) : $server;
+
+        return $rejectsReadOnlyRelationships ? new ReadOnlyRelationshipRejectingServerMetadata($server) : $server;
     }
 
     /**

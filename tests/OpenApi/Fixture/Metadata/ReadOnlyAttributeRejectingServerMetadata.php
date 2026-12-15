@@ -11,6 +11,7 @@ use haddowg\JsonApi\OpenApi\Metadata\AtomicOperationsMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresMethodNotAllowed;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationScopeTable;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyAttributeRejection;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyRelationshipRejection;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\Scope\ScopeTable;
 
@@ -19,7 +20,7 @@ use haddowg\JsonApi\Scope\ScopeTable;
  * read-only attributes in write bodies. It passes through any operation scopes and
  * method-not-allowed rendering the inner metadata declares.
  */
-final readonly class ReadOnlyAttributeRejectingServerMetadata implements DeclaresReadOnlyAttributeRejection, DeclaresOperationScopeTable, DeclaresMethodNotAllowed, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
+final readonly class ReadOnlyAttributeRejectingServerMetadata implements DeclaresReadOnlyAttributeRejection, DeclaresReadOnlyRelationshipRejection, DeclaresOperationScopeTable, DeclaresMethodNotAllowed, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationSecurity, \haddowg\JsonApi\OpenApi\Metadata\DeclaresStrictQueryParameters, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDocumentValidation, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMaxIncludeDepth, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding
 {
     use ForwardsRuntimeFacts;
 
@@ -48,6 +49,11 @@ final readonly class ReadOnlyAttributeRejectingServerMetadata implements Declare
     public function rejectsReadOnlyAttributes(): bool
     {
         return $this->rejects;
+    }
+
+    public function rejectsReadOnlyRelationships(): bool
+    {
+        return $this->inner instanceof DeclaresReadOnlyRelationshipRejection && $this->inner->rejectsReadOnlyRelationships();
     }
 
     public function title(): string
