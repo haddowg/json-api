@@ -313,9 +313,18 @@ final class OpenApiProjector
             externalDocs: $server->externalDocs(),
         );
 
+        // The code generators read the whole error catalogue from `ErrorDocument` by name,
+        // and a type with an operation of its own from its resource object: a delete or a
+        // relationship endpoint names the type in no other component.
+        $keep = ['ErrorDocument'];
+        foreach ($server->types() as $type) {
+            if (OperationEnumerator::forType($type) !== []) {
+                $keep[] = $this->componentBase($type->type()) . 'Resource';
+            }
+        }
+
         return new Projection(
-            // The code generators read the whole error catalogue from `ErrorDocument` by name.
-            UnreferencedSchemas::prune($paths->isEmpty() ? $document : $document->withPaths($paths), ['ErrorDocument']),
+            UnreferencedSchemas::prune($paths->isEmpty() ? $document : $document->withPaths($paths), $keep),
             $examples?->missingExamples() ?? [],
             $scopes?->undeclaredScopes() ?? [],
             $scopes?->schemeDiagnostic(),

@@ -142,15 +142,23 @@ So a type's components follow what the server does with it:
 
 - a type with no collection endpoint has no `<Type>Collection`;
 - a type no relation links to has no `<Type>ResourceIdentifier`;
-- a type no operation, relation or `included` union renders has no `<Type>Resource`, and
-  so no `<Type>Attributes` or `<Type>ResourceLinks`. A type that is only an action's
-  document input keeps its `<Type>CreateRequest` and `<Type>CreateAttributes`;
+- a type with no operation of its own that nothing renders has no `<Type>Resource`, and so
+  no `<Type>Attributes` or `<Type>ResourceLinks`. A type that is only an action's document
+  input keeps its `<Type>CreateRequest` and `<Type>CreateAttributes`, and a type relations
+  only link to keeps its `<Type>ResourceIdentifier`;
 - a registered type with no operation, no action and no relation pointing at it has no
   component at all.
 
-Don't read the set of types off the `<Type>Resource` components. `ProjectedTypes` is the
-server-side answer, and the JSON Schema bundle still has an entry for every registered
-type.
+A type with an operation of its own always keeps its `<Type>Resource`, with the attributes,
+links and relationship objects it references, even when no response renders it. An
+operation of its own is any CRUD, relationship or related operation on the type's paths, or
+a custom action mounted on it. A type that can only be deleted, or that serves only a
+relationship endpoint, is named by no other component, and a generator reads the type and
+its relations from the resource object.
+
+So the `<Type>Resource` components are the types the server serves, not every type it
+registers. `ProjectedTypes` is the server-side answer for the registered set, and the JSON
+Schema bundle still has an entry for every registered type.
 
 `ErrorDocument` stays whether or not a response references it, because it lists every
 error shape the server documents, including a code no operation offers.

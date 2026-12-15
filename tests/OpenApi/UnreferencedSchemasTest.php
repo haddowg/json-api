@@ -7,15 +7,21 @@ namespace haddowg\JsonApi\Tests\OpenApi;
 use haddowg\JsonApi\OpenApi\ComponentNaming;
 use haddowg\JsonApi\OpenApi\Components;
 use haddowg\JsonApi\OpenApi\Info;
+use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
+use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\OpenApi;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
+use haddowg\JsonApi\OpenApi\OperationEnumerator;
 use haddowg\JsonApi\OpenApi\Response;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\OpenApi\UnreferencedSchemas;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ContractWitnessServer;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeActionMetadata;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -117,7 +123,8 @@ final class UnreferencedSchemasTest extends TestCase
 
     /**
      * Walks the projected document on its own terms rather than through the class under
-     * test: from everything outside `components.schemas` and the error catalogue.
+     * test: from everything outside `components.schemas`, the error catalogue and the
+     * resource object of each type with an operation of its own.
      */
     #[Test]
     #[DataProvider('servers')]
@@ -132,6 +139,11 @@ final class UnreferencedSchemasTest extends TestCase
         unset($roots['components']['schemas']);
         $pending = self::named($roots, $schemas);
         $pending[] = 'ErrorDocument';
+        foreach ($server->types() as $type) {
+            if (OperationEnumerator::forType($type) !== []) {
+                $pending[] = ComponentNaming::base($type->type()) . 'Resource';
+            }
+        }
 
         $reached = [];
         while ($pending !== []) {
@@ -168,17 +180,71 @@ final class UnreferencedSchemasTest extends TestCase
     }
 
     #[Test]
-    public function aRegisteredTypeNothingReachesLeavesNoComponent(): void
+    public function aTypeWithNoOperationThatNothingReachesLeavesNoComponent(): void
     {
-        $server = new FakeServerMetadata('API', '1', [
-            FakeTypeMetadata::resource('albums', [Id::make()->build(), Str::make('title')->build()]),
-            FakeTypeMetadata::resource('drafts', [Id::make()->build(), Str::make('title')->build()], operations: []),
+        self::assertSame([], self::components(FakeTypeMetadata::resource('drafts', self::fields(), operations: [])));
+    }
+
+    #[Test]
+    public function aTypeThatIsOnlyAnActionsInputKeepsItsCreateRequest(): void
+    {
+        $albums = FakeTypeMetadata::resource('albums', self::fields(), actions: [
+            new FakeActionMetadata('redraft', ['POST'], ActionScope::Resource, ActionInputMode::Document, inputType: 'drafts'),
         ]);
 
-        $schemas = \array_keys((new OpenApiProjector())->project($server)->components->schemas);
+        self::assertSame(
+            ['DraftsCreateAttributes', 'DraftsCreateRequest'],
+            self::components(FakeTypeMetadata::resource('drafts', self::fields(), operations: []), $albums),
+        );
+    }
 
-        self::assertContains('AlbumsResource', $schemas);
-        self::assertSame([], \array_values(\array_filter($schemas, static fn(string $name): bool => \str_starts_with($name, 'Drafts'))));
+    #[Test]
+    public function aTypeThatIsOnlyLinkedToKeepsItsIdentifier(): void
+    {
+        $albums = FakeTypeMetadata::resource('albums', self::fields(), [
+            new FakeRelationMetadata('draft', ['drafts'], false, includable: false, relatedEndpoint: false),
+        ]);
+
+        self::assertSame(
+            ['DraftsResourceIdentifier'],
+            self::components(FakeTypeMetadata::resource('drafts', self::fields(), operations: []), $albums),
+        );
+    }
+
+    #[Test]
+    public function aTypeThatCanOnlyBeDeletedKeepsItsResourceObject(): void
+    {
+        self::assertSame(
+            ['DraftsAttributes', 'DraftsDelete404', 'DraftsResource'],
+            self::components(FakeTypeMetadata::resource('drafts', self::fields(), operations: [OperationType::Delete])),
+        );
+    }
+
+    #[Test]
+    public function aTypeServingOnlyARelationshipEndpointKeepsItsResourceAndRelationshipObjects(): void
+    {
+        $drafts = FakeTypeMetadata::resource('drafts', self::fields(), [
+            new FakeRelationMetadata('album', ['albums'], false, relatedEndpoint: false),
+        ], operations: []);
+
+        $components = self::components($drafts);
+
+        self::assertContains('DraftsResource', $components);
+        self::assertContains('DraftsAttributes', $components);
+        self::assertContains('DraftsAlbumRelationship', $components);
+        self::assertContains('DraftsAlbumRelationshipDocument', $components);
+        self::assertNotContains('DraftsDocument', $components);
+        self::assertNotContains('DraftsResourceIdentifier', $components);
+    }
+
+    #[Test]
+    public function aTypeAnActionIsMountedOnKeepsItsResourceObject(): void
+    {
+        $drafts = FakeTypeMetadata::resource('drafts', self::fields(), operations: [], actions: [
+            new FakeActionMetadata('discard', ['POST'], ActionScope::Resource, ActionInputMode::None),
+        ]);
+
+        self::assertContains('DraftsResource', self::components($drafts));
     }
 
     /**
@@ -214,6 +280,27 @@ final class UnreferencedSchemasTest extends TestCase
         }
 
         return $names;
+    }
+
+    /**
+     * The `Drafts…` components of a server registering `albums` (or `$albums`) and `$drafts`.
+     *
+     * @return list<string>
+     */
+    private static function components(FakeTypeMetadata $drafts, ?FakeTypeMetadata $albums = null): array
+    {
+        $server = new FakeServerMetadata('API', '1', [$albums ?? FakeTypeMetadata::resource('albums', self::fields()), $drafts]);
+        $names = \array_keys((new OpenApiProjector())->project($server)->components->schemas);
+
+        return \array_values(\array_filter($names, static fn(string $name): bool => \str_starts_with($name, 'Drafts')));
+    }
+
+    /**
+     * @return list<\haddowg\JsonApi\Resource\Field\FieldInterface>
+     */
+    private static function fields(): array
+    {
+        return [Id::make()->build(), Str::make('title')->build()];
     }
 
     /**

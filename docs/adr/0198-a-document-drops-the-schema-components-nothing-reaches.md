@@ -1,11 +1,12 @@
 # A document drops the schema components nothing reaches
 
-The projector emitted each type's `<Type>Resource`, `<Type>Document`, `<Type>Collection` and `<Type>ResourceIdentifier` whether or not an operation, a relation or a union referenced them, so a document carried schemas for resources the server never renders, and a consumer that wants an example for every resource schema had to invent one. The projection now ends with a reachability pass over the finished document that drops every schema component nothing references, walking from everything outside `components.schemas` through `$ref`s, discriminator mappings and vendor extensions. A registered type's resource object goes like any other component, so the set of `<Type>Resource` components is no longer the set of types, and a generator finds a type through whatever still names it: a request, an identifier, a path.
+The projector emitted each type's `<Type>Resource`, `<Type>Document`, `<Type>Collection` and `<Type>ResourceIdentifier` whether or not an operation, a relation or a union referenced them, so a document carried schemas for resources the server never renders, and a consumer that wants an example for every resource schema had to invent one. The projection now ends with a reachability pass over the finished document that drops every schema component nothing references, walking from everything outside `components.schemas` through `$ref`s, discriminator mappings and vendor extensions. A type with an operation of its own (a CRUD, relationship or related operation on its paths, or an action mounted on it) keeps its `<Type>Resource` as a root, because a delete or a relationship endpoint names the type in no other component and a generator reads the type and its relations from the resource object. A type with none, such as an action's document input or a type relations only link to, loses it and reads as input-only or as an unserved related type.
 
 ## Considered options
 
 - Gating each emission on what references it, as the write components are gated: every emitting site would need to know what the path projection references, and a component reached only through a dropped one (a hoisted enum, a links component) would still slip through.
-- Keeping every registered type's `<Type>Resource` as a root because generators scanned for it: that kept exactly the schemas nobody can receive.
+- Keeping every registered type's `<Type>Resource` as a root: that kept the resource object of a type nobody can fetch, write or address.
+- Keeping none as a root: a delete-only type and a type serving only relationship endpoints would leave no component carrying their `type`, and the second would lose its relationship objects too.
 
 ## Consequences
 

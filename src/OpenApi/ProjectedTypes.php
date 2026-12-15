@@ -24,9 +24,9 @@ use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
  * {@see OpenApiProjector::project()} refuses with a
  * {@see RelatedTypeNotRegistered}. Read it to fail a build before the export runs.
  *
- * The document carries a `<Type>Resource` component only for the types something renders,
- * so a registered type no operation, relation or `included` union reaches is in this set
- * and has no resource object in the document.
+ * The document carries a `<Type>Resource` component for a type with an operation of its
+ * own or one something renders. A registered type with neither, such as one that is only
+ * an action's document input, is in this set and has no resource object in the document.
  *
  * A related type that is only ever a **linkage** target (no relation exposes its related
  * endpoint) is fine unregistered and deliberately absent from the set: the document gives
