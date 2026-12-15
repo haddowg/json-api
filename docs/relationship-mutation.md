@@ -315,7 +315,9 @@ adapter that tracks that raises it from its relationship addition and replacemen
 from the relationships a create or update body sets. For the OpenAPI document its
 relation metadata implements `DeclaresMemberMoveRefusal`, whose `canRefuseMemberMove()`
 is true when the member type's to-one back to the parent refuses replacement outright or
-by predicate. Metadata that does not implement it never lists the code.
+by predicate. Metadata that does not implement it never lists the code. An adapter applies
+the rule only where it can identify the member's own to-one back to its parent, and leaves
+other moves to its authorization check and move hook.
 
 ## Cardinality enforcement
 
