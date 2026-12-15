@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\OpenApi;
 
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\OpenApi\ProjectedTypes;
@@ -169,7 +170,7 @@ final class ProjectedTypesTest extends TestCase
     #[Test]
     public function itReportsAFieldlessRegisteredType(): void
     {
-        $charts = FakeTypeMetadata::standalone('charts');
+        $charts = FakeTypeMetadata::standalone('charts', operations: [OperationType::FetchOne]);
         $server = new FakeServerMetadata(title: 'API', version: '1.0.0', types: [$charts]);
 
         self::assertSame(['charts'], ProjectedTypes::forServer($server));

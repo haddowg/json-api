@@ -313,15 +313,9 @@ final class OpenApiProjector
             externalDocs: $server->externalDocs(),
         );
 
-        // The resource objects and the whole error catalogue are found by name, by the
-        // code generators and the JSON Schema bundle, so they stay whatever references them.
-        $keep = ['ErrorDocument'];
-        foreach (ProjectedTypes::registered($server) as $registered) {
-            $keep[] = $this->componentBase($registered) . 'Resource';
-        }
-
         return new Projection(
-            UnreferencedSchemas::prune($paths->isEmpty() ? $document : $document->withPaths($paths), $keep),
+            // The code generators read the whole error catalogue from `ErrorDocument` by name.
+            UnreferencedSchemas::prune($paths->isEmpty() ? $document : $document->withPaths($paths), ['ErrorDocument']),
             $examples?->missingExamples() ?? [],
             $scopes?->undeclaredScopes() ?? [],
             $scopes?->schemeDiagnostic(),

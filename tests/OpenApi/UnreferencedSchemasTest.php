@@ -10,11 +10,14 @@ use haddowg\JsonApi\OpenApi\Info;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\OpenApi;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
-use haddowg\JsonApi\OpenApi\ProjectedTypes;
 use haddowg\JsonApi\OpenApi\Response;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\OpenApi\UnreferencedSchemas;
+use haddowg\JsonApi\Resource\Field\Id;
+use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ContractWitnessServer;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -114,8 +117,7 @@ final class UnreferencedSchemasTest extends TestCase
 
     /**
      * Walks the projected document on its own terms rather than through the class under
-     * test: from everything outside `components.schemas`, the error catalogue and each
-     * registered type's resource object.
+     * test: from everything outside `components.schemas` and the error catalogue.
      */
     #[Test]
     #[DataProvider('servers')]
@@ -130,9 +132,6 @@ final class UnreferencedSchemasTest extends TestCase
         unset($roots['components']['schemas']);
         $pending = self::named($roots, $schemas);
         $pending[] = 'ErrorDocument';
-        foreach (ProjectedTypes::registered($server) as $type) {
-            $pending[] = ComponentNaming::base($type) . 'Resource';
-        }
 
         $reached = [];
         while ($pending !== []) {
@@ -148,18 +147,38 @@ final class UnreferencedSchemasTest extends TestCase
     }
 
     #[Test]
-    public function aTypeKeepsItsResourceObjectAndLosesTheEnvelopesNoOperationAnswersWith(): void
+    public function aTypeCarriesOnlyTheComponentsSomethingReferences(): void
     {
         $schemas = (new OpenApiProjector())->project(ContractWitnessServer::build())->components->schemas;
 
-        // `healthcheck` serves no endpoint and `jobs` no collection.
+        // `takedowns` is only an action's document input, so nothing renders its resource object.
+        self::assertArrayHasKey('TakedownsCreateRequest', $schemas);
+        self::assertArrayHasKey('TakedownsCreateAttributes', $schemas);
+        foreach (['Resource', 'Attributes', 'ResourceLinks', 'ResourceIdentifier', 'Document', 'Collection'] as $suffix) {
+            self::assertArrayNotHasKey('Takedowns' . $suffix, $schemas);
+        }
+        // `healthcheck` and `jobs` are fetched one at a time and never linked to.
+        self::assertArrayHasKey('HealthcheckDocument', $schemas);
         self::assertArrayHasKey('HealthcheckResource', $schemas);
-        self::assertArrayNotHasKey('HealthcheckDocument', $schemas);
         self::assertArrayNotHasKey('HealthcheckCollection', $schemas);
         self::assertArrayNotHasKey('HealthcheckResourceIdentifier', $schemas);
         self::assertArrayHasKey('JobsDocument', $schemas);
         self::assertArrayNotHasKey('JobsCollection', $schemas);
         self::assertArrayHasKey('ErrorDocument', $schemas);
+    }
+
+    #[Test]
+    public function aRegisteredTypeNothingReachesLeavesNoComponent(): void
+    {
+        $server = new FakeServerMetadata('API', '1', [
+            FakeTypeMetadata::resource('albums', [Id::make()->build(), Str::make('title')->build()]),
+            FakeTypeMetadata::resource('drafts', [Id::make()->build(), Str::make('title')->build()], operations: []),
+        ]);
+
+        $schemas = \array_keys((new OpenApiProjector())->project($server)->components->schemas);
+
+        self::assertContains('AlbumsResource', $schemas);
+        self::assertSame([], \array_values(\array_filter($schemas, static fn(string $name): bool => \str_starts_with($name, 'Drafts'))));
     }
 
     /**

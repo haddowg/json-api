@@ -136,18 +136,24 @@ a build before the export runs.
 A document carries a schema component only when something reaches it. The projector builds
 the document, then drops every schema that nothing references, starting from everything
 outside `components.schemas` and following `$ref`s, discriminator `mapping` values and any
-component a vendor extension names by pointer or by name. A type with no collection
-endpoint has no `<Type>Collection`, a type no relation links to has no
-`<Type>ResourceIdentifier`, and a type that serves no endpoint has neither envelope.
+component a vendor extension names by pointer or by name.
 
-Two kinds of component stay whether or not anything references them, because a code
-generator finds them by name:
+So a type's components follow what the server does with it:
 
-- each registered type's `<Type>Resource`, with the attributes, links and relationship
-  components it references, so the document and the JSON Schema bundle describe the same
-  types;
-- `ErrorDocument`, which lists every error shape the server documents, including a code no
-  operation offers.
+- a type with no collection endpoint has no `<Type>Collection`;
+- a type no relation links to has no `<Type>ResourceIdentifier`;
+- a type no operation, relation or `included` union renders has no `<Type>Resource`, and
+  so no `<Type>Attributes` or `<Type>ResourceLinks`. A type that is only an action's
+  document input keeps its `<Type>CreateRequest` and `<Type>CreateAttributes`;
+- a registered type with no operation, no action and no relation pointing at it has no
+  component at all.
+
+Don't read the set of types off the `<Type>Resource` components. `ProjectedTypes` is the
+server-side answer, and the JSON Schema bundle still has an entry for every registered
+type.
+
+`ErrorDocument` stays whether or not a response references it, because it lists every
+error shape the server documents, including a code no operation offers.
 
 The pass runs at the end of the projection. A decorator that adds a `$ref` afterwards must
 add the component it points at too, unless an operation of the generated document already

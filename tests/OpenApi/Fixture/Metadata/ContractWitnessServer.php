@@ -237,7 +237,14 @@ final class ContractWitnessServer
             self::images($declaredLinks),
             // Names one video in prose through the opt-in singular-name seam.
             new SingularNameTypeMetadata(self::videos($relatedOnly), 'video clip'),
-            FakeTypeMetadata::standalone('healthcheck', tags: ['Ops']),
+            FakeTypeMetadata::standalone('healthcheck', tags: ['Ops'], operations: [OperationType::FetchOne]),
+            // Only ever an action's document input, so nothing renders its resource object.
+            FakeTypeMetadata::resource(
+                type: 'takedowns',
+                fields: [Id::make()->example('tak-1')->build(), Str::make('reason')->required()->example('Copyright claim')->build()],
+                tags: ['Media'],
+                operations: [],
+            ),
             ...($relatedOnly ? [self::credits()] : []),
             ...($singletons ? [self::inboxes()] : []),
             ...($typedDocumentMeta ? [self::notices()] : []),
@@ -959,9 +966,10 @@ final class ContractWitnessServer
             tags: ['Media'],
             unpaginated: true,
             responses: [OperationType::Update->value => [new NoContent()]],
-            actions: $relatedOnly ? [
-                new FakeActionMetadata('credit', ['POST'], ActionScope::Resource, ActionInputMode::Document, inputType: 'credits', outputType: 'credits', tags: ['Media']),
-            ] : [],
+            actions: [
+                ...($relatedOnly ? [new FakeActionMetadata('credit', ['POST'], ActionScope::Resource, ActionInputMode::Document, inputType: 'credits', outputType: 'credits', tags: ['Media'])] : []),
+                new FakeActionMetadata('takedown', ['POST'], ActionScope::Resource, ActionInputMode::Document, inputType: 'takedowns', tags: ['Media']),
+            ],
         );
     }
 
