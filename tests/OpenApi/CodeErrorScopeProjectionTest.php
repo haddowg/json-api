@@ -421,6 +421,8 @@ final class CodeErrorScopeProjectionTest extends TestCase
             'a to-one read-only on update, which is never gated' => [BelongsTo::make('author', 'comments')->cannotRemove($refuse)->readOnlyOnUpdate(), false, false],
             'a relation read-only on create only' => [HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnCreate(), true, false],
             'a relation a predicate makes read-only on update for some callers' => [HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnUpdate(static fn(JsonApiRequestInterface $request): bool => true), true, false],
+            'a to-many only a predicate makes read-only, which is skipped or let through' => [HasMany::make('comments', 'comments')->readOnlyOnUpdate(static fn(JsonApiRequestInterface $request): bool => true), false, false],
+            'a to-one only a predicate makes read-only, which is skipped or let through' => [BelongsTo::make('author', 'comments')->readOnly(static fn(JsonApiRequestInterface $request): bool => true), false, false],
         ] as $case => [$builder, $replacement, $removal]) {
             $field = $builder->build();
             $document = $this->project($this->server(
@@ -450,6 +452,21 @@ final class CodeErrorScopeProjectionTest extends TestCase
                 self::assertNotContains($code, $this->codes($document, '/comments/{id}', 'patch'), "{$code}: a comment has no relation, {$case}");
             }
         }
+    }
+
+    #[Test]
+    public function aReadOnlyPredicateStillGuardsTheRelationshipEndpoints(): void
+    {
+        $document = $this->project($this->server(articles: [
+            'fields' => [Id::make()->example('1')->build(), HasMany::make('comments', 'comments')->readOnlyOnUpdate(static fn(JsonApiRequestInterface $request): bool => true)->build()],
+            'relations' => [new FakeRelationMetadata('comments', ['comments'], true, canRefuseDetachment: false)],
+        ]));
+
+        $comments = '/articles/{id}/relationships/comments';
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($document, $comments, 'patch'));
+        self::assertContains('ADDITION_PROHIBITED', $this->codes($document, $comments, 'post'));
+        self::assertContains('REMOVAL_PROHIBITED', $this->codes($document, $comments, 'delete'));
+        self::assertNotContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($document, '/articles/{id}', 'patch'), 'an update skips the relation or writes it');
     }
 
     #[Test]

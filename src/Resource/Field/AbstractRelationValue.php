@@ -35,7 +35,7 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  * and {@see isToMany()}; the fluent authoring surface lives on the mirror
  * {@see AbstractRelationBuilder}.
  */
-abstract readonly class AbstractRelationValue extends AbstractFieldValue implements RelationInterface, ExemplifiedRelationInterface, DefaultSortedRelationInterface, DropsFilterDefaultsInterface, PositionedRelationInterface, GuardsMembershipInterface, ConditionalRelationInterface, ForeignKeyedRelationInterface, HookedRelationInterface
+abstract readonly class AbstractRelationValue extends AbstractFieldValue implements RelationInterface, ExemplifiedRelationInterface, DefaultSortedRelationInterface, DropsFilterDefaultsInterface, PositionedRelationInterface, GuardsMembershipInterface, ConditionalRelationInterface, GuardedRelationInterface, ForeignKeyedRelationInterface, HookedRelationInterface
 {
     public function __construct(
         FieldState $state,
@@ -171,6 +171,11 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
 
     public function hasMutationPredicate(Mode $mode): bool
     {
+        return $this->hasGuardPredicate($mode) || $this->hasReadOnlyPredicate(false);
+    }
+
+    public function hasGuardPredicate(Mode $mode): bool
+    {
         $own = match ($mode) {
             Mode::Replace => $this->relationState->cannotReplaceWhen,
             Mode::Add => $this->relationState->cannotAddWhen,
@@ -178,8 +183,7 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         };
 
         return $own !== null
-            || ($mode !== Mode::Replace && $this->relationState->cannotChangeMembershipWhen !== null)
-            || $this->hasReadOnlyPredicate(false);
+            || ($mode !== Mode::Replace && $this->relationState->cannotChangeMembershipWhen !== null);
     }
 
     public function hasInclusionPredicate(): bool

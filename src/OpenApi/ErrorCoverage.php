@@ -593,19 +593,20 @@ final class ErrorCoverage
     /**
      * Whether a relationship mutation in `$mode` can be refused: the relation does not let
      * the mode through for every request, or, for a replacement or removal, the data layer
-     * can refuse to detach a member.
+     * can refuse to detach a member. `$embedded` asks about linkage in an update's body.
      */
-    private static function guards(TypeMetadataInterface $type, Metadata\RelationMetadataInterface $relation, Mode $mode): bool
+    private static function guards(TypeMetadataInterface $type, Metadata\RelationMetadataInterface $relation, Mode $mode, bool $embedded = false): bool
     {
-        return RelationFacts::mutation($type, $relation, $mode) !== MutationPermission::Allowed
+        return RelationFacts::mutation($type, $relation, $mode, $embedded) !== MutationPermission::Allowed
             || RelationFacts::canRefuseDetachment($relation);
     }
 
     /**
      * Whether an update can send linkage a relationship guard in `$mode` can refuse. An
      * update gates each relation its body names as a replacement, and a to-one sent as
-     * `null` as a removal, so only a to-one is asked about a removal. A relation
-     * unconditionally read-only on update is skipped before the gate.
+     * `null` as a removal, so only a to-one is asked about a removal. A relation read-only
+     * on update is skipped before the gate, so neither that nor a `readOnly(when:)`
+     * predicate makes an update refusable.
      */
     private static function updateGuards(TypeMetadataInterface $type, Mode $mode): bool
     {
@@ -613,7 +614,7 @@ final class ErrorCoverage
             if ($mode === Mode::Remove && $relation->isToMany()) {
                 continue;
             }
-            if (!RelationFacts::isReadOnlyOnUpdate($type, $relation) && self::guards($type, $relation, $mode)) {
+            if (!RelationFacts::isReadOnlyOnUpdate($type, $relation) && self::guards($type, $relation, $mode, embedded: true)) {
                 return true;
             }
         }

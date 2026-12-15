@@ -30,6 +30,7 @@ use haddowg\JsonApi\Resource\Field\AbstractRelationValue;
 use haddowg\JsonApi\Resource\Field\ConditionalFieldInterface;
 use haddowg\JsonApi\Resource\Field\ConditionalRelationInterface;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
+use haddowg\JsonApi\Resource\Field\GuardedRelationInterface;
 use haddowg\JsonApi\Resource\Field\Mode;
 use haddowg\JsonApi\Resource\Field\RelationInterface;
 
@@ -113,8 +114,13 @@ final class RelationFacts
      * Whether the relation lets a relationship mutation in `$mode` through: never when its
      * metadata refuses the mode outright, conditionally when its definition gates the mode
      * on a predicate or when no definition says, and always otherwise.
+     *
+     * `$embedded` asks about linkage sent in an update's body. A relation read-only for
+     * the request is skipped there before the guard, so a `readOnly(when:)` predicate
+     * refuses nothing and only the guard's own predicate counts
+     * ({@see GuardedRelationInterface}).
      */
-    public static function mutation(TypeMetadataInterface $type, RelationMetadataInterface $relation, Mode $mode): MutationPermission
+    public static function mutation(TypeMetadataInterface $type, RelationMetadataInterface $relation, Mode $mode, bool $embedded = false): MutationPermission
     {
         $allows = match ($mode) {
             Mode::Replace => $relation->allowsReplace(),
@@ -126,6 +132,9 @@ final class RelationFacts
         }
 
         $field = self::field($type, $relation);
+        if ($embedded && $field instanceof GuardedRelationInterface) {
+            return $field->hasGuardPredicate($mode) ? MutationPermission::Conditional : MutationPermission::Allowed;
+        }
 
         return $field instanceof ConditionalRelationInterface && !$field->hasMutationPredicate($mode)
             ? MutationPermission::Allowed

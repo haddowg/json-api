@@ -705,9 +705,9 @@ raise is left out, such as `FILTER_VALUE_INVALID` on a server that declares no f
 | `CLIENT_GENERATED_ID_REQUIRED` | the create of a type that requires a client id, and such an action |
 | `CLIENT_GENERATED_ID_ALREADY_EXISTS` | the create of a type that permits a client id and whose data layer detects a taken one, and such an action |
 | `RESOURCE_ID_UNDECODABLE` | the create of a type that permits a client id and encodes its ids, and such an action |
-| `FULL_REPLACEMENT_PROHIBITED` | a relationship replacement the relation does not always allow or whose data layer can refuse to detach a member, and the update of a type with such a relation, unless the relation is read-only on every update |
+| `FULL_REPLACEMENT_PROHIBITED` | a relationship replacement the relation does not always allow or whose data layer can refuse to detach a member, and the update of a type with such a relation, where a relation read-only on update, always or by a `readOnly(when:)` predicate alone, does not count |
 | `ADDITION_PROHIBITED` | a relationship addition the relation does not always allow |
-| `REMOVAL_PROHIBITED` | a relationship removal, or the replacement of a to-one, which `null` clears, that the relation does not always allow or whose data layer can refuse, and the update of a type with such a to-one, unless the to-one is read-only on every update |
+| `REMOVAL_PROHIBITED` | a relationship removal, or the replacement of a to-one, which `null` clears, that the relation does not always allow or whose data layer can refuse, and the update of a type with such a to-one, where a to-one read-only on update, always or by a `readOnly(when:)` predicate alone, does not count |
 | `MEMBERSHIP_CHANGE_PROHIBITED` | the relationship replacement of a relation declared `cannotChangeMembership()`, and the update of its type |
 | the atomic and local-id codes | the atomic batch |
 
