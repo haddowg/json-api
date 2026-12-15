@@ -160,12 +160,28 @@ So the `<Type>Resource` components are the types the server serves, not every ty
 registers. `ProjectedTypes` is the server-side answer for the registered set, and the JSON
 Schema bundle still has an entry for every registered type.
 
-`ErrorDocument` stays whether or not a response references it, because it lists every
-error shape the server documents, including a code no operation offers.
+`ErrorDocument` always stays. It is the catalogue of every error the server can return,
+including a code no operation documents, and the code generators read it by name.
 
-The pass runs at the end of the projection. A decorator that adds a `$ref` afterwards must
-add the component it points at too, unless an operation of the generated document already
-references it.
+`project()` and `projectWithDiagnostics()` return the pruned document. To change the
+document before it is final, project it unpruned, decorate it, then prune:
+
+```php
+$unpruned = $projector->projectUnpruned($server);
+
+$document = $unpruned->document;
+foreach ($decorators as $decorator) {
+    $document = $decorator->decorate($document);
+}
+
+$projection = $unpruned->prune($document);   // a Projection: the document and its diagnostics
+```
+
+The pass then runs over the decorated document, so a `$ref` a decorator adds to a generated
+schema keeps that schema and everything it references. `$unpruned->roots` lists the
+components kept by name, and `UnreferencedSchemas::prune($document, $roots)` is the pass
+itself. Running it twice changes nothing. An adapter that applies build-time decorators
+prunes after them this way.
 
 ### What the schemas capture
 
@@ -2631,7 +2647,9 @@ class is passed in the second argument, `allowedClasses`. It's a `LogicException
 remaining operation uses, and components the undecorated paths reached that nothing
 reaches now, following `$ref`s and discriminator mappings. A component the undecorated
 document never referenced, or one a decorator added, is kept along with everything it
-references. Security schemes are never pruned. A relationship whose related type lost
+references. The stored document was already pruned when it was built, so a serve-time
+decorator that references a generated schema no operation uses adds that schema itself.
+Security schemes are never pruned. A relationship whose related type lost
 its endpoints keeps its schema, since the parent still renders that linkage.
 
 `EntityTag` builds the `ETag`:

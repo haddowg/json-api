@@ -10,16 +10,21 @@ namespace haddowg\JsonApi\OpenApi;
  * A schema is reached from everything outside `components.schemas`, and from the schemas
  * named in `$keep`, following `$ref`s, discriminator `mapping` values and any component a
  * vendor extension names. The walk starts at those roots, so a chain goes together and two
- * schemas that reference only each other do not keep each other.
+ * schemas that reference only each other do not keep each other. Running it again on its
+ * own result changes nothing.
  *
- * @internal
+ * The projector runs it at the end of {@see OpenApiProjector::project()}. A caller that
+ * decorates the document first projects with {@see OpenApiProjector::projectUnpruned()} and
+ * finishes through {@see UnprunedProjection::prune()}, which passes the projection's roots
+ * here.
  */
 final class UnreferencedSchemas
 {
     private const string PREFIX = '#/components/schemas/';
 
     /**
-     * @param list<string> $keep schema components a consumer finds by name, kept with whatever they reference
+     * @param list<string> $keep schema components a consumer finds by name, kept with whatever they
+     *                           reference: {@see UnprunedProjection::$roots} for a projected document
      */
     public static function prune(OpenApi $document, array $keep = []): OpenApi
     {

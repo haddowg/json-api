@@ -16,6 +16,7 @@ use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\OpenApi\OperationEnumerator;
 use haddowg\JsonApi\OpenApi\Response;
 use haddowg\JsonApi\OpenApi\Schema;
+use haddowg\JsonApi\OpenApi\UnprunedProjection;
 use haddowg\JsonApi\OpenApi\UnreferencedSchemas;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Str;
@@ -31,6 +32,7 @@ use PHPUnit\Framework\TestCase;
 
 #[CoversClass(UnreferencedSchemas::class)]
 #[CoversClass(OpenApiProjector::class)]
+#[CoversClass(UnprunedProjection::class)]
 final class UnreferencedSchemasTest extends TestCase
 {
     #[Test]
@@ -247,6 +249,49 @@ final class UnreferencedSchemasTest extends TestCase
         self::assertContains('DraftsResource', self::components($drafts));
     }
 
+    #[Test]
+    public function anUnprunedProjectionKeepsEverySchemaAndPrunesToTheDefaultDocument(): void
+    {
+        $server = self::server(FakeTypeMetadata::resource('drafts', self::fields(), operations: []));
+        $projector = new OpenApiProjector();
+
+        $unpruned = $projector->projectUnpruned($server);
+
+        foreach (['DraftsResource', 'DraftsAttributes', 'DraftsDocument', 'DraftsCollection', 'DraftsResourceIdentifier'] as $name) {
+            self::assertArrayHasKey($name, $unpruned->document->components->schemas);
+        }
+        self::assertSame(['ErrorDocument', 'AlbumsResource'], $unpruned->roots);
+        self::assertEquals($projector->projectWithDiagnostics($server), $unpruned->prune());
+        self::assertEquals($projector->project($server), $unpruned->prune()->document);
+    }
+
+    #[Test]
+    public function aReferenceAddedBeforePruningKeepsTheSchemaAndItsChain(): void
+    {
+        $unpruned = (new OpenApiProjector())->projectUnpruned(self::server(FakeTypeMetadata::resource('drafts', self::fields(), operations: [])));
+
+        $decorated = $unpruned->document->withComponents(
+            $unpruned->document->components->withResponse('Drafts', Response::ofSchema('Every draft.', self::ref('DraftsCollection'))),
+        );
+        $schemas = \array_keys($unpruned->prune($decorated)->document->components->schemas);
+
+        self::assertSame(
+            ['DraftsAttributes', 'DraftsCollection', 'DraftsResource'],
+            \array_values(\array_filter($schemas, static fn(string $name): bool => \str_starts_with($name, 'Drafts'))),
+        );
+    }
+
+    #[Test]
+    public function pruningTwiceChangesNothing(): void
+    {
+        $unpruned = (new OpenApiProjector())->projectUnpruned(ContractWitnessServer::build());
+
+        $once = $unpruned->prune()->document;
+
+        self::assertSame($once, $unpruned->prune($once)->document);
+        self::assertSame($once, UnreferencedSchemas::prune($once, $unpruned->roots));
+    }
+
     /**
      * The schema components a node names: by `$ref`, in a discriminator mapping, or
      * anywhere inside a vendor extension.
@@ -289,10 +334,14 @@ final class UnreferencedSchemasTest extends TestCase
      */
     private static function components(FakeTypeMetadata $drafts, ?FakeTypeMetadata $albums = null): array
     {
-        $server = new FakeServerMetadata('API', '1', [$albums ?? FakeTypeMetadata::resource('albums', self::fields()), $drafts]);
-        $names = \array_keys((new OpenApiProjector())->project($server)->components->schemas);
+        $names = \array_keys((new OpenApiProjector())->project(self::server($drafts, $albums))->components->schemas);
 
         return \array_values(\array_filter($names, static fn(string $name): bool => \str_starts_with($name, 'Drafts')));
+    }
+
+    private static function server(FakeTypeMetadata $drafts, ?FakeTypeMetadata $albums = null): FakeServerMetadata
+    {
+        return new FakeServerMetadata('API', '1', [$albums ?? FakeTypeMetadata::resource('albums', self::fields()), $drafts]);
     }
 
     /**

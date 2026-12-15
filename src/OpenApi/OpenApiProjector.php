@@ -105,6 +105,16 @@ final class OpenApiProjector
      */
     public function projectWithDiagnostics(ServerMetadataInterface $server): Projection
     {
+        return $this->projectUnpruned($server)->prune();
+    }
+
+    /**
+     * Builds the document with every schema component still in it, for a caller that
+     * decorates the document before it is final. {@see UnprunedProjection::prune()}
+     * finishes it, and a document that skips that step carries schemas nothing references.
+     */
+    public function projectUnpruned(ServerMetadataInterface $server): UnprunedProjection
+    {
         // Refuse before building anything: a related endpoint pointed at a type this
         // server does not register has no honest projection (see the method).
         $this->guardRelatedTypesAreRegistered($server);
@@ -323,8 +333,9 @@ final class OpenApiProjector
             }
         }
 
-        return new Projection(
-            UnreferencedSchemas::prune($paths->isEmpty() ? $document : $document->withPaths($paths), $keep),
+        return new UnprunedProjection(
+            $paths->isEmpty() ? $document : $document->withPaths($paths),
+            $keep,
             $examples?->missingExamples() ?? [],
             $scopes?->undeclaredScopes() ?? [],
             $scopes?->schemeDiagnostic(),
