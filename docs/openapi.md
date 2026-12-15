@@ -217,7 +217,8 @@ sketch:
   update can still clear a to-one that refuses replacement, so it lists one that allows
   removal and is not required without `nullable()`, with its `data` narrowed to `null`
   beside the relationship object in an `allOf`. The atomic `update` types that `data` as
-  `null`. A relation read-only only by a `when:` predicate stays listed, as such an
+  `null`. A to-one an update may re-point but that refuses removal outright has its `data`
+  typed without `null` the same way. A relation read-only only by a `when:` predicate stays listed, as such an
   attribute does. The request example follows the same rule, and leaves out a to-one an
   update can only clear. A write request marks a write-only relation's property
   `writeOnly: true`, so a generator can keep it on its input types and off its read types.

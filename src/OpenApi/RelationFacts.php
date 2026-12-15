@@ -110,6 +110,16 @@ final class RelationFacts
     }
 
     /**
+     * Whether an update's body may re-point the relation but never clear it: a to-one
+     * that allows replacement and refuses removal outright. A removal refused only by a
+     * predicate still takes `null` from the callers the predicate lets through.
+     */
+    public static function refusesClearingOnUpdate(RelationMetadataInterface $relation): bool
+    {
+        return !$relation->isToMany() && $relation->allowsReplace() && !$relation->allowsRemove();
+    }
+
+    /**
      * Whether an update's body may carry the relation's linkage: its replacement is
      * permitted, or it {@see isClearOnlyOnUpdate()}.
      */
@@ -543,7 +553,8 @@ final class RelationFacts
     /**
      * What a write in the context narrows the relation's shared linkage `data` to, beside
      * the relationship object it references: a to-many's {@see itemBounds()}, or `object`
-     * for a to-one that {@see refusesNull()}, or `null` for one an update may only clear
+     * for a to-one that {@see refusesNull()} or that an update may never clear
+     * ({@see refusesClearingOnUpdate()}), or `null` for one an update may only clear
      * ({@see isClearOnlyOnUpdate()}). Empty when the write takes the shared shape.
      */
     public static function writeLinkageNarrowing(TypeMetadataInterface $type, RelationMetadataInterface $relation, bool $creating): Schema
@@ -551,7 +562,7 @@ final class RelationFacts
         if (!$creating && self::isClearOnlyOnUpdate($type, $relation)) {
             return Schema::ofType('null');
         }
-        if (self::refusesNull($type, $relation, $creating)) {
+        if (self::refusesNull($type, $relation, $creating) || (!$creating && self::refusesClearingOnUpdate($relation))) {
             return Schema::ofType('object');
         }
 

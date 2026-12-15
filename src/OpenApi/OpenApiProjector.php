@@ -2430,7 +2430,8 @@ final class OpenApiProjector
      * `<Type>AtomicIdentifier`s, so a member may be named by the `lid` of a resource an
      * earlier operation in the batch created, typed with the request pivot where the
      * relation has one, and a to-many's linkage bounded by its item bounds for the write.
-     * A to-one an update may only clear takes `null` alone.
+     * A to-one an update may only clear takes `null` alone, and one it may never clear
+     * takes no `null`.
      */
     private function atomicRelationshipObjectSchema(RelationMetadataInterface $relation, string $relBase, TypeMetadataInterface $type, bool $creating): Schema
     {
@@ -2457,7 +2458,7 @@ final class OpenApiProjector
                 ? RelationFacts::withItemBounds(Schema::ofType('array')->withItems($identifier), $type, $relation, $creating)
                 : match (true) {
                     !$creating && RelationFacts::isClearOnlyOnUpdate($type, $relation) => Schema::ofType('null'),
-                    RelationFacts::refusesNull($type, $relation, $creating) => $identifier,
+                    RelationFacts::refusesNull($type, $relation, $creating), !$creating && RelationFacts::refusesClearingOnUpdate($relation) => $identifier,
                     default => $this->nullable($identifier),
                 })
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))

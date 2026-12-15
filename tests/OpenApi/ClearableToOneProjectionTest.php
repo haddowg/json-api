@@ -56,10 +56,33 @@ final class ClearableToOneProjectionTest extends TestCase
     {
         $update = $this->updateRelationships($this->document());
 
-        self::assertSame(['author', 'owner', 'guarded', 'publisher'], \array_keys($update));
+        self::assertSame(['author', 'owner', 'guarded', 'publisher', 'kept', 'held'], \array_keys($update));
         foreach (['locked' => 'it refuses removal too', 'needed' => 'it is required and not nullable', 'frozen' => 'it is read-only on update', 'tags' => 'it is a to-many'] as $name => $why) {
             self::assertArrayNotHasKey($name, $update, $why);
         }
+    }
+
+    #[Test]
+    public function anUpdateRefusesNullForAToOneItMayNeverClear(): void
+    {
+        $schemas = $this->arrAt($this->document(), 'components', 'schemas');
+        $update = $this->updateRelationships($this->document());
+        $nonNull = ['properties' => ['data' => ['type' => 'object']]];
+
+        self::assertSame([['$ref' => '#/components/schemas/ArticlesKeptRelationship'], $nonNull], $update['kept']['allOf'] ?? null);
+        self::assertSame(['$ref' => '#/components/schemas/ArticlesHeldRelationship'], $update['held'], 'a removal predicate keeps the null offer');
+
+        $atomic = $this->arrAt($schemas, 'ArticlesAtomicUpdate', 'properties', 'relationships', 'properties');
+        self::assertArrayNotHasKey('anyOf', $this->arrAt($atomic, 'kept', 'properties', 'data'));
+        self::assertArrayHasKey('anyOf', $this->arrAt($atomic, 'held', 'properties', 'data'));
+
+        // A create removes nothing, so it still takes null.
+        $create = $this->arrAt($schemas, 'ArticlesCreateRequest', 'properties', 'data', 'properties', 'relationships', 'properties');
+        self::assertSame(['$ref' => '#/components/schemas/ArticlesKeptRelationship'], $create['kept'] ?? null);
+        self::assertArrayHasKey('anyOf', $this->arrAt($schemas, 'ArticlesAtomicAdd', 'properties', 'relationships', 'properties', 'kept', 'properties', 'data'));
+
+        $shapes = \array_column($this->arrAt($this->document(only: ['kept']), 'components', 'schemas', 'ArticlesUpdate403', 'properties', 'errors', 'items', 'anyOf'), '$ref');
+        self::assertContains('#/components/schemas/Error403PointerRemovalProhibited', $shapes, 'a body can still send the null the schema leaves out');
     }
 
     #[Test]
@@ -138,6 +161,8 @@ final class ClearableToOneProjectionTest extends TestCase
             'locked' => BelongsTo::make('locked', 'people')->cannotReplace()->cannotRemove(),
             'needed' => BelongsTo::make('needed', 'people')->cannotReplace()->required(),
             'frozen' => BelongsTo::make('frozen', 'people')->readOnlyOnUpdate(),
+            'kept' => BelongsTo::make('kept', 'people')->cannotRemove(),
+            'held' => BelongsTo::make('held', 'people')->cannotRemove($refuse),
             'tags' => HasMany::make('tags', 'people')->cannotReplace(),
         ];
         if ($only !== null) {
