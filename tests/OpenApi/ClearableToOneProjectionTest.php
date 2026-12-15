@@ -101,12 +101,37 @@ final class ClearableToOneProjectionTest extends TestCase
     }
 
     #[Test]
-    public function aToOneThatRefusesReplacementHasNoRelationshipReplacementEndpoint(): void
+    public function aClearOnlyToOneKeepsItsRelationshipReplacementWithNullLinkage(): void
+    {
+        $document = $this->document();
+        $patch = $this->arrAt($document, 'paths', '/articles/{id}/relationships/owner', 'patch');
+        $media = $this->arrAt($patch, 'requestBody', 'content', 'application/vnd.api+json');
+
+        self::assertSame('updateRelationship.articles.owner', $patch['operationId'] ?? null);
+        self::assertSame([['$ref' => '#/components/schemas/ArticlesOwnerRelationshipDocument'], self::NULL_ONLY], $this->arrAt($media, 'schema')['allOf'] ?? null);
+        self::assertSame(['data' => null], $media['example'] ?? null);
+        $answer = $this->arrAt($patch, 'responses', '200', 'content', 'application/vnd.api+json', 'example');
+        self::assertArrayHasKey('data', $answer);
+        self::assertNull($answer['data']);
+
+        $shapes = fn(string $relation): array => \array_column(
+            $this->arrAt($document, 'components', 'schemas', 'Articles' . \ucfirst($relation) . 'UpdateRelationship403', 'properties', 'errors', 'items', 'anyOf'),
+            '$ref',
+        );
+        self::assertContains('#/components/schemas/Error403PointerFullReplacementProhibited', $shapes('owner'), 'a body can still send an identifier');
+        self::assertNotContains('#/components/schemas/Error403PointerRemovalProhibited', $shapes('owner'), 'nothing refuses the clear');
+        self::assertContains('#/components/schemas/Error403PointerRemovalProhibited', $shapes('guarded'), 'a predicate can refuse the clear');
+    }
+
+    #[Test]
+    public function aRelationThatCanBeNeitherRepointedNorClearedHasNoRelationshipReplacement(): void
     {
         $paths = $this->arrAt($this->document(), 'paths');
 
-        self::assertArrayNotHasKey('patch', $this->arrAt($paths, '/articles/{id}/relationships/owner'));
-        self::assertArrayHasKey('get', $this->arrAt($paths, '/articles/{id}/relationships/owner'));
+        foreach (['locked', 'needed', 'frozen', 'tags'] as $relation) {
+            self::assertArrayNotHasKey('patch', $this->arrAt($paths, "/articles/{id}/relationships/{$relation}"), $relation);
+            self::assertArrayHasKey('get', $this->arrAt($paths, "/articles/{id}/relationships/{$relation}"), $relation);
+        }
     }
 
     #[Test]

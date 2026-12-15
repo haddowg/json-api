@@ -80,7 +80,8 @@ final class OperationEnumerator
                 if (!$writeOnly) {
                     $kinds[] = OperationKind::FetchRelationship;
                 }
-                if ($updatable && $relation->allowsReplace()) {
+                // A to-one that refuses replacement can still be cleared through its `PATCH`.
+                if ($updatable && RelationFacts::isSettableOnUpdate($type, $relation)) {
                     $kinds[] = OperationKind::UpdateRelationship;
                 }
                 if ($updatable && $relation->isToMany() && $relation->allowsAdd()) {

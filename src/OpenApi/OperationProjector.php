@@ -67,7 +67,8 @@ use haddowg\JsonApi\Schema\Profile\RelationshipQueriesProfile;
  *   {@see RelationMetadataInterface::exposesRelationshipEndpoint()}) and mutation flags
  *   ({@see RelationMetadataInterface::allowsReplace()} / `allowsAdd` / `allowsRemove`):
  *   a related read on `…/{id}/{rel}` and the `GET`/`PATCH`/`POST`/`DELETE` linkage
- *   endpoints on `…/{id}/relationships/{rel}`.
+ *   endpoints on `…/{id}/relationships/{rel}`. A to-one that refuses replacement keeps
+ *   its `PATCH` while a `null` body can still clear it.
  * - **Custom actions** — per {@see ActionMetadataInterface}, mounted under the
  *   `-actions` segment (resource or collection scope), with input-mode-driven request
  *   bodies and per-action security.

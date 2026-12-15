@@ -217,7 +217,8 @@ sketch:
   update can still clear a to-one that refuses replacement, so it lists one that allows
   removal and is not required without `nullable()`, with its `data` narrowed to `null`
   beside the relationship object in an `allOf`. The atomic `update` types that `data` as
-  `null`. A document with such a to-one declares the `CLEAR_ONLY_LINKAGE` contract tier in its
+  `null`, and the relation keeps its `PATCH` relationship endpoint, whose body is narrowed to
+  `null` the same way and whose examples show `data: null`. A document with such a to-one declares the `CLEAR_ONLY_LINKAGE` contract tier in its
   [`x-generator`](#the-generator-contract-x-generator) stamp. A to-one an update may re-point but that refuses removal outright has its `data`
   typed without `null` the same way. A relation read-only only by a `when:` predicate stays listed, as such an
   attribute does. The request example follows the same rule, and leaves out a to-one an

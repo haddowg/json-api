@@ -232,6 +232,11 @@ with `data: null` clears the relationship — and clearing is a *removal* (gated
 `cannotRemove()`). So a to-one with `cannotRemove()` rejects `data: null` with
 `RemovalProhibited`, while still accepting a re-point.
 
+The OpenAPI document follows the same split. A to-one declared `cannotReplace()` that can
+still be cleared keeps its `PATCH` relationship endpoint, with a body that takes only
+`data: null`. A to-one that also refuses removal, or is required without `nullable()`,
+has no `PATCH` there.
+
 These gates are applied by [`AbstractResource::hydrateRelationship()`](../src/Resource/AbstractResource.php) —
 the single-named-relationship path the relationship endpoints drive — so if you mutate
 through it rather than owning the object-graph write yourself, those `403`s come for

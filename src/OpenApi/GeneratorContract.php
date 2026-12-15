@@ -494,7 +494,8 @@ final class GeneratorContract
      * The contract that introduced clear-only linkage: a to-one that refuses replacement
      * but may still be cleared is listed in its type's update request with its `data`
      * narrowed to the `null` type beside the relationship object in an `allOf`, and in the
-     * atomic `update` resource with `data` of the `null` type. A generator that reads a
+     * atomic `update` resource with `data` of the `null` type, and it keeps its `PATCH`
+     * relationship operation with a body narrowed the same way. A generator that reads a
      * write narrowing only as a refusal of `null` offers an identifier the server refuses.
      * A document carries it only when some to-one is clear-only on update.
      */
