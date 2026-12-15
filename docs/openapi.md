@@ -131,6 +131,28 @@ Schema bundle served at `/schemas.json` — and keys it from `forServer()`, so t
 artifacts describe one agreed type set. `relatedOnly()` is the diagnostic: read it to fail
 a build before the export runs.
 
+### Which schema components a document carries
+
+A document carries a schema component only when something reaches it. The projector builds
+the document, then drops every schema that nothing references, starting from everything
+outside `components.schemas` and following `$ref`s, discriminator `mapping` values and any
+component a vendor extension names by pointer or by name. A type with no collection
+endpoint has no `<Type>Collection`, a type no relation links to has no
+`<Type>ResourceIdentifier`, and a type that serves no endpoint has neither envelope.
+
+Two kinds of component stay whether or not anything references them, because a code
+generator finds them by name:
+
+- each registered type's `<Type>Resource`, with the attributes, links and relationship
+  components it references, so the document and the JSON Schema bundle describe the same
+  types;
+- `ErrorDocument`, which lists every error shape the server documents, including a code no
+  operation offers.
+
+The pass runs at the end of the projection. A decorator that adds a `$ref` afterwards must
+add the component it points at too, unless an operation of the generated document already
+references it.
+
 ### What the schemas capture
 
 The projection is faithful to the **runtime** the server actually serves, not a rough

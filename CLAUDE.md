@@ -419,6 +419,11 @@ comment: the number is a compatibility check for the code generators, not a chan
 
 Settled rules a change here must not quietly reopen. Each has an ADR:
 
+- The projection ends by dropping every schema component nothing reaches
+  (`UnreferencedSchemas`). Each registered type's `<Type>Resource` and `ErrorDocument` are
+  kept as roots because generators find them by name; never add an unreferenced component
+  without rooting it there, and never drop those two roots without the generators changing
+  first ([ADR 0198](docs/adr/0198-a-document-drops-the-schema-components-nothing-reaches.md)).
 - An exposed **related** endpoint pointing at an unregistered type is refused
   (`RelatedTypeNotRegistered`, thrown from `project()` before any component is built). Do
   not restore the synthesized permissive `<Type>Resource`
