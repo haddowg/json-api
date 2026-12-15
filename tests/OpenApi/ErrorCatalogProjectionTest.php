@@ -446,6 +446,16 @@ final class ErrorCatalogProjectionTest extends TestCase
     }
 
     #[Test]
+    public function theMemberMoveCodeAppearsOnlyWhenARelationCanRefuseAMove(): void
+    {
+        $this->assertGatedBy(
+            ErrorFeature::MemberMoveRefusal,
+            $this->fullServer(),
+            $this->fullServer(memberMoves: false),
+        );
+    }
+
+    #[Test]
     public function theRelationshipWriteCodeAppearsOnlyWhenTheServerRejectsReadOnlyRelationships(): void
     {
         $this->assertGatedBy(
@@ -610,8 +620,8 @@ final class ErrorCatalogProjectionTest extends TestCase
     /**
      * A server reaching every feature gate: the atomic extension, a pagination menu with
      * a cursor arm, the Countable profile, client-generated ids, a full write surface,
-     * read-only attribute and relationship rejection, an operation that needs an OAuth
-     * scope and a rendered method-not-allowed.
+     * read-only attribute and relationship rejection, a relation that can refuse a member
+     * move, an operation that needs an OAuth scope and a rendered method-not-allowed.
      *
      * @param list<string>|null $profiles
      */
@@ -624,6 +634,7 @@ final class ErrorCatalogProjectionTest extends TestCase
         bool $rendersMethodNotAllowed = true,
         bool $fixedMembership = true,
         bool $rejectsReadOnlyRelationships = true,
+        bool $memberMoves = true,
     ): ServerMetadataInterface {
         $type = FakeTypeMetadata::resource(
             type: 'books',
@@ -638,7 +649,7 @@ final class ErrorCatalogProjectionTest extends TestCase
                 BelongsTo::make('publisher', 'people')->readOnly(static fn(JsonApiRequestInterface $request): bool => true)->build(),
             ],
             relations: [
-                new FakeRelationMetadata('authors', ['people'], true, relatedEndpoint: false, countable: true, fixesMembership: $fixedMembership),
+                new FakeRelationMetadata('authors', ['people'], true, relatedEndpoint: false, countable: true, fixesMembership: $fixedMembership, canRefuseMemberMove: $memberMoves),
                 new FakeRelationMetadata('publisher', ['people'], false),
             ],
             allowsClientId: $clientIds,

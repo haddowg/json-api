@@ -10,6 +10,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresFixedMembership;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresIdentifiedMembers;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresIdentifierMeta;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkageResolution;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresMemberMoveRefusal;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresPolymorphicRelation;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresQueriedMembers;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding;
@@ -770,6 +771,32 @@ final class RelationFacts
     public static function fixesMembership(RelationMetadataInterface $relation): bool
     {
         return $relation instanceof DeclaresFixedMembership && $relation->fixesMembership();
+    }
+
+    /**
+     * Whether a write through the relation can be refused for moving a member
+     * ({@see DeclaresMemberMoveRefusal}); `false` when the metadata does not say, since
+     * only a data layer that tracks each member's one parent raises it.
+     */
+    public static function canRefuseMemberMove(RelationMetadataInterface $relation): bool
+    {
+        return $relation instanceof DeclaresMemberMoveRefusal && $relation->canRefuseMemberMove();
+    }
+
+    /**
+     * Whether some relation of some type on `$server` {@see canRefuseMemberMove()}.
+     */
+    public static function anyCanRefuseMemberMove(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            foreach ($type->relations() as $relation) {
+                if (self::canRefuseMemberMove($relation)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

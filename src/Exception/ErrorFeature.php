@@ -45,6 +45,13 @@ enum ErrorFeature: string
     case FixedMembership = 'fixed-membership';
 
     /**
+     * At least one relation says a write through it can be refused for moving a member
+     * whose own relationship to its parent cannot be replaced
+     * ({@see \haddowg\JsonApi\OpenApi\Metadata\DeclaresMemberMoveRefusal}).
+     */
+    case MemberMoveRefusal = 'member-move-refusal';
+
+    /**
      * The Countable profile is registered, so `?withCount` is honoured and can name an
      * uncountable relationship.
      */

@@ -87,6 +87,7 @@ final class ErrorCoverage
     private const ADDITION = 'addition';
     private const REMOVAL = 'removal';
     private const FIXED_MEMBERSHIP = 'fixed-membership';
+    private const MEMBER_MOVE = 'member-move';
     private const RESOURCE = 'resource';
     private const RELATIONSHIP = 'relationship';
     private const INCLUDE = 'include';
@@ -159,6 +160,7 @@ final class ErrorCoverage
         Exception\AdditionProhibited::class => self::ADDITION,
         Exception\RemovalProhibited::class => self::REMOVAL,
         Exception\MembershipChangeProhibited::class => self::FIXED_MEMBERSHIP,
+        Exception\MemberMoveProhibited::class => self::MEMBER_MOVE,
 
         Exception\ResourceNotFound::class => self::RESOURCE,
         Exception\RelationshipNotExists::class => self::RELATIONSHIP,
@@ -351,6 +353,7 @@ final class ErrorCoverage
                 self::batchReaches(static fn(Metadata\RelationMetadataInterface $relation): bool => $relation->isToMany() && !$relation->allowsAdd()),
             ],
             self::FIXED_MEMBERSHIP => [static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::guardsMembership($type, $operation), $inherit],
+            self::MEMBER_MOVE => [static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::movesMembers($type, $operation), $inherit],
             self::RESOURCE => [
                 static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => match ($operation->key->kind) {
                     OperationKind::FetchCollection => false,
@@ -967,6 +970,31 @@ final class ErrorCoverage
         }
         foreach ($type->relations() as $relation) {
             if (RelationFacts::fixesMembership($relation)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the operation can name a member under a new parent through a relation that
+     * can refuse the move ({@see RelationFacts::canRefuseMemberMove()}): an addition to or
+     * a replacement of that relation, or a create or update of a type whose body may set
+     * one. A removal never moves a member.
+     */
+    private static function movesMembers(TypeMetadataInterface $type, EnumeratedOperation $operation): bool
+    {
+        $kind = $operation->key->kind;
+        if ($kind === OperationKind::AddRelationship || $kind === OperationKind::UpdateRelationship) {
+            return $operation->relation !== null && RelationFacts::canRefuseMemberMove($operation->relation);
+        }
+        if ($kind !== OperationKind::Create && $kind !== OperationKind::Update) {
+            return false;
+        }
+        foreach ($type->relations() as $relation) {
+            $settable = $kind === OperationKind::Create ? !RelationFacts::isReadOnlyOnCreate($type, $relation) : $relation->allowsReplace();
+            if ($settable && RelationFacts::canRefuseMemberMove($relation)) {
                 return true;
             }
         }

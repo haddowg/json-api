@@ -615,6 +615,48 @@ final class CodeErrorScopeProjectionTest extends TestCase
     }
 
     #[Test]
+    public function aMemberMoveIsOfferedWhereAWriteCanNameAMemberOfARelationThatRefusesMoves(): void
+    {
+        $document = $this->project($this->server(
+            articles: [
+                'relations' => [
+                    new FakeRelationMetadata('comments', ['comments'], true, canRefuseMemberMove: true),
+                    new FakeRelationMetadata('pinned', ['comments'], true),
+                ],
+                'actions' => [new FakeActionMetadata('import', ['POST'], inputMode: ActionInputMode::Document, inputType: 'articles')],
+            ],
+            atomic: true,
+        ));
+
+        $comments = '/articles/{id}/relationships/comments';
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, $comments, 'post'));
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, $comments, 'patch'));
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, $comments, 'delete'), 'a removal never moves a member');
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, $comments, 'get'));
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/articles', 'post'));
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/articles/{id}', 'patch'));
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/operations', 'post'), 'a batch entry runs the same writes');
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/articles/{id}/relationships/pinned', 'post'), 'the pinned relation declares nothing');
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/comments', 'post'), 'a comment has no relation');
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/articles/{id}/-actions/import', 'post'), 'an action runs no move gate');
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($document, '/articles/{id}', 'delete'));
+
+        $undeclared = $this->project($this->server(articles: ['relations' => [new FakeRelationMetadata('comments', ['comments'], true)]], atomic: true));
+        foreach ([[$comments, 'post'], ['/articles', 'post'], ['/articles/{id}', 'patch'], ['/operations', 'post']] as [$path, $method]) {
+            self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($undeclared, $path, $method), "{$method} {$path}: no relation says it can refuse a move");
+        }
+
+        // An update's body cannot set a relation that refuses replacement, and a create's cannot set one read-only on create.
+        $unsettable = $this->project($this->server(articles: [
+            'fields' => [Id::make()->example('1')->build(), HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnCreate()->build()],
+            'relations' => [new FakeRelationMetadata('comments', ['comments'], true, allowsReplace: false, canRefuseMemberMove: true)],
+        ]));
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($unsettable, '/articles/{id}', 'patch'));
+        self::assertNotContains('MEMBER_MOVE_PROHIBITED', $this->codes($unsettable, '/articles', 'post'));
+        self::assertContains('MEMBER_MOVE_PROHIBITED', $this->codes($unsettable, $comments, 'post'), 'an addition still can');
+    }
+
+    #[Test]
     public function anUndecodableIdNeedsAnEncodedId(): void
     {
         $document = $this->project($this->server(

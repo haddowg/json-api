@@ -717,6 +717,7 @@ raise is left out, such as `FILTER_VALUE_INVALID` on a server that declares no f
 | `ADDITION_PROHIBITED` | a relationship addition the relation does not always allow |
 | `REMOVAL_PROHIBITED` | a relationship removal, or the replacement of a to-one, which `null` clears, that the relation does not always allow or whose data layer can refuse, and the update of a type with such a to-one, where a to-one read-only on update, always or by a `readOnly(when:)` predicate alone, does not count |
 | `MEMBERSHIP_CHANGE_PROHIBITED` | the relationship replacement of a relation declared `cannotChangeMembership()`, and the update of its type |
+| `MEMBER_MOVE_PROHIBITED` | the relationship addition and replacement of a relation whose metadata says it can refuse a member move, the create of its type unless the relation is read-only on create, and the update of its type unless the relation refuses replacement |
 | the atomic and local-id codes | the atomic batch |
 
 The batch offers a code when it can perform a write that does, since a batch entry runs that
@@ -749,10 +750,12 @@ adapter knows, and it says so through an opt-in interface on its metadata:
 | `DeclaresHydratorCardinality` | a type with no field inventory | `RELATIONSHIP_TYPE_INAPPROPRIATE` on its writes |
 | `DeclaresDetachmentRefusal` | a relation | `FULL_REPLACEMENT_PROHIBITED` and `REMOVAL_PROHIBITED` from the data layer |
 | `DeclaresLinkageResolution` | a relation | `RESOURCE_NOT_FOUND` on a create |
+| `DeclaresMemberMoveRefusal` | a relation | `MEMBER_MOVE_PROHIBITED`, never offered when undeclared |
 
 Where neither tells, the code is offered, because a missing code hurts a client more than a
 spare one: metadata implementing none of these documents what it did before, except
-`INCLUSION_UNSUPPORTED`, which nothing raises unless a type declares it.
+`INCLUSION_UNSUPPORTED` and `MEMBER_MOVE_PROHIBITED`, which nothing raises unless a type or
+relation declares it.
 
 Each rule's codes form shapes of their own, so `Error400ParameterCursorMalformed` keeps
 its name when another collection starts paging by cursor, and never takes in a code of
