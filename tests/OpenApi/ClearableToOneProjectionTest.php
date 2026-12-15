@@ -86,6 +86,29 @@ final class ClearableToOneProjectionTest extends TestCase
     }
 
     #[Test]
+    public function theRelationshipEndpointRefusesNullForAToOneItMayNeverClear(): void
+    {
+        $document = $this->document();
+        $body = fn(string $relation): array => $this->arrAt($document, 'paths', "/articles/{id}/relationships/{$relation}", 'patch', 'requestBody', 'content', 'application/vnd.api+json', 'schema');
+
+        self::assertSame(['properties' => ['data' => ['type' => 'object']]], $this->arrAt($body('kept'), 'allOf', '1'));
+        self::assertArrayNotHasKey('allOf', $body('held'), 'a removal predicate keeps the null offer');
+        self::assertArrayNotHasKey('allOf', $body('author'));
+
+        $refs = \json_encode($this->arrAt($document, 'components', 'schemas', 'ArticlesKeptUpdateRelationship403'), \JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('Error403PointerRemovalProhibited', $refs, 'a body can still send the null the schema leaves out');
+    }
+
+    #[Test]
+    public function aToOneThatRefusesReplacementHasNoRelationshipReplacementEndpoint(): void
+    {
+        $paths = $this->arrAt($this->document(), 'paths');
+
+        self::assertArrayNotHasKey('patch', $this->arrAt($paths, '/articles/{id}/relationships/owner'));
+        self::assertArrayHasKey('get', $this->arrAt($paths, '/articles/{id}/relationships/owner'));
+    }
+
+    #[Test]
     public function theCreateRequestIsUnchanged(): void
     {
         $create = $this->arrAt($this->document(), 'components', 'schemas', 'ArticlesCreateRequest', 'properties', 'data', 'properties', 'relationships', 'properties');
