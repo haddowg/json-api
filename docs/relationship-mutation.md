@@ -246,13 +246,38 @@ free. Note the scope: a relationship **embedded in a whole-resource write**
 replace/add/remove gate, only the [fixed membership](#fixed-membership) check, so re-gating an embedded full replacement is the framework adapter's job — the
 Symfony bundle enforces `cannotReplace()` on an embedded `PATCH`. See [hydrators](hydrators.md).
 
+### Where a refusal points
+
+`FullReplacementProhibited`, `AdditionProhibited`, `RemovalProhibited`,
+`MembershipChangeProhibited` and `RelationshipTypeInappropriate` point at the linkage
+they refuse, and where that is depends on the body:
+
+| Raised for | Built with | `source.pointer` |
+| --- | --- | --- |
+| linkage in a create or update body | `::inResource($name)`, or `new` | `/data/relationships/<name>` |
+| the body of the relationship's own endpoint | `::atRelationship($name)` | `/data` |
+| a relationship operation in an Atomic Operations batch | `::atRelationship($name)` | `/atomic:operations/<n>/data` |
+
+A relationship endpoint's body is `{"data": <linkage>}` with no `relationships` member, so
+the resource form would point at nothing there. `AbstractResource::hydrateRelationship()`
+raises the endpoint form and `hydrate()` the resource form. A handler that applies the
+gates itself picks the constructor for the path it is on. Each constructor keeps pointing
+at `/data/relationships/<name>`, and `RelationshipTypeInappropriate`'s two named
+constructors take the same three arguments its constructor does. The batch loop adds the
+operation's prefix to whichever pointer the exception carries.
+
+`assertMembershipUnchanged()` raises the resource form, since a relation cannot tell which
+body it is checking. At a relationship endpoint, catch it and throw
+`MembershipChangeProhibited::atRelationship()` with its `relationshipName`, as
+`AbstractResource` does.
+
 ### Fixed membership
 
 `cannotChangeMembership()` keeps a to-many's members as they are while still letting
 a client reorder them. A replacement must list exactly the current members. Order
 and repeats don't matter, a member is its `type` and `id`, and one sent with only a
-`lid` is new. Anything else is `MembershipChangeProhibited`, a `403` at
-`/data/relationships/<name>`:
+`lid` is new. Anything else is `MembershipChangeProhibited`, a `403` at the
+[linkage it refuses](#where-a-refusal-points):
 
 ```php
 HasMany::make('tracks', 'tracks')->cannotChangeMembership(),

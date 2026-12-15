@@ -144,13 +144,22 @@ trait UpdateHydratorTrait
         /** @var array<string, mixed>|null $data */
         $data = \is_array($resource) ? $resource : null;
 
-        return $this->doHydrateRelationship(
-            $domainObject,
-            $relationship,
-            $relationshipHydrator,
-            $relationshipData,
-            $data,
-        );
+        try {
+            return $this->doHydrateRelationship(
+                $domainObject,
+                $relationship,
+                $relationshipHydrator,
+                $relationshipData,
+                $data,
+            );
+        } catch (\haddowg\JsonApi\Exception\RelationshipTypeInappropriate $mismatch) {
+            // The shared check raises the resource-body form; here the linkage is the body.
+            throw \haddowg\JsonApi\Exception\RelationshipTypeInappropriate::atRelationship(
+                $mismatch->relationshipName,
+                $mismatch->currentRelationshipType,
+                $mismatch->expectedRelationshipType,
+            );
+        }
     }
 
     /**

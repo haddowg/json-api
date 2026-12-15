@@ -8,6 +8,11 @@ use haddowg\JsonApi\Schema\Error\ErrorSource;
 
 final class RelationshipTypeInappropriate extends AbstractJsonApiException implements DescribedErrorInterface
 {
+    use LocatesRelationshipLinkage;
+
+    /**
+     * Points at the relationship in a resource body, as {@see inResource()} does.
+     */
     public function __construct(
         public readonly string $relationshipName,
         public readonly string $currentRelationshipType,
@@ -18,6 +23,27 @@ final class RelationshipTypeInappropriate extends AbstractJsonApiException imple
             ($expectedRelationshipType !== '' ? "$expectedRelationshipType is" : 'it is not the one which is') . ' expected!',
             self::describe()->status,
         );
+    }
+
+    /**
+     * For linkage sent in a resource's `data.relationships`, on a create or an update:
+     * the error points at `/data/relationships/<name>`.
+     */
+    public static function inResource(string $relationshipName, string $currentRelationshipType, string $expectedRelationshipType): self
+    {
+        return new self($relationshipName, $currentRelationshipType, $expectedRelationshipType);
+    }
+
+    /**
+     * For linkage sent as the body of the relationship's own endpoint, or of a
+     * relationship operation in an Atomic Operations batch: the error points at `/data`.
+     */
+    public static function atRelationship(string $relationshipName, string $currentRelationshipType, string $expectedRelationshipType): self
+    {
+        $self = new self($relationshipName, $currentRelationshipType, $expectedRelationshipType);
+        $self->atRelationship = true;
+
+        return $self;
     }
 
     public static function describe(): ErrorDescriptor
@@ -39,7 +65,7 @@ final class RelationshipTypeInappropriate extends AbstractJsonApiException imple
         return [
             self::describe()->toError(
                 detail: $this->getMessage(),
-                source: ErrorSource::fromPointer("/data/relationships/$this->relationshipName"),
+                source: ErrorSource::fromPointer($this->linkagePointer($this->relationshipName)),
             ),
         ];
     }

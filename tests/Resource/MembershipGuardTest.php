@@ -74,7 +74,7 @@ final class MembershipGuardTest extends TestCase
             $error = $exception->getErrors()[0];
             self::assertSame(403, $exception->getStatusCode());
             self::assertSame('MEMBERSHIP_CHANGE_PROHIBITED', $error->code);
-            self::assertSame('/data/relationships/tags', $error->source?->pointer);
+            self::assertSame('/data', $error->source?->pointer);
         }
     }
 
@@ -119,6 +119,21 @@ final class MembershipGuardTest extends TestCase
         (new MembershipLockedResource())->hydrateRelationship('labels', $this->request('POST', [
             'data' => [['type' => 'tags', 'id' => '9']],
         ]), ['labels' => ['1']]);
+    }
+
+    #[Test]
+    public function aWholeResourceUpdateIsRefusedAtTheRelationshipInItsBody(): void
+    {
+        try {
+            (new MembershipLockedResource())->hydrate($this->request('PATCH', ['data' => [
+                'type' => 'locked',
+                'id' => '1',
+                'relationships' => ['tags' => ['data' => [['type' => 'tags', 'id' => '3']]]],
+            ]]), ['id' => '1', 'tags' => ['1', '2']]);
+            self::fail('Expected the membership change to be refused.');
+        } catch (MembershipChangeProhibited $exception) {
+            self::assertSame('/data/relationships/tags', $exception->getErrors()[0]->source?->pointer);
+        }
     }
 
     #[Test]

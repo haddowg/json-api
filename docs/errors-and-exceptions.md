@@ -651,11 +651,11 @@ off the descriptor with `FilterParamUnrecognized::describe()->description`.
 | Exception | Status | Error code | Source | Thrown when |
 |---|---|---|---|---|
 | `RelationshipNotExists` | 404 | `RELATIONSHIP_NOT_EXISTS` | — | The requested relationship does not exist on the resource (or its endpoint is suppressed). |
-| `RelationshipTypeInappropriate` | 400 | `RELATIONSHIP_TYPE_INAPPROPRIATE` | pointer | A relationship's linkage has the wrong cardinality (e.g. a `POST`/`DELETE` against a to-one). |
-| `FullReplacementProhibited` | 403 | `FULL_REPLACEMENT_PROHIBITED` | pointer | A full replacement of a relationship that forbids it is attempted. |
-| `AdditionProhibited` | 403 | `ADDITION_PROHIBITED` | pointer | An addition to a relationship that forbids it is attempted. |
-| `RemovalProhibited` | 403 | `REMOVAL_PROHIBITED` | pointer | A removal from a relationship that forbids it is attempted. |
-| `MembershipChangeProhibited` | 403 | `MEMBERSHIP_CHANGE_PROHIBITED` | pointer | A replacement of a to-many whose members are fixed lists a different set of members. |
+| `RelationshipTypeInappropriate` | 400 | `RELATIONSHIP_TYPE_INAPPROPRIATE` | pointer ([the relationship or its linkage](relationship-mutation.md#where-a-refusal-points)) | A relationship's linkage has the wrong cardinality (e.g. a `POST`/`DELETE` against a to-one). |
+| `FullReplacementProhibited` | 403 | `FULL_REPLACEMENT_PROHIBITED` | pointer ([the relationship or its linkage](relationship-mutation.md#where-a-refusal-points)) | A full replacement of a relationship that forbids it is attempted. |
+| `AdditionProhibited` | 403 | `ADDITION_PROHIBITED` | pointer ([the relationship or its linkage](relationship-mutation.md#where-a-refusal-points)) | An addition to a relationship that forbids it is attempted. |
+| `RemovalProhibited` | 403 | `REMOVAL_PROHIBITED` | pointer ([the relationship or its linkage](relationship-mutation.md#where-a-refusal-points)) | A removal from a relationship that forbids it is attempted. |
+| `MembershipChangeProhibited` | 403 | `MEMBERSHIP_CHANGE_PROHIBITED` | pointer ([the relationship or its linkage](relationship-mutation.md#where-a-refusal-points)) | A replacement of a to-many whose members are fixed lists a different set of members. |
 | `MemberMoveProhibited` | 403 | `MEMBER_MOVE_PROHIBITED` | pointer (the member's identifier) | A write through a relationship would [move a member](relationship-mutation.md#moving-a-member-between-parents) whose own relationship to its parent cannot be replaced; one error per member. Raised by an adapter's data layer. |
 | `AttributeWriteProhibited` | 403 | `ATTRIBUTE_WRITE_PROHIBITED` | pointer (`/data/attributes/<name>`) | A write body sends a read-only or computed attribute on a server that [rejects them](server.md#rejecting-read-only-attributes); one error per attribute. |
 | `RelationshipWriteProhibited` | 403 | `RELATIONSHIP_WRITE_PROHIBITED` | pointer (`/data/relationships/<name>`) | A create or update body sends a read-only relationship on a server that [rejects them](server.md#rejecting-read-only-relationships); one error per relationship. |
