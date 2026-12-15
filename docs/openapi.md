@@ -156,9 +156,12 @@ a custom action mounted on it. A type that can only be deleted, or that serves o
 relationship endpoint, is named by no other component, and a generator reads the type and
 its relations from the resource object.
 
-So the `<Type>Resource` components are the types the server serves, not every type it
-registers. `ProjectedTypes` is the server-side answer for the registered set, and the JSON
-Schema bundle still has an entry for every registered type.
+So the `<Type>Resource` components are the types the server serves or renders, not every
+type it registers. `ProjectedTypes::forServer()` returns exactly that set, read off the
+projected document before any decorator, and `ProjectedTypes::registered()` the registered
+one. The JSON Schema bundle is keyed from `forServer()`, so a type with no `<Type>Resource`
+has no entry in `schemas.json` either. A decorator that keeps a generated resource object
+alive by referencing it does not add the type to the bundle, which has its own decorators.
 
 `ErrorDocument` always stays. It is the catalogue of every error the server can return,
 including a code no operation documents, and the code generators read it by name.

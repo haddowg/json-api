@@ -17,16 +17,16 @@ use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
  * happen to coincide. That is why this is public API rather than a private detail of the
  * projector.
  *
- * On a projectable server the answer is just the registered types, because a resource
- * object is a shape claim and only a registration carries the field inventory to back
- * one. {@see relatedOnly()} reports the types that break that rule — a related endpoint
- * aimed at something this server does not register — and a non-empty result means
+ * The answer is the registered types whose `<Type>Resource` the projected document keeps:
+ * a type something renders, or one with an operation of its own. A registered type with
+ * neither, such as one that is only an action's document input or one relations only link
+ * to, is left out, so it has no entry in the bundle either. {@see forServer()} reads the
+ * set off the projected document, before any decorator, so the two artifacts cannot drift.
+ *
+ * {@see relatedOnly()} reports the types that break the registration rule, a related
+ * endpoint aimed at something this server does not register, and a non-empty result means
  * {@see OpenApiProjector::project()} refuses with a
  * {@see RelatedTypeNotRegistered}. Read it to fail a build before the export runs.
- *
- * The document carries a `<Type>Resource` component for a type with an operation of its
- * own or one something renders. A registered type with neither, such as one that is only
- * an action's document input, is in this set and has no resource object in the document.
  *
  * A related type that is only ever a **linkage** target (no relation exposes its related
  * endpoint) is fine unregistered and deliberately absent from the set: the document gives
@@ -36,18 +36,36 @@ use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
  */
 final class ProjectedTypes
 {
+    /** @var \WeakMap<ServerMetadataInterface, list<string>>|null */
+    private static ?\WeakMap $described = null;
+
     /**
-     * Every type the server's projection describes with a resource object: the
-     * registered types in registration order, then anything {@see relatedOnly()} reports
-     * — which is empty for every server that projects, so in practice this is
-     * {@see registered()}. The concatenation stays so a caller reading it never has to
-     * know which of the two it is looking at.
+     * Every type the server's projection describes with a resource object, in
+     * registration order: the registered types whose `<Type>Resource` the projected
+     * document carries. Projects the document once per metadata object.
+     *
+     * On a server {@see relatedOnly()} reports types for, the projection refuses, so this
+     * is the registered types followed by those.
      *
      * @return list<string>
      */
     public static function forServer(ServerMetadataInterface $server): array
     {
-        return [...self::registered($server), ...self::relatedOnly($server)];
+        $relatedOnly = self::relatedOnly($server);
+        if ($relatedOnly !== []) {
+            return [...self::registered($server), ...$relatedOnly];
+        }
+
+        self::$described ??= new \WeakMap();
+        if (!isset(self::$described[$server])) {
+            $schemas = (new OpenApiProjector())->project($server)->components->schemas;
+            self::$described[$server] = \array_values(\array_filter(
+                self::registered($server),
+                static fn(string $type): bool => isset($schemas[ComponentNaming::base($type) . 'Resource']),
+            ));
+        }
+
+        return self::$described[$server];
     }
 
     /**
