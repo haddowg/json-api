@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.35.0](https://github.com/haddowg/json-api/compare/v2.34.0...v2.35.0) (2026-12-16)
+
+
+### Features
+
+* add MEMBER_MOVE_PROHIBITED for a member that may not change parent ([#516](https://github.com/haddowg/json-api/issues/516)) ([abae034](https://github.com/haddowg/json-api/commit/abae0347d80f2183e0e0f75b2ac031d8c8377791))
+* drop the schema components nothing references ([#518](https://github.com/haddowg/json-api/issues/518)) ([e6e6813](https://github.com/haddowg/json-api/commit/e6e681346bfc0593313957786c832f4d20110b5e))
+* let a server reject a read-only relationship in a write body ([#514](https://github.com/haddowg/json-api/issues/514)) ([41d8621](https://github.com/haddowg/json-api/commit/41d86215881a50cf4ba60da3cbafd93963c7a37a))
+
+
+### Bug Fixes
+
+* document the relationship guards on every update that can raise them ([#512](https://github.com/haddowg/json-api/issues/512)) ([a2d65c2](https://github.com/haddowg/json-api/commit/a2d65c238c57fa03edf97a35c735620e81bf2548))
+* offer a to-one an update may only clear with null linkage ([#515](https://github.com/haddowg/json-api/issues/515)) ([526cb7a](https://github.com/haddowg/json-api/commit/526cb7a0e376f05c31dc98e0d09d7a28cd89501b))
+* point a relationship refusal at the linkage in a relationship endpoint's body ([#517](https://github.com/haddowg/json-api/issues/517)) ([27165a1](https://github.com/haddowg/json-api/commit/27165a1bb5d4855ceee3bd300bb24eddd42d9f27))
+
 ## [2.34.0](https://github.com/haddowg/json-api/compare/v2.33.0...v2.34.0) (2026-12-14)
 
 
