@@ -405,6 +405,120 @@ final class CodeErrorScopeProjectionTest extends TestCase
     }
 
     #[Test]
+    public function anUpdateOffersTheGuardsOfEachRelationItsBodyCanWrite(): void
+    {
+        $refuse = static fn(mixed $model, JsonApiRequestInterface $request): bool => true;
+
+        // Each case: the relation, then whether an update offers the replacement and the removal code.
+        foreach ([
+            'a to-many that refuses replacement' => [HasMany::make('comments', 'comments')->cannotReplace(), true, false],
+            'a to-many that refuses replacement by predicate' => [HasMany::make('comments', 'comments')->cannotReplace($refuse), true, false],
+            'a to-many that refuses removals, which an update never sends' => [HasMany::make('comments', 'comments')->cannotRemove(), false, false],
+            'a to-one that refuses replacement' => [BelongsTo::make('author', 'comments')->cannotReplace(), true, false],
+            'a to-one that refuses removal' => [BelongsTo::make('author', 'comments')->cannotRemove(), false, true],
+            'a to-one that refuses removal by predicate' => [BelongsTo::make('author', 'comments')->cannotRemove($refuse), false, true],
+            'a to-many read-only on update, which is never gated' => [HasMany::make('comments', 'comments')->cannotReplace($refuse)->readOnlyOnUpdate(), false, false],
+            'a to-one read-only on update, which is never gated' => [BelongsTo::make('author', 'comments')->cannotRemove($refuse)->readOnlyOnUpdate(), false, false],
+            'a relation read-only on create only' => [HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnCreate(), true, false],
+            'a relation a predicate makes read-only on update for some callers' => [HasMany::make('comments', 'comments')->cannotReplace()->readOnlyOnUpdate(static fn(JsonApiRequestInterface $request): bool => true), true, false],
+            'a to-many only a predicate makes read-only, which is skipped or let through' => [HasMany::make('comments', 'comments')->readOnlyOnUpdate(static fn(JsonApiRequestInterface $request): bool => true), false, false],
+            'a to-one only a predicate makes read-only, which is skipped or let through' => [BelongsTo::make('author', 'comments')->readOnly(static fn(JsonApiRequestInterface $request): bool => true), false, false],
+        ] as $case => [$builder, $replacement, $removal]) {
+            $field = $builder->build();
+            $document = $this->project($this->server(
+                articles: [
+                    'fields' => [Id::make()->example('1')->build(), $field],
+                    'relations' => [new FakeRelationMetadata(
+                        $field->name(),
+                        ['comments'],
+                        $field->isToMany(),
+                        allowsReplace: $field->allowsReplace(),
+                        allowsAdd: $field->allowsAdd(),
+                        allowsRemove: $field->allowsRemove(),
+                        canRefuseDetachment: false,
+                    )],
+                ],
+                atomic: true,
+            ));
+
+            foreach ([['FULL_REPLACEMENT_PROHIBITED', $replacement], ['REMOVAL_PROHIBITED', $removal]] as [$code, $offered]) {
+                if ($offered) {
+                    self::assertContains($code, $this->codes($document, '/articles/{id}', 'patch'), "{$code}: {$case}");
+                    self::assertContains($code, $this->codes($document, '/operations', 'post'), "{$code} on the batch: {$case}");
+                } else {
+                    self::assertNotContains($code, $this->codes($document, '/articles/{id}', 'patch'), "{$code}: {$case}");
+                }
+                self::assertNotContains($code, $this->codes($document, '/articles', 'post'), "{$code}: a create is never gated, {$case}");
+                self::assertNotContains($code, $this->codes($document, '/comments/{id}', 'patch'), "{$code}: a comment has no relation, {$case}");
+            }
+        }
+    }
+
+    #[Test]
+    public function aReadOnlyPredicateStillGuardsTheRelationshipEndpoints(): void
+    {
+        $document = $this->project($this->server(articles: [
+            'fields' => [Id::make()->example('1')->build(), HasMany::make('comments', 'comments')->readOnlyOnUpdate(static fn(JsonApiRequestInterface $request): bool => true)->build()],
+            'relations' => [new FakeRelationMetadata('comments', ['comments'], true, canRefuseDetachment: false)],
+        ]));
+
+        $comments = '/articles/{id}/relationships/comments';
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($document, $comments, 'patch'));
+        self::assertContains('ADDITION_PROHIBITED', $this->codes($document, $comments, 'post'));
+        self::assertContains('REMOVAL_PROHIBITED', $this->codes($document, $comments, 'delete'));
+        self::assertNotContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($document, '/articles/{id}', 'patch'), 'an update skips the relation or writes it');
+    }
+
+    #[Test]
+    public function aRelationNoDefinitionDescribesIsReadAsOneAnUpdateCanWrite(): void
+    {
+        $document = $this->project($this->server(
+            articles: ['relations' => [
+                new FakeRelationMetadata('comments', ['comments'], true, allowsReplace: false, canRefuseDetachment: false),
+                new FakeRelationMetadata('author', ['comments'], false, allowsRemove: false, canRefuseDetachment: false),
+            ]],
+        ));
+
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($document, '/articles/{id}', 'patch'));
+        self::assertContains('REMOVAL_PROHIBITED', $this->codes($document, '/articles/{id}', 'patch'));
+    }
+
+    #[Test]
+    public function theBatchOffersAGuardOnlyWhereSomeTypeItWritesHasAGuardedRelation(): void
+    {
+        $free = [
+            'fields' => [Id::make()->example('1')->build(), HasMany::make('comments', 'comments')->build(), BelongsTo::make('author', 'comments')->build()],
+            'relations' => [
+                new FakeRelationMetadata('comments', ['comments'], true, canRefuseDetachment: false),
+                new FakeRelationMetadata('author', ['comments'], false, canRefuseDetachment: false),
+            ],
+        ];
+        $plain = $this->project($this->server(articles: $free, atomic: true));
+        foreach (['FULL_REPLACEMENT_PROHIBITED', 'REMOVAL_PROHIBITED', 'ADDITION_PROHIBITED'] as $code) {
+            self::assertNotContains($code, $this->codes($plain, '/operations', 'post'), "{$code}: nothing refuses it");
+        }
+
+        // A relation refusing a mutation outright has no endpoint for it, yet a batch entry can still ask.
+        $refusing = [
+            'fields' => [Id::make()->example('1')->build(), HasMany::make('comments', 'comments')->cannotRemove()->build(), BelongsTo::make('author', 'comments')->readOnlyOnUpdate()->build()],
+            'relations' => [
+                new FakeRelationMetadata('comments', ['comments'], true, allowsRemove: false, canRefuseDetachment: false),
+                new FakeRelationMetadata('author', ['comments'], false, allowsReplace: false, allowsRemove: false, canRefuseDetachment: false),
+            ],
+        ];
+        $guarded = $this->project($this->server(articles: $refusing, atomic: true));
+        self::assertContains('REMOVAL_PROHIBITED', $this->codes($guarded, '/operations', 'post'));
+        self::assertContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($guarded, '/operations', 'post'), 'a batch entry can replace the read-only author');
+        self::assertNotContains('REMOVAL_PROHIBITED', $this->codes($guarded, '/articles/{id}', 'patch'), 'an update never removes from a to-many and skips the read-only author');
+        self::assertNotContains('FULL_REPLACEMENT_PROHIBITED', $this->codes($guarded, '/articles/{id}', 'patch'));
+
+        $unwritten = $this->project($this->server(articles: $refusing, server: ['atomicOperations' => new ListedAtomicOperationsMetadata(['comments'])]));
+        foreach (['FULL_REPLACEMENT_PROHIBITED', 'REMOVAL_PROHIBITED'] as $code) {
+            self::assertNotContains($code, $this->codes($unwritten, '/operations', 'post'), "{$code}: the batch may not write articles");
+        }
+    }
+
+    #[Test]
     public function anUndecodableIdNeedsAnEncodedId(): void
     {
         $document = $this->project($this->server(
