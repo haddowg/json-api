@@ -154,8 +154,12 @@ final class GeneratorContract
      * `relationships.required`, giving a required to-many's write linkage `minItems: 1` and
      * refusing `null` for a required to-one's in each write where the relation is required,
      * the relationship object then narrowed beside its reference in an `allOf`.
+     * Contract 54 did again, dropping every schema component nothing in the document
+     * references, so a type no operation, relation or union renders has no
+     * `<Type>Resource`, and a generator that finds the types by scanning for those
+     * components misses it.
      */
-    public const BASELINE = 53;
+    public const BASELINE = 54;
 
     /**
      * The contract that introduced raw action responses: media types other than JSON:API
@@ -497,7 +501,8 @@ final class GeneratorContract
      * atomic `update` resource with `data` of the `null` type, and it keeps its `PATCH`
      * relationship operation with a body narrowed the same way. A generator that reads a
      * write narrowing only as a refusal of `null` offers an identifier the server refuses.
-     * A document carries it only when some to-one is clear-only on update.
+     * The baseline is this contract too, so a document carries it with or without such a
+     * to-one.
      */
     public const CLEAR_ONLY_LINKAGE = 54;
 

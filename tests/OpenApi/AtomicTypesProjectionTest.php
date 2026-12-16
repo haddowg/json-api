@@ -188,7 +188,8 @@ final class AtomicTypesProjectionTest extends TestCase
         self::assertFalse(self::validates($document->toJson(), ['op' => 'remove', 'ref' => ['type' => 'tags', 'id' => '1']], 'AtomicOperation'));
         // The path stays, since a client can still send a batch and be refused.
         self::assertArrayHasKey('/operations', self::arr($document->toArray(), 'paths'));
-        self::assertArrayHasKey('AtomicIdentifier', $schemas);
+        // No kind is left to take linkage, so nothing references the identifier union.
+        self::assertArrayNotHasKey('AtomicIdentifier', $schemas);
     }
 
     #[Test]

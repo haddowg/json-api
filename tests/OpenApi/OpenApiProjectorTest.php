@@ -105,7 +105,7 @@ final class OpenApiProjectorTest extends TestCase
         return new FakeServerMetadata(
             title: 'Music API',
             version: '1.2.0',
-            types: [$articles, $people, $tags, FakeTypeMetadata::standalone('healthcheck')],
+            types: [$articles, $people, $tags, FakeTypeMetadata::standalone('healthcheck', operations: [OperationType::FetchOne])],
             description: 'A JSON:API surface.',
             contact: new Contact('Greg', 'https://example.com', 'g@example.com'),
             license: new License('MIT', identifier: 'MIT'),

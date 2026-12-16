@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\OpenApi;
 
+use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
+use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\OpenApi\ProjectedTypes;
 use haddowg\JsonApi\OpenApi\RelatedTypeNotRegistered;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Str;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\ContractWitnessServer;
+use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeActionMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeRelationMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeServerMetadata;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeTypeMetadata;
@@ -169,7 +174,7 @@ final class ProjectedTypesTest extends TestCase
     #[Test]
     public function itReportsAFieldlessRegisteredType(): void
     {
-        $charts = FakeTypeMetadata::standalone('charts');
+        $charts = FakeTypeMetadata::standalone('charts', operations: [OperationType::FetchOne]);
         $server = new FakeServerMetadata(title: 'API', version: '1.0.0', types: [$charts]);
 
         self::assertSame(['charts'], ProjectedTypes::forServer($server));
@@ -224,6 +229,46 @@ final class ProjectedTypesTest extends TestCase
         $reported = ProjectedTypes::forServer($server);
         \sort($reported);
         self::assertSame($this->resourceObjectTypes($server), $reported);
+    }
+
+    /**
+     * The set is the types the document keeps a resource object for, so the JSON Schema
+     * bundle keyed from it has no entry for a type nothing renders or serves.
+     */
+    #[Test]
+    public function itLeavesOutARegisteredTypeTheDocumentHasNoResourceObjectFor(): void
+    {
+        $fields = static fn(): array => [Id::make()->build(), Str::make('title')->build()];
+        $server = new FakeServerMetadata(title: 'API', version: '1.0.0', types: [
+            FakeTypeMetadata::resource(
+                type: 'albums',
+                fields: $fields(),
+                relations: [new FakeRelationMetadata('label', ['labels'], false, includable: false, relatedEndpoint: false)],
+                actions: [new FakeActionMetadata('reissue', ['POST'], ActionScope::Resource, ActionInputMode::Document, inputType: 'reissues')],
+            ),
+            // Only an action's document input.
+            FakeTypeMetadata::resource(type: 'reissues', fields: $fields(), operations: []),
+            // Only linked to.
+            FakeTypeMetadata::resource(type: 'labels', fields: $fields(), operations: []),
+            // Never rendered, but it has an operation of its own.
+            FakeTypeMetadata::resource(type: 'sessions', fields: $fields(), operations: [OperationType::Delete]),
+            // Nothing reaches it at all.
+            FakeTypeMetadata::resource(type: 'drafts', fields: $fields(), operations: []),
+        ]);
+
+        self::assertSame(['albums', 'reissues', 'labels', 'sessions', 'drafts'], ProjectedTypes::registered($server));
+        self::assertSame(['albums', 'sessions'], ProjectedTypes::forServer($server));
+        self::assertSame(['albums', 'sessions'], $this->resourceObjectTypes($server));
+    }
+
+    #[Test]
+    public function theContractWitnessLeavesOutItsInputOnlyType(): void
+    {
+        $server = ContractWitnessServer::build();
+
+        self::assertContains('takedowns', ProjectedTypes::registered($server));
+        self::assertNotContains('takedowns', ProjectedTypes::forServer($server));
+        self::assertEqualsCanonicalizing($this->resourceObjectTypes($server), ProjectedTypes::forServer($server));
     }
 
     /**

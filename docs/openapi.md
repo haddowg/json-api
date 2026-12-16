@@ -131,6 +131,64 @@ Schema bundle served at `/schemas.json` — and keys it from `forServer()`, so t
 artifacts describe one agreed type set. `relatedOnly()` is the diagnostic: read it to fail
 a build before the export runs.
 
+### Which schema components a document carries
+
+A document carries a schema component only when something reaches it. The projector builds
+the document, then drops every schema that nothing references, starting from everything
+outside `components.schemas` and following `$ref`s, discriminator `mapping` values and any
+component a vendor extension names by pointer or by name.
+
+So a type's components follow what the server does with it:
+
+- a type with no collection endpoint has no `<Type>Collection`;
+- a type no relation links to has no `<Type>ResourceIdentifier`;
+- a type with no operation of its own that nothing renders has no `<Type>Resource`, and so
+  no `<Type>Attributes` or `<Type>ResourceLinks`. A type that is only an action's document
+  input keeps its `<Type>CreateRequest` and `<Type>CreateAttributes`, and a type relations
+  only link to keeps its `<Type>ResourceIdentifier`;
+- a registered type with no operation, no action and no relation pointing at it has no
+  component at all.
+
+A type with an operation of its own always keeps its `<Type>Resource`, with the attributes,
+links and relationship objects it references, even when no response renders it. An
+operation of its own is any CRUD, relationship or related operation on the type's paths, or
+a custom action mounted on it. A type that can only be deleted, or that serves only a
+relationship endpoint, is named by no other component, and a generator reads the type and
+its relations from the resource object.
+
+So the `<Type>Resource` components are the types the server serves or renders, not every
+type it registers. `ProjectedTypes::forServer()` returns exactly that set, read off the
+projected document before any decorator, and `ProjectedTypes::registered()` the registered
+one. The JSON Schema bundle is keyed from `forServer()`, so a type with no `<Type>Resource`
+has no entry in `schemas.json` either. A decorator that keeps a generated resource object
+alive by referencing it does not add the type to the bundle, which has its own decorators.
+
+`ErrorDocument` always stays. It is the catalogue of every error the server can return,
+including a code no operation documents, and the code generators read it by name.
+
+`project()` and `projectWithDiagnostics()` return the pruned document. To change the
+document before it is final, project it unpruned, decorate it, then prune:
+
+```php
+$unpruned = $projector->projectUnpruned($server);
+
+$document = $unpruned->document;
+foreach ($decorators as $decorator) {
+    $document = $decorator->decorate($document);
+}
+
+$projection = $unpruned->prune($document);   // a Projection: the document and its diagnostics
+```
+
+The pass then runs over the decorated document, so a `$ref` a decorator adds to a generated
+schema keeps that schema and everything it references. Only generated schemas are dropped:
+one a decorator adds under a name of its own stays, referenced or not, with whatever it
+references. A generated schema a decorator replaces under the same name is still dropped
+when nothing references it. `$unpruned->roots` lists the
+components kept by name, and `UnreferencedSchemas::prune($document, $roots)` is the pass
+itself. Running it twice changes nothing. An adapter that applies build-time decorators
+prunes after them this way.
+
 ### What the schemas capture
 
 The projection is faithful to the **runtime** the server actually serves, not a rough
@@ -2595,7 +2653,9 @@ class is passed in the second argument, `allowedClasses`. It's a `LogicException
 remaining operation uses, and components the undecorated paths reached that nothing
 reaches now, following `$ref`s and discriminator mappings. A component the undecorated
 document never referenced, or one a decorator added, is kept along with everything it
-references. Security schemes are never pruned. A relationship whose related type lost
+references. The stored document was already pruned when it was built, so a serve-time
+decorator that references a generated schema no operation uses adds that schema itself.
+Security schemes are never pruned. A relationship whose related type lost
 its endpoints keeps its schema, since the parent still renders that linkage.
 
 `EntityTag` builds the `ETag`:
