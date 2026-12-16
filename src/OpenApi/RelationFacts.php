@@ -96,6 +96,59 @@ final class RelationFacts
     }
 
     /**
+     * Whether an update's body may clear the relation but not re-point it: a to-one that
+     * refuses replacement, still allows removal, and takes `null` on update. An update
+     * gates a to-one sent as `null` as a removal, so `cannotReplace()` does not refuse it.
+     */
+    public static function isClearOnlyOnUpdate(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return !$relation->isToMany()
+            && !$relation->allowsReplace()
+            && $relation->allowsRemove()
+            && !self::isReadOnlyOnUpdate($type, $relation)
+            && !self::refusesNull($type, $relation, false);
+    }
+
+    /**
+     * Whether some to-one of a type on `$server` exposing updates {@see isClearOnlyOnUpdate()},
+     * which shapes its update request as {@see GeneratorContract::CLEAR_ONLY_LINKAGE} describes.
+     */
+    public static function anyClearOnlyOnUpdate(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            if (!\in_array(Metadata\OperationType::Update, $type->operations(), true)) {
+                continue;
+            }
+            foreach ($type->relations() as $relation) {
+                if (self::isClearOnlyOnUpdate($type, $relation)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether an update's body may re-point the relation but never clear it: a to-one
+     * that allows replacement and refuses removal outright. A removal refused only by a
+     * predicate still takes `null` from the callers the predicate lets through.
+     */
+    public static function refusesClearingOnUpdate(RelationMetadataInterface $relation): bool
+    {
+        return !$relation->isToMany() && $relation->allowsReplace() && !$relation->allowsRemove();
+    }
+
+    /**
+     * Whether an update's body may carry the relation's linkage: its replacement is
+     * permitted, or it {@see isClearOnlyOnUpdate()}.
+     */
+    public static function isSettableOnUpdate(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        return $relation->allowsReplace() || self::isClearOnlyOnUpdate($type, $relation);
+    }
+
+    /**
      * The relation's definition among the type's fields, or `null` when the type declares
      * no field of that name.
      */
@@ -520,11 +573,16 @@ final class RelationFacts
     /**
      * What a write in the context narrows the relation's shared linkage `data` to, beside
      * the relationship object it references: a to-many's {@see itemBounds()}, or `object`
-     * for a to-one that {@see refusesNull()}. Empty when the write takes the shared shape.
+     * for a to-one that {@see refusesNull()} or that an update may never clear
+     * ({@see refusesClearingOnUpdate()}), or `null` for one an update may only clear
+     * ({@see isClearOnlyOnUpdate()}). Empty when the write takes the shared shape.
      */
     public static function writeLinkageNarrowing(TypeMetadataInterface $type, RelationMetadataInterface $relation, bool $creating): Schema
     {
-        if (self::refusesNull($type, $relation, $creating)) {
+        if (!$creating && self::isClearOnlyOnUpdate($type, $relation)) {
+            return Schema::ofType('null');
+        }
+        if (self::refusesNull($type, $relation, $creating) || (!$creating && self::refusesClearingOnUpdate($relation))) {
             return Schema::ofType('object');
         }
 

@@ -67,7 +67,8 @@ use haddowg\JsonApi\Schema\Profile\RelationshipQueriesProfile;
  *   {@see RelationMetadataInterface::exposesRelationshipEndpoint()}) and mutation flags
  *   ({@see RelationMetadataInterface::allowsReplace()} / `allowsAdd` / `allowsRemove`):
  *   a related read on `…/{id}/{rel}` and the `GET`/`PATCH`/`POST`/`DELETE` linkage
- *   endpoints on `…/{id}/relationships/{rel}`.
+ *   endpoints on `…/{id}/relationships/{rel}`. A to-one that refuses replacement keeps
+ *   its `PATCH` while a `null` body can still clear it.
  * - **Custom actions** — per {@see ActionMetadataInterface}, mounted under the
  *   `-actions` segment (resource or collection scope), with input-mode-driven request
  *   bodies and per-action security.
@@ -1014,16 +1015,21 @@ final class OperationProjector
     ): Operation {
         $documentRef = $this->relationshipDocumentRef($type, $relation);
         $parent = self::singularNoun($type);
-        [$summary, $defaultDescription] = match ($kind) {
-            OperationKind::UpdateRelationship => [
+        [$summary, $defaultDescription] = match (true) {
+            // A to-one that refuses replacement takes only `null` here.
+            $kind === OperationKind::UpdateRelationship && RelationFacts::isClearOnlyOnUpdate($type, $relation) => [
+                'Clear the ' . $relation->name() . ' relationship of ' . $parent,
+                'Clears the `' . $relation->name() . '` relationship of ' . $parent . '. It accepts only `null` linkage, which removes the current linkage. The relationship cannot be set to another resource.',
+            ],
+            $kind === OperationKind::UpdateRelationship => [
                 'Replace the ' . $relation->name() . ' relationship of ' . $parent,
                 'Fully replaces the `' . $relation->name() . '` relationship of ' . $parent . ' with the supplied linkage.',
             ],
-            OperationKind::AddRelationship => [
+            $kind === OperationKind::AddRelationship => [
                 'Add to the ' . $relation->name() . ' relationship of ' . $parent,
                 'Adds the supplied members to the `' . $relation->name() . '` relationship of ' . $parent . '.',
             ],
-            OperationKind::RemoveRelationship => [
+            $kind === OperationKind::RemoveRelationship => [
                 'Remove from the ' . $relation->name() . ' relationship of ' . $parent,
                 'Removes the supplied members from the `' . $relation->name() . '` relationship of ' . $parent . '.',
             ],

@@ -564,7 +564,7 @@ final class OpenApiProjectorTest extends TestCase
                 relations: [
                     new FakeRelationMetadata('author', ['people'], false, relatedEndpoint: false),
                     // A locked to-one: settable on create (initial state) but never replaced.
-                    new FakeRelationMetadata('owner', ['people'], false, relatedEndpoint: false, allowsReplace: false),
+                    new FakeRelationMetadata('owner', ['people'], false, relatedEndpoint: false, allowsReplace: false, allowsRemove: false),
                 ],
             )],
         );
@@ -592,7 +592,7 @@ final class OpenApiProjectorTest extends TestCase
             types: [FakeTypeMetadata::resource(
                 type: 'articles',
                 fields: [Id::make()->build(), Str::make('title')->required()->build()],
-                relations: [new FakeRelationMetadata('owner', ['people'], false, relatedEndpoint: false, allowsReplace: false)],
+                relations: [new FakeRelationMetadata('owner', ['people'], false, relatedEndpoint: false, allowsReplace: false, allowsRemove: false)],
             )],
         );
         $schemas = $this->arrAt($this->projector()->project($server)->toArray(), 'components', 'schemas');

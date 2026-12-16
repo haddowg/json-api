@@ -276,7 +276,7 @@ final class OperationExampleProjector
                     TypedRequestMeta::relationshipContext($relation, $enumerated->key->kind),
                 ),
                 'responses' => [200 => TypedDocumentMeta::forRelationshipWrite($type, $enumerated->key->kind, $relation->name())->isEmpty()
-                    ? fn(): array => $builder->relationshipDocument($type, $relation, reading: false)
+                    ? fn(): array => $builder->relationshipDocument($type, $relation, reading: false, clearing: $enumerated->key->kind === OperationKind::UpdateRelationship)
                     : fn(): array => $builder->metaDocument(TypedDocumentMeta::forRelationshipWrite($type, $enumerated->key->kind, $relation->name()), $type->type())],
             ],
         };

@@ -191,7 +191,7 @@ final class ExampleDocumentBuilder
      *
      * @return array<string, mixed>
      */
-    public function relationshipDocument(TypeMetadataInterface $owner, RelationMetadataInterface $relation, bool $reading): array
+    public function relationshipDocument(TypeMetadataInterface $owner, RelationMetadataInterface $relation, bool $reading, bool $clearing = false): array
     {
         $id = $this->id($owner);
         $segment = RelationFacts::uriFieldName($relation);
@@ -200,8 +200,10 @@ final class ExampleDocumentBuilder
         $path = $this->path(PathTemplate::relationship($owner->uriType(), $segment, $singleton), $id);
 
         // A read of a relation declared to show empty shows it empty; a write's answer
-        // shows the linkage its request sent.
-        $empty = $reading && RelationFacts::exemplifiesEmpty($owner, $relation);
+        // shows the linkage its request sent, which is `null` where a replacement may
+        // only clear the relation.
+        $empty = ($reading && RelationFacts::exemplifiesEmpty($owner, $relation))
+            || (!$reading && $clearing && RelationFacts::isClearOnlyOnUpdate($owner, $relation));
         $linkage = $empty ? RelationFacts::emptyLinkage($relation) : $this->linkage($owner, $relation, RepresentationContext::Read);
         if ($linkage === false) {
             // The related type is not registered here, so only the relation can name an id.
@@ -248,6 +250,10 @@ final class ExampleDocumentBuilder
      */
     public function relationshipRequest(TypeMetadataInterface $owner, RelationMetadataInterface $relation, bool $replacing = false): array
     {
+        if ($replacing && RelationFacts::isClearOnlyOnUpdate($owner, $relation)) {
+            return ['data' => null];
+        }
+
         $linkage = $this->linkage($owner, $relation, RepresentationContext::Update);
         if ($linkage === false || ($replacing && !self::withinItemBounds($owner, $relation, $linkage, creating: false))) {
             // The related type is not registered here, so only the relation can name an id,
