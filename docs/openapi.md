@@ -698,6 +698,7 @@ raise is left out, such as `FILTER_VALUE_INVALID` on a server that declares no f
 | `RELATIONSHIP_TYPE_INAPPROPRIATE` | a relationship mutation, and a write of a type with no field inventory whose hydrator checks cardinality |
 | `ATTRIBUTE_VALUE_INVALID` | a create, an update, an action taking a document, and a mutation of a relation with pivot fields |
 | `ATTRIBUTE_WRITE_PROHIBITED` | a create, an update, and an action taking a document, of a type declaring an attribute that is read-only for that write, unconditionally or by a `readOnly(when:)` predicate |
+| `RELATIONSHIP_WRITE_PROHIBITED` | a create, an update, and an action taking a document, of a type declaring a relationship that is read-only for that write, unconditionally or by a `readOnly(when:)` predicate, and not hidden |
 | `RELATED_ATTRIBUTE_OWNER_MISSING` | the same, of a type with an attribute flattened `on()` a relation |
 | `RESOURCE_ID_MISSING` | an update |
 | `RESOURCE_ID_CONFLICT` | an update, but not inside the atomic batch |

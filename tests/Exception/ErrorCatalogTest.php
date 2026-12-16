@@ -44,6 +44,7 @@ use haddowg\JsonApi\Exception\RelatedAttributeOwnerMissing;
 use haddowg\JsonApi\Exception\RelationshipCountNotAllowed;
 use haddowg\JsonApi\Exception\RelationshipNotExists;
 use haddowg\JsonApi\Exception\RelationshipTypeInappropriate;
+use haddowg\JsonApi\Exception\RelationshipWriteProhibited;
 use haddowg\JsonApi\Exception\RemovalProhibited;
 use haddowg\JsonApi\Exception\RequestBodyInvalidJson;
 use haddowg\JsonApi\Exception\RequestBodyInvalidJsonApi;
@@ -232,6 +233,7 @@ final class ErrorCatalogTest extends TestCase
         yield 'QUERY_PARAM_UNRECOGNIZED' => [new QueryParamUnrecognized('colour')];
         yield 'RELATIONSHIP_COUNT_NOT_ALLOWED' => [new RelationshipCountNotAllowed(['author'])];
         yield 'RELATIONSHIP_NOT_EXISTS' => [new RelationshipNotExists('reviewers')];
+        yield 'RELATIONSHIP_WRITE_PROHIBITED' => [new RelationshipWriteProhibited(['author'])];
         yield 'REMOVAL_PROHIBITED' => [new RemovalProhibited('tags')];
         yield 'REQUEST_BODY_INVALID_JSON' => [new RequestBodyInvalidJson('Syntax error')];
         yield 'REQUEST_BODY_INVALID_JSON_API' => [new RequestBodyInvalidJsonApi([['message' => 'the data must match the type: object']])];

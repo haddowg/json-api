@@ -45,7 +45,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * the right one. It implements the {@see ServerInterface} render contract, so
  * the response value objects drop in as-is.
  */
-final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
 {
     private ResourceRegistry $resources;
 
@@ -162,6 +162,8 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     private ?\haddowg\JsonApi\Resource\StorageCastInterface $storageCast = null;
 
     private bool $rejectsReadOnlyAttributes = false;
+
+    private bool $rejectsReadOnlyRelationships = false;
 
     /**
      * @var list<string>
@@ -664,6 +666,27 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     public function rejectsReadOnlyAttributes(): bool
     {
         return $this->rejectsReadOnlyAttributes;
+    }
+
+    /**
+     * Rejects a create or update body that sends a relationship the client cannot write
+     * in that request (read-only, or read-only on this verb or by its predicate) with a
+     * `403 RELATIONSHIP_WRITE_PROHIBITED`, one error per relationship. Off by default,
+     * which ignores such relationships; the spec allows either.
+     */
+    public function withReadOnlyRelationshipsRejected(bool $reject = true): self
+    {
+        $self = clone $this;
+        $self->rejectsReadOnlyRelationships = $reject;
+        $self->resources = clone $this->resources;
+        $self->resources->setRejectsReadOnlyRelationships($reject);
+
+        return $self;
+    }
+
+    public function rejectsReadOnlyRelationships(): bool
+    {
+        return $this->rejectsReadOnlyRelationships;
     }
 
     /**

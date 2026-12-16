@@ -69,6 +69,14 @@ enum ErrorFeature: string
      */
     case ReadOnlyAttributeRejection = 'read-only-attribute-rejection';
 
+    /**
+     * The server rejects a read-only relationship sent in a create or update body instead
+     * of ignoring it, and exposes at least one write. Off unless the server metadata opts
+     * in through
+     * {@see \haddowg\JsonApi\OpenApi\Metadata\DeclaresReadOnlyRelationshipRejection}.
+     */
+    case ReadOnlyRelationshipRejection = 'read-only-relationship-rejection';
+
     /** The server's operations require OAuth scopes. */
     case OperationScopes = 'operation-scopes';
 

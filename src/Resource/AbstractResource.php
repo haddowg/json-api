@@ -14,6 +14,7 @@ use haddowg\JsonApi\Exception\FullReplacementProhibited;
 use haddowg\JsonApi\Exception\RelatedAttributeOwnerMissing;
 use haddowg\JsonApi\Exception\RelationshipNotExists;
 use haddowg\JsonApi\Exception\RelationshipTypeInappropriate;
+use haddowg\JsonApi\Exception\RelationshipWriteProhibited;
 use haddowg\JsonApi\Exception\RemovalProhibited;
 use haddowg\JsonApi\Exception\ResourceIdInvalid;
 use haddowg\JsonApi\Exception\ResourceIdMissing;
@@ -1065,6 +1066,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
      * @throws ResourceTypeMissing
      * @throws ResourceTypeUnacceptable
      * @throws AttributeWriteProhibited
+     * @throws RelationshipWriteProhibited
      * @throws AttributeMemberUnrecognized
      */
     protected function hydrateForCreate(JsonApiRequestInterface $request, mixed $domainObject): mixed
@@ -1079,6 +1081,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
 
         $this->rejectUndeclaredAttributeMembers($data);
         $this->rejectReadOnlyAttributes($data, $request, true);
+        $this->rejectReadOnlyRelationships($data, $request, true);
 
         $domainObject = $this->hydrateId($domainObject, $data);
         $domainObject = $this->hydrateAttributes($domainObject, $data, $request, true);
@@ -1102,6 +1105,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
      * @throws ResourceIdMissing
      * @throws ResourceIdInvalid
      * @throws AttributeWriteProhibited
+     * @throws RelationshipWriteProhibited
      * @throws AttributeMemberUnrecognized
      */
     protected function hydrateForUpdate(JsonApiRequestInterface $request, mixed $domainObject): mixed
@@ -1117,6 +1121,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
 
         $this->rejectUndeclaredAttributeMembers($data);
         $this->rejectReadOnlyAttributes($data, $request, false);
+        $this->rejectReadOnlyRelationships($data, $request, false);
 
         $domainObject = $this->hydrateAttributes($domainObject, $data, $request, false);
         $domainObject = $this->hydrateRelationships($domainObject, $request, false);
@@ -1229,6 +1234,42 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
 
         if ($prohibited !== []) {
             throw new AttributeWriteProhibited($prohibited);
+        }
+    }
+
+    /**
+     * Refuses a body that sends a relationship the client cannot write in this request,
+     * when the server opted in through its resolver
+     * ({@see RejectsReadOnlyRelationshipsInterface}). Runs before anything is hydrated, so
+     * a refused write leaves the domain object untouched, and names every offending
+     * relationship at once. A server that did not opt in ignores such relationships, as
+     * {@see hydrateRelationships()} always has.
+     *
+     * @param array<string, mixed> $data
+     *
+     * @throws RelationshipWriteProhibited
+     */
+    protected function rejectReadOnlyRelationships(array $data, JsonApiRequestInterface $request, bool $creating): void
+    {
+        $resolver = $this->serializerResolver;
+        if (!$resolver instanceof RejectsReadOnlyRelationshipsInterface || !$resolver->rejectsReadOnlyRelationships()) {
+            return;
+        }
+
+        $relationships = $data['relationships'] ?? null;
+        if (!\is_array($relationships)) {
+            return;
+        }
+
+        $prohibited = [];
+        foreach ($this->relationFields() as $relation) {
+            if (\array_key_exists($relation->name(), $relationships) && $relation->isReadOnlyFor($creating, $request)) {
+                $prohibited[] = $relation->name();
+            }
+        }
+
+        if ($prohibited !== []) {
+            throw new RelationshipWriteProhibited($prohibited);
         }
     }
 

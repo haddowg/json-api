@@ -85,6 +85,7 @@ and `withProfile` add to a registry. All of them return a new server.
 | `withRelationshipLoadState(?RelationshipLoadStateInterface)` | The [load-state predicate](#relationship-load-state) a lazy relation consults. |
 | `withLinkObjects(bool)` | Whether the links the server builds render as [link objects](links-and-meta.md#built-links-are-link-objects) (default `true`) or bare strings. |
 | `withReadOnlyAttributesRejected(bool)` | Whether a write body that sends an attribute the client cannot write is [rejected](#rejecting-read-only-attributes) with a `403` (default `false`, such attributes are ignored). |
+| `withReadOnlyRelationshipsRejected(bool)` | Whether a create or update body that sends a relationship the client cannot write is [rejected](#rejecting-read-only-relationships) with a `403` (default `false`, such relationships are ignored). |
 | `withDescribedByResolver(?DescribedByResolverInterface)` | The resolver that gives each built link, and each document, a [`describedby`](links-and-meta.md#describedby-the-openapi-operation-behind-a-link) into the served OpenAPI document (default `null`, none). |
 | `register(string $resource, ?string $serializer, ?string $hydrator)` | Registers a [Resource class](resources.md) for its declared `$type`, with optional serializer/hydrator [overrides](capability-composition.md). |
 | `registerSerializerHydrator(string $type, ?string $serializer, ?string $hydrator)` | Registers a [bare serializer + hydrator pair](capability-composition.md) under an explicit `$type`, no Resource. |
@@ -111,6 +112,7 @@ The matching accessors read the configuration back:
 | `rendersLinkObjects()` / `describedByResolver()` | The link form, and the `describedby` resolver or `null` (the `ConfiguresLinksInterface` contract a custom `ServerInterface` can implement too). |
 | `outputTimezone()` | The default output zone, or `null`. |
 | `rejectsReadOnlyAttributes()` | Whether read-only attributes in a write body are rejected. |
+| `rejectsReadOnlyRelationships()` | Whether read-only relationships in a create or update body are rejected. |
 | `serving()` | The registered [`serving` handlers](#serving-a-pre-operation-hook), in registration order. |
 
 `serializerFor()` / `hydratorFor()` are the resolution surface your handler uses.
@@ -533,13 +535,47 @@ $server = $server->withReadOnlyAttributesRejected();
 `AttributeWriteProhibited`, a `403 ATTRIBUTE_WRITE_PROHIBITED` carrying one error per
 offending attribute, each pointing at `/data/attributes/<name>`. Hidden attributes,
 undeclared ones and relationships are outside the check: the first two are ignored as
-before, and a read-only relation in a resource body is still dropped.
+before, and a read-only relation in a resource body is still dropped unless the server
+also [rejects read-only relationships](#rejecting-read-only-relationships).
 
 The check reads the setting off the resource's resolver through
 `RejectsReadOnlyAttributesInterface`, which the server and its registry implement. A
 resolver that decorates the server's should implement it and delegate. To catalogue the
 code in a generated document, have the server's OpenAPI metadata implement
 `OpenApi\Metadata\DeclaresReadOnlyAttributeRejection`; without it the document stays as
+it was.
+
+## Rejecting read-only relationships
+
+A create or update body can also name a relationship the client cannot write in that
+request: one declared `readOnly()`, or one read-only on that verb or by its
+`readOnly(when:)` predicate. Core drops such a relationship by default.
+`withReadOnlyRelationshipsRejected()` switches the server to rejecting it:
+
+```php
+$server = $server->withReadOnlyRelationshipsRejected();
+```
+
+`AbstractResource` then checks `data.relationships` before it hydrates anything and throws
+`RelationshipWriteProhibited`, a `403 RELATIONSHIP_WRITE_PROHIBITED` carrying one error per
+offending relationship, each pointing at `/data/relationships/<name>`. A hidden or
+undeclared relationship is ignored as before. The check covers a create and an update
+only. A relationship endpoint keeps answering a read-only relation with the `403` of the
+mutation it refuses, such as `FULL_REPLACEMENT_PROHIBITED`.
+
+The switch is separate from `withReadOnlyAttributesRejected()`, and a server can turn on
+either or both. With both on, a body that offends both ways answers with its attribute
+errors.
+
+On an update the check runs before the relation's replace and remove guards. A relation
+that is read-only for the request answers `RELATIONSHIP_WRITE_PROHIBITED`, and only a
+relation the request may write goes on to `cannotReplace()` or `cannotRemove()`.
+
+The check reads the setting off the resource's resolver through
+`RejectsReadOnlyRelationshipsInterface`, which the server and its registry implement. A
+resolver that decorates the server's should implement it and delegate. To catalogue the
+code in a generated document, have the server's OpenAPI metadata implement
+`OpenApi\Metadata\DeclaresReadOnlyRelationshipRejection`; without it the document stays as
 it was.
 
 ## Related-only types

@@ -657,6 +657,7 @@ off the descriptor with `FilterParamUnrecognized::describe()->description`.
 | `RemovalProhibited` | 403 | `REMOVAL_PROHIBITED` | pointer | A removal from a relationship that forbids it is attempted. |
 | `MembershipChangeProhibited` | 403 | `MEMBERSHIP_CHANGE_PROHIBITED` | pointer | A replacement of a to-many whose members are fixed lists a different set of members. |
 | `AttributeWriteProhibited` | 403 | `ATTRIBUTE_WRITE_PROHIBITED` | pointer (`/data/attributes/<name>`) | A write body sends a read-only or computed attribute on a server that [rejects them](server.md#rejecting-read-only-attributes); one error per attribute. |
+| `RelationshipWriteProhibited` | 403 | `RELATIONSHIP_WRITE_PROHIBITED` | pointer (`/data/relationships/<name>`) | A create or update body sends a read-only relationship on a server that [rejects them](server.md#rejecting-read-only-relationships); one error per relationship. |
 | `RelatedAttributeOwnerMissing` | 422 | `RELATED_ATTRIBUTE_OWNER_MISSING` | pointer (`/data/attributes/<name>`) | A write targets an attribute flattened `on()` a to-one relation whose related model is absent (require-exists — no auto-instantiate). |
 | `ResourceTypeUnacceptable` | 409 | `RESOURCE_TYPE_UNACCEPTABLE` | pointer | A resource `type` is not a string or is rejected by the hydrator. |
 

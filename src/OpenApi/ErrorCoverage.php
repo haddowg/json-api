@@ -68,6 +68,7 @@ final class ErrorCoverage
     private const CARDINALITY = 'cardinality';
     private const ATTRIBUTE_VALUE = 'attribute-value';
     private const READ_ONLY_ATTRIBUTE = 'read-only-attribute';
+    private const READ_ONLY_RELATIONSHIP = 'read-only-relationship';
     private const ACCESS = 'access';
     private const AUTHENTICATION = 'authentication';
     private const STRICT_FIELDSET = 'strict-fieldset';
@@ -144,6 +145,7 @@ final class ErrorCoverage
         Exception\RelationshipTypeInappropriate::class => self::CARDINALITY,
         Exception\AttributeValueInvalid::class => self::ATTRIBUTE_VALUE,
         Exception\AttributeWriteProhibited::class => self::READ_ONLY_ATTRIBUTE,
+        Exception\RelationshipWriteProhibited::class => self::READ_ONLY_RELATIONSHIP,
         Exception\RelatedAttributeOwnerMissing::class => self::RELATED_ATTRIBUTE,
         Exception\ResourceIdMissing::class => self::UPDATE_ID,
         Exception\ResourceIdConflict::class => self::ID_CONFLICT,
@@ -282,6 +284,13 @@ final class ErrorCoverage
             ],
             self::READ_ONLY_ATTRIBUTE => [
                 static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::writesReadOnlyAttribute(
+                    OperationFacts::hydratedType($type, $operation, $server),
+                    $operation->key->kind !== OperationKind::Update,
+                ),
+                $inherit,
+            ],
+            self::READ_ONLY_RELATIONSHIP => [
+                static fn(TypeMetadataInterface $type, EnumeratedOperation $operation): bool => self::writesReadOnlyRelationship(
                     OperationFacts::hydratedType($type, $operation, $server),
                     $operation->key->kind !== OperationKind::Update,
                 ),
@@ -551,6 +560,26 @@ final class ErrorCoverage
     {
         foreach ($hydrated?->fields() ?? [] as $field) {
             if ($field instanceof Id || $field instanceof RelationInterface) {
+                continue;
+            }
+            if ($field->isReadOnly($creating) || !$field instanceof ConditionalFieldInterface || $field->hasReadOnlyPredicate($creating)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a hydrated type declares a relationship that can be read-only for a write in
+     * this context: unconditionally, by a `readOnly(when:)` predicate, or by a relation
+     * that does not say ({@see ConditionalFieldInterface}). A hidden relationship is
+     * unknown to a write body, so it never is.
+     */
+    private static function writesReadOnlyRelationship(?TypeMetadataInterface $hydrated, bool $creating): bool
+    {
+        foreach ($hydrated?->fields() ?? [] as $field) {
+            if (!$field instanceof RelationInterface || $field->isHidden()) {
                 continue;
             }
             if ($field->isReadOnly($creating) || !$field instanceof ConditionalFieldInterface || $field->hasReadOnlyPredicate($creating)) {
