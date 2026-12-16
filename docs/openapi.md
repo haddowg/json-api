@@ -866,6 +866,14 @@ Each code's example is one `components.examples` entry, keyed by the code, which
 response offering the code references, so an operation's own response adds a reference per
 code rather than a copy.
 
+One example per code means one `source.pointer` per code. `FULL_REPLACEMENT_PROHIBITED`,
+`ADDITION_PROHIBITED`, `REMOVAL_PROHIBITED`, `MEMBERSHIP_CHANGE_PROHIBITED` and
+`RELATIONSHIP_TYPE_INAPPROPRIATE` show the pointer a create or update returns,
+`/data/relationships/<name>`. On a relationship operation and on the Atomic Operations
+endpoint the example's pointer is therefore not the one that operation returns. The table
+under [where a refusal points](relationship-mutation.md#where-a-refusal-points) lists the
+pointer each path returns.
+
 ### The shared error responses
 
 An operation does not describe its error bodies. Unless it raises a scoped code at that

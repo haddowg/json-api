@@ -1056,7 +1056,7 @@ class JsonApiRequest extends AbstractRequest implements JsonApiRequestInterface
         // `[]` — is a cardinality mismatch: the client sent to-many linkage to a
         // to-one relationship endpoint.
         if (\is_array($data) === false || \array_is_list($data)) {
-            throw new RelationshipTypeInappropriate($relationship, 'to-many', 'to-one');
+            throw RelationshipTypeInappropriate::atRelationship($relationship, 'to-many', 'to-one');
         }
 
         /** @var array<string, mixed> $data */
@@ -1081,7 +1081,7 @@ class JsonApiRequest extends AbstractRequest implements JsonApiRequestInterface
         // signal). A single object (or `null`) is a cardinality mismatch — the
         // client sent to-one linkage to a to-many relationship endpoint.
         if (\is_array($data) === false || ($data !== [] && \array_is_list($data) === false)) {
-            throw new RelationshipTypeInappropriate($relationship, 'to-one', 'to-many');
+            throw RelationshipTypeInappropriate::atRelationship($relationship, 'to-one', 'to-many');
         }
 
         $resourceIdentifiers = [];

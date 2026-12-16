@@ -887,7 +887,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
         // Add / remove are to-many operations: POST / DELETE to a to-one
         // relationship endpoint is a cardinality error.
         if ($mode !== Mode::Replace && $relation->isToMany() === false) {
-            throw new RelationshipTypeInappropriate($relationship, 'to-one', 'to-many');
+            throw RelationshipTypeInappropriate::atRelationship($relationship, 'to-one', 'to-many');
         }
 
         if ($relation->isToMany()) {
@@ -919,10 +919,10 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
 
         if ($linkage->isEmpty()) {
             if ($relation->allowsRemoveFor($request, $domainObject) === false) {
-                throw new RemovalProhibited($relationship);
+                throw RemovalProhibited::atRelationship($relationship);
             }
         } elseif ($relation->allowsReplaceFor($request, $domainObject) === false) {
-            throw new FullReplacementProhibited($relationship);
+            throw FullReplacementProhibited::atRelationship($relationship);
         }
 
         return $relation->hydrateRelationship($domainObject, $linkage);
@@ -950,20 +950,25 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
         Mode $mode,
     ): mixed {
         if ($mode === Mode::Replace && $relation->allowsReplaceFor($request, $domainObject) === false) {
-            throw new FullReplacementProhibited($relationship);
+            throw FullReplacementProhibited::atRelationship($relationship);
         }
 
         if ($mode === Mode::Add && $relation->allowsAddFor($request, $domainObject) === false) {
-            throw new AdditionProhibited($relationship);
+            throw AdditionProhibited::atRelationship($relationship);
         }
 
         if ($mode === Mode::Remove && $relation->allowsRemoveFor($request, $domainObject) === false) {
-            throw new RemovalProhibited($relationship);
+            throw RemovalProhibited::atRelationship($relationship);
         }
 
         $linkage = $request->getRelationshipDataToMany($relationship);
         if ($mode === Mode::Replace) {
-            $this->guardMembership($relation, $request, $domainObject, $linkage);
+            try {
+                $this->guardMembership($relation, $request, $domainObject, $linkage);
+            } catch (\haddowg\JsonApi\Exception\MembershipChangeProhibited $refused) {
+                // The relation raises the resource-body form; here the linkage is the body.
+                throw \haddowg\JsonApi\Exception\MembershipChangeProhibited::atRelationship($refused->relationshipName);
+            }
         }
 
         return $relation->applyToMany($domainObject, $linkage, $mode);

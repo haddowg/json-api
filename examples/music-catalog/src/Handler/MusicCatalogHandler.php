@@ -515,7 +515,7 @@ final class MusicCatalogHandler implements \haddowg\JsonApi\Operation\OperationH
         // Add / remove are to-many operations: a POST / DELETE to a to-one
         // relationship endpoint is a cardinality error (400).
         if ($mode !== Mode::Replace && $relation->isToMany() === false) {
-            throw new RelationshipTypeInappropriate($relationshipName, 'to-one', 'to-many');
+            throw RelationshipTypeInappropriate::atRelationship($relationshipName, 'to-one', 'to-many');
         }
 
         $linkage = $relation->isToMany()
@@ -557,29 +557,29 @@ final class MusicCatalogHandler implements \haddowg\JsonApi\Operation\OperationH
         if ($linkage instanceof ToOneRelationship) {
             if ($linkage->resourceIdentifier === null) {
                 if ($relation->allowsRemove() === false) {
-                    throw new RemovalProhibited($relationshipName);
+                    throw RemovalProhibited::atRelationship($relationshipName);
                 }
 
                 return;
             }
 
             if ($relation->allowsReplace() === false) {
-                throw new FullReplacementProhibited($relationshipName);
+                throw FullReplacementProhibited::atRelationship($relationshipName);
             }
 
             return;
         }
 
         if ($mode === Mode::Replace && $relation->allowsReplace() === false) {
-            throw new FullReplacementProhibited($relationshipName);
+            throw FullReplacementProhibited::atRelationship($relationshipName);
         }
 
         if ($mode === Mode::Add && $relation->allowsAdd() === false) {
-            throw new AdditionProhibited($relationshipName);
+            throw AdditionProhibited::atRelationship($relationshipName);
         }
 
         if ($mode === Mode::Remove && $relation->allowsRemove() === false) {
-            throw new RemovalProhibited($relationshipName);
+            throw RemovalProhibited::atRelationship($relationshipName);
         }
     }
 
