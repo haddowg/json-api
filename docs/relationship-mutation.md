@@ -283,6 +283,42 @@ pairs. A data layer that writes the association itself, outside
 `hydrateRelationship()` and `hydrateRelationships()`, calls
 `assertMembershipUnchanged()` with the members it holds before it writes.
 
+### Moving a member between parents
+
+On a relation where each member has one parent, such as comments stored with a foreign
+key to their article, naming a member of another parent in an addition or a replacement
+moves it. The member's own to-one back to its parent can be declared `cannotReplace()`,
+and that declaration holds on every path. A write through the parent's relation that
+would give such a member a new parent is refused with `MemberMoveProhibited`, a
+`403 MEMBER_MOVE_PROHIBITED`:
+
+```php
+// CommentResource::fields()
+BelongsTo::make('article', 'articles')->cannotReplace(),
+```
+
+With that declared, `POST /articles/2/relationships/comments` naming a comment of article
+`1` answers `403`, as the comment's own `PATCH` would. A `cannotReplace(when:)` predicate
+is asked about the request and the member. A member with no parent is refused too,
+because the member's own endpoint also refuses to set that to-one. A removal never moves
+a member, and a member the parent already holds is not a move.
+
+The exception carries one error per offending member, each pointing at the member's
+identifier in the body: `/data/relationships/<name>/data/<index>` in a create or update,
+built with `MemberMoveProhibited::inResource()`, and `/data/<index>` at the relationship
+endpoint, built with `MemberMoveProhibited::atRelationship()`. A to-one's linkage has no
+index. Both take the members keyed by their position in the linkage. Inside an Atomic
+Operations batch the pointer gains the operation's prefix like any other.
+
+Core never raises it, because only a data layer knows which parent holds a member. An
+adapter that tracks that raises it from its relationship addition and replacement, and
+from the relationships a create or update body sets. For the OpenAPI document its
+relation metadata implements `DeclaresMemberMoveRefusal`, whose `canRefuseMemberMove()`
+is true when the member type's to-one back to the parent refuses replacement outright or
+by predicate. Metadata that does not implement it never lists the code. An adapter applies
+the rule only where it can identify the member's own to-one back to its parent, and leaves
+other moves to its authorization check and move hook.
+
 ## Cardinality enforcement
 
 Two more rejections protect the shape of the request, both checked before any
