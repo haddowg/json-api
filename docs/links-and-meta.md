@@ -734,6 +734,9 @@ spec-recommended (SHOULD) and on by default:
   }
   ```
 
+  The [OpenAPI document](openapi.md#the-metadata-contract) follows it: the type's
+  `<Type>ResourceLinks` lists no `self` and its generated examples show none.
+
 - **Top-level document `self`** — every data/resource document (a single
   resource, a collection, a related or relationship document, a meta document —
   but not an error document) carries a top-level `links.self` = the URI that

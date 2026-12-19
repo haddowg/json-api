@@ -478,7 +478,7 @@ final class ExampleDocumentBuilder
     {
         $id ??= $this->id($type);
         $resource = ['type' => $type->type(), 'id' => $id];
-        // A related-only type with no declared links renders no `links` member at all.
+        // A type with no `self` and no declared links renders no `links` member at all.
         $links = $this->resourceLinks($type, $id);
         if ($links !== []) {
             $resource['links'] = $links;
@@ -568,7 +568,7 @@ final class ExampleDocumentBuilder
     {
         $uriType = $type->uriType();
         $singleton = OperationEnumerator::isSingleton($type);
-        $links = LinkSchemaProjector::isRelatedOnly($type)
+        $links = !LinkSchemaProjector::rendersSelfLink($type)
             ? []
             : ['self' => $this->links->renderedLink($this->path(PathTemplate::resource($uriType, $singleton), $id), OperationReference::fetchOne($uriType, $singleton))];
 

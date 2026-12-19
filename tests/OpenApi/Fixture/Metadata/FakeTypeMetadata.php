@@ -17,6 +17,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresInclusionUnsupported;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresOperationExamples;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelatedOnly;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresResourceLinks;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresSelfLink;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresSingleton;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresSortExample;
 use haddowg\JsonApi\OpenApi\Metadata\OperationExample;
@@ -40,7 +41,7 @@ use haddowg\JsonApi\Resource\Sort\SortInterface;
  * contract must tolerate: a {@see resource()} with a field inventory, and a
  * {@see standalone()} serializer-only type with none.
  */
-final class FakeTypeMetadata implements TypeMetadataInterface, DeclaresDefaultSort, DeclaresSortExample, DeclaresDeprecation, DeclaresOperationExamples, DeclaresAlwaysCounted, DeclaresResourceLinks, DeclaresActionLinks, DeclaresRelatedOnly, DeclaresSingleton, DeclaresDocumentMeta, DeclaresIncludeSafeguards, DeclaresInclusionUnsupported, DeclaresClientIdCollisions, DeclaresHydratorCardinality, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRequestDocumentMeta, \haddowg\JsonApi\OpenApi\Metadata\DeclaresResourceMeta
+final class FakeTypeMetadata implements TypeMetadataInterface, DeclaresDefaultSort, DeclaresSortExample, DeclaresDeprecation, DeclaresOperationExamples, DeclaresAlwaysCounted, DeclaresResourceLinks, DeclaresActionLinks, DeclaresRelatedOnly, DeclaresSelfLink, DeclaresSingleton, DeclaresDocumentMeta, DeclaresIncludeSafeguards, DeclaresInclusionUnsupported, DeclaresClientIdCollisions, DeclaresHydratorCardinality, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRequestDocumentMeta, \haddowg\JsonApi\OpenApi\Metadata\DeclaresResourceMeta
 {
     /**
      * @param list<FieldInterface>            $fields
@@ -107,7 +108,13 @@ final class FakeTypeMetadata implements TypeMetadataInterface, DeclaresDefaultSo
         private readonly array $documentMeta = [],
         private readonly ?\Closure $requestMeta = null,
         private readonly ?\Closure $resourceMeta = null,
+        private readonly bool $emitsSelfLink = true,
     ) {}
+
+    public function emitsSelfLink(): bool
+    {
+        return $this->emitsSelfLink;
+    }
 
     public function requestDocumentMeta(\haddowg\JsonApi\Resource\RequestMetaContext $context): iterable
     {
@@ -232,6 +239,7 @@ final class FakeTypeMetadata implements TypeMetadataInterface, DeclaresDefaultSo
      * @param array<string, OperationExample|false|null> $operationExamples per-operation example overrides, keyed by operation name
      * @param list<string>                    $deprecatedOperations operation names declared deprecated
      * @param bool                            $relatedOnly       whether the type serves no endpoint of its own
+     * @param bool                            $emitsSelfLink     whether the type's resource objects carry a `self` link
      * @param bool                            $singleton         whether the type serves the caller's one resource at `/{uriType}`
      * @param list<SortDirective>             $defaultSort       the type's default order
      * @param list<string>|null               $sortExample       the type's declared sort example
@@ -280,6 +288,7 @@ final class FakeTypeMetadata implements TypeMetadataInterface, DeclaresDefaultSo
         array $documentMeta = [],
         ?\Closure $requestMeta = null,
         ?\Closure $resourceMeta = null,
+        bool $emitsSelfLink = true,
     ): self {
         return new self(
             type: $type,
@@ -326,6 +335,7 @@ final class FakeTypeMetadata implements TypeMetadataInterface, DeclaresDefaultSo
             documentMeta: $documentMeta,
             requestMeta: $requestMeta,
             resourceMeta: $resourceMeta,
+            emitsSelfLink: $emitsSelfLink,
         );
     }
 

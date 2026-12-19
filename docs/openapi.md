@@ -356,7 +356,9 @@ sketch:
   members the server can put there: `ResourceLinks`, `DocumentLinks`, `CollectionLinks`,
   `RelationshipLinks`, `RelationshipDocumentLinks` and `RelatedDocumentLinks`. A type whose
   resources carry [declared links or action links](#links-and-describedby) gets its own
-  `<Type>ResourceLinks`, extending `ResourceLinks` with them. See
+  `<Type>ResourceLinks`, extending `ResourceLinks` with them. A type whose resources carry
+  no `self`, related-only or [opted out](links-and-meta.md#auto-emitted-links-you-dont-set-by-hand), gets its own
+  too, listing its named links and no `self`. See
   [links and `describedby`](#links-and-describedby).
 - **A typed `included`.** A compound document's `included` is an array whose items are a
   `oneOf` over the `<Type>Resource` of every type its `?include` paths reach, with a
@@ -1084,7 +1086,7 @@ appear. The `describedby` in an example is present only when the metadata names 
 document's URL and the document carries the operation; it is built from the same path
 templates the projector keys `paths` by, so the two can't drift.
 
-`LinkObject` keeps an example of its own: the first registered type's resource URL with its
+`LinkObject` keeps an example of its own: the resource URL of the first registered type that has a `self`, with its
 example id (else `1`), plus a `describedby` pointing at that type's fetch-one operation when
 the server renders link objects and names its document URL. The generic `Links` that error
 documents use keeps a one-link example, and the free-form `Meta` component an empty `{}`,
@@ -1138,6 +1140,22 @@ link does:
   ]
 }
 ```
+
+A type whose resources carry no `self` link, because it is
+[related-only](server.md#related-only-types) or its resource returns `false` from
+`emitsSelfLink()`, can't extend `ResourceLinks`, which lists `self`. Its
+`<Type>ResourceLinks` is an object of its own instead, holding its named links and the same
+open `additionalProperties`, and it gets one even with no named link:
+
+```json
+"CommentsResourceLinks": {
+  "type": "object",
+  "description": "The `links` of a resource object of type `comments`. Its resource objects carry no `self` link.",
+  "additionalProperties": { "$ref": "#/components/schemas/LinkObject" }
+}
+```
+
+`LinkObject`'s example skips such a type and shows the first one that has a `self`.
 
 A declared link may not share its name with an action's link, the one
 [`DeclaresActionLink`](#the-metadata-contract) names. The projection fails rather than
@@ -1487,6 +1505,15 @@ components when an action takes it as its request document. A document with a re
 type declares the `RELATED_ONLY` contract tier in its
 [`x-generator`](#the-generator-contract-x-generator) stamp. Metadata that doesn't implement
 it projects every type with a `self`.
+
+`DeclaresSelfLink` extends `TypeMetadataInterface` with `emitsSelfLink(): bool`. Return the
+resource's `emitsSelfLink()`, which `SelfLinkAwareInterface` declares, and `true` for a
+serializer that doesn't implement it. A type returning `false` keeps its paths and its
+relationship links. Its resource objects `$ref` a `<Type>ResourceLinks` of their own that
+lists the type's declared links and action links and no `self`, and the examples that show
+one of its resource objects, such as its create response and another type's related
+documents, show no `self`. Metadata that doesn't implement it projects the type with a
+`self`, and a related-only type has none whatever this returns.
 
 `DeclaresSingleton` extends `TypeMetadataInterface` with `isSingleton(): bool`. Return
 `true` for a [singleton type](resources.md#singleton-types). Its fetch and update are
