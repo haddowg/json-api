@@ -754,11 +754,11 @@ final class OpenApiProjectorTest extends TestCase
     {
         $paths = $this->arrAt($this->projector()->project($this->server())->toArray(), 'paths');
 
-        // `author` declared `'The author.'` → that one description applies to every
-        // endpoint of the relationship (related + relationship + mutations).
+        // `author` declared `'The author.'`: it describes both reads, and follows the
+        // generated sentence of a write.
         self::assertSame('The author.', $this->strAt($paths, '/articles/{id}/author', 'get', 'description'));
         self::assertSame('The author.', $this->strAt($paths, '/articles/{id}/relationships/author', 'get', 'description'));
-        self::assertSame('The author.', $this->strAt($paths, '/articles/{id}/relationships/author', 'patch', 'description'));
+        self::assertSame('Fully replaces the `author` relationship of an article with the supplied linkage. The author.', $this->strAt($paths, '/articles/{id}/relationships/author', 'patch', 'description'));
 
         // `tags` declared no description → operation-specific generated defaults.
         self::assertSame(

@@ -2425,6 +2425,9 @@ final class OpenApiProjector
                 if ($narrowing->toArray() !== []) {
                     $property = Schema::create()->withAllOf([$property, Schema::create()->withProperty('data', $narrowing)]);
                 }
+                // Beside the `$ref` or the `allOf`, never inside a wrapper of its own: a
+                // generator reads a bare `$ref` here directly.
+                $property = $this->withWriteDescription($property, $relation);
             }
             // A write-only relation is never rendered back, which the response schemas
             // show only by its absence; say it here, where the relation is.
@@ -2486,7 +2489,7 @@ final class OpenApiProjector
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withRequired(['data']);
 
-        return $this->withRelationDescription($schema, $relation);
+        return $this->withWriteDescription($schema, $relation);
     }
 
     /**
@@ -2677,7 +2680,7 @@ final class OpenApiProjector
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withRequired(['data']);
 
-        return $this->withRelationDescription($schema, $relation);
+        return $this->withWriteDescription($schema, $relation);
     }
 
     private function withRelationDescription(Schema $schema, RelationMetadataInterface $relation): Schema
@@ -2685,6 +2688,17 @@ final class OpenApiProjector
         $description = $relation->description();
 
         return $description !== null && $description !== '' ? $schema->withDescription($description) : $schema;
+    }
+
+    /**
+     * A schema only a write uses, described by the relation's write text
+     * ({@see RelationFacts::writeDescription()}) when it has one.
+     */
+    private function withWriteDescription(Schema $schema, RelationMetadataInterface $relation): Schema
+    {
+        $description = RelationFacts::writeDescription($relation);
+
+        return $description !== null ? $schema->withDescription($description) : $schema;
     }
 
     /**
@@ -2737,11 +2751,11 @@ final class OpenApiProjector
      */
     private function relationshipRequestSchema(TypeMetadataInterface $owner, RelationMetadataInterface $relation, string $relBase): Schema
     {
-        return Schema::ofType('object')
+        return $this->withWriteDescription(Schema::ofType('object')
             ->withProperty('data', $this->linkageData($owner, $relation, $relBase, writing: true))
             ->withProperty('meta', Schema::ref('#/components/schemas/Meta'))
             ->withProperty('jsonapi', Schema::ref('#/components/schemas/JsonApi'))
-            ->withRequired(['data']);
+            ->withRequired(['data']), $relation);
     }
 
     /**

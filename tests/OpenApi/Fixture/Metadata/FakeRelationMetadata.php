@@ -24,7 +24,7 @@ use haddowg\JsonApi\Resource\Sort\SortInterface;
  * An in-core {@see RelationMetadataInterface} fixture — a plain value carrier so the
  * projector tests need no Symfony.
  */
-final class FakeRelationMetadata implements RelationMetadataInterface, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDetachmentRefusal, \haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkageResolution, DeclaresDeprecatedRelation, DeclaresRelationExampleId, DeclaresAlwaysCounted, DeclaresPolymorphicRelation, DeclaresIdentifiedMembers, \haddowg\JsonApi\OpenApi\Metadata\DeclaresQueriedMembers, DeclaresIdentifierMeta, DeclaresRelationDefaultSort, DeclaresFixedMembership, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMemberMoveRefusal, DeclaresDroppedFilterDefaults, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOpenRelationMeta
+final class FakeRelationMetadata implements RelationMetadataInterface, \haddowg\JsonApi\OpenApi\Metadata\DeclaresDetachmentRefusal, \haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkageResolution, DeclaresDeprecatedRelation, DeclaresRelationExampleId, DeclaresAlwaysCounted, DeclaresPolymorphicRelation, DeclaresIdentifiedMembers, \haddowg\JsonApi\OpenApi\Metadata\DeclaresQueriedMembers, DeclaresIdentifierMeta, DeclaresRelationDefaultSort, DeclaresFixedMembership, \haddowg\JsonApi\OpenApi\Metadata\DeclaresMemberMoveRefusal, DeclaresDroppedFilterDefaults, \haddowg\JsonApi\OpenApi\Metadata\DeclaresOpenRelationMeta, \haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationWriteDescription
 {
     /**
      * @param list<string>          $relatedTypes
@@ -71,7 +71,13 @@ final class FakeRelationMetadata implements RelationMetadataInterface, \haddowg\
         private readonly ?\haddowg\JsonApi\Resource\Field\AdditionalProperties $identifierMetaAdditional = null,
         private readonly bool $queried = false,
         private readonly bool $canRefuseMemberMove = false,
+        private readonly ?string $writeDescription = null,
     ) {}
+
+    public function writeDescription(): ?string
+    {
+        return $this->writeDescription;
+    }
 
     public function canRefuseMemberMove(): bool
     {
