@@ -111,7 +111,7 @@ final class ClearableToOneProjectionTest extends TestCase
         self::assertSame('Clear the owner relationship of an article', $patch['summary'] ?? null);
         self::assertSame('Clears the `owner` relationship of an article. It accepts only `null` linkage, which removes the current linkage. The relationship cannot be set to another resource.', $patch['description'] ?? null);
         self::assertSame('Replace the author relationship of an article', $this->arrAt($document, 'paths', '/articles/{id}/relationships/author', 'patch')['summary'] ?? null);
-        self::assertSame('Who holds it now.', $this->arrAt($document, 'paths', '/articles/{id}/relationships/guarded', 'patch')['description'] ?? null, 'a declared description still wins');
+        self::assertSame('Clears the `guarded` relationship of an article. It accepts only `null` linkage, which removes the current linkage. The relationship cannot be set to another resource. Who holds it now.', $this->arrAt($document, 'paths', '/articles/{id}/relationships/guarded', 'patch')['description'] ?? null, 'a declared description follows the generated sentence');
         self::assertSame([['$ref' => '#/components/schemas/ArticlesOwnerRelationshipDocument'], self::NULL_ONLY], $this->arrAt($media, 'schema')['allOf'] ?? null);
         self::assertSame(['data' => null], $media['example'] ?? null);
         $answer = $this->arrAt($patch, 'responses', '200', 'content', 'application/vnd.api+json', 'example');

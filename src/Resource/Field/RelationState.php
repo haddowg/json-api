@@ -39,6 +39,7 @@ final readonly class RelationState
      * @param bool                                                                                                      $foreignKeyIsMorph    whether the foreign key must name a MorphTo, as MorphMany and MorphOne declare it
      * @param bool                                                                                                      $exampleEmpty         whether generated examples show the linkage empty
      * @param string|null                                                                                               $identifierMetaComponent the schema component the declared identifier meta projects as
+     * @param string|null                                                                                               $writeDescription     the description shown where the relation is written
      */
     public function __construct(
         public array $relatedTypes = [],
@@ -78,5 +79,6 @@ final readonly class RelationState
         public bool $foreignKeyIsMorph = false,
         public bool $exampleEmpty = false,
         public ?string $identifierMetaComponent = null,
+        public ?string $writeDescription = null,
     ) {}
 }

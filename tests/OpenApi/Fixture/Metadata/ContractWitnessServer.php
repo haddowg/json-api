@@ -583,10 +583,15 @@ final class ContractWitnessServer
                     Str::make('role')->example('lead')->guaranteed()->build(),
                     Boolean::make('primary')->example(true)->build(),
                 ] : []),
+                // Described for readers and again for writers: the write text sits beside the
+                // relation in the write bodies, on its write components and after the
+                // generated sentence of its relationship writes.
                 new FakeRelationMetadata(
                     'tags',
                     ['tags'],
                     true,
+                    'The tags it carries.',
+                    writeDescription: 'Changing the tags reindexes the article.',
                     countable: true,
                     pageSchema: PagePaginator::make()->describePageSchema(),
                     filters: [Where::make('label')->describedAs('Filter tags by label.')->build()],

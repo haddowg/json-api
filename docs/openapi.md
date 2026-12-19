@@ -1446,6 +1446,11 @@ collection paginator's `wantsCount()`. `DeclaresRelationExampleId` extends
 `RelationMetadataInterface` with `exampleId(): ?string`: return the core relation's
 `exampleId()`.
 
+`DeclaresRelationWriteDescription` extends `RelationMetadataInterface` with
+`writeDescription(): ?string`: return the core relation's `getWriteDescription()`, which
+`WriteDescribedRelationInterface` declares. Metadata that does not implement it shows the
+relation's `description()` wherever the relation is written.
+
 Two more shape the [sort example](sorts.md#the-sort-example). `DeclaresDefaultSort` extends
 `TypeMetadataInterface` with `defaultSort(): list<SortDirective>`: return the resource's
 `defaultSort()`. `DeclaresSortExample` extends it with `sortExample(): ?list<string>`: return
@@ -1879,7 +1884,9 @@ schema. Some filters are documented by rule rather than as declared:
 [Sorts](sorts.md#describing-a-sort) take `describedAs()` as well, and a sortable field's
 sort carries the field's description.
 
-[Relations](relations.md) take `describedAs()` as well, and their relationship object's
+[Relations](relations.md) take `describedAs()` as well, and
+[`describedAsOnWrite()`](relations.md#describing-a-relation) for a text shown only where the
+relation is written. Their relationship object's
 schema is exemplified from [`exampleId()`](relations.md#example-ids-for-linkage), else the
 related type's id, or shows the empty linkage a relation declaring
 [`exampleNull()` or `exampleEmpty()`](relations.md#showing-a-relation-empty) has; a relation
@@ -1890,7 +1897,9 @@ those fields has none. Beyond fields, every documentable element
 gets a **generated default description** the author may override declaratively: a type's
 resource object via its `description()`, and each CRUD / related / relationship operation
 via a per-operation description override — the projector emits the author's value when
-present, a short generated sentence otherwise, never a blank. Because a request-time,
+present, a short generated sentence otherwise, never a blank. A relationship `PATCH`, `POST`
+or `DELETE` is the exception: it keeps its generated sentence and the relation's
+[write text](relations.md#describing-a-relation) follows it. Because a request-time,
 per-caller condition cannot be baked into a cached schema, a *conditionally* hidden or
 prohibited field/verb is documented as the **superset** — the union of what any caller
 may see or do (see the [request-aware predicates](fields.md) note).

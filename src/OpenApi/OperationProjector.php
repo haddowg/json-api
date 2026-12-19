@@ -1027,7 +1027,8 @@ final class OperationProjector
             ],
             $kind === OperationKind::AddRelationship => [
                 'Add to the ' . $relation->name() . ' relationship of ' . $parent,
-                'Adds the supplied members to the `' . $relation->name() . '` relationship of ' . $parent . '.',
+                'Adds the supplied members to the `' . $relation->name() . '` relationship of ' . $parent . '.'
+                    . (RelationFacts::addUpdatesPivot($type, $relation) ? ' A member already in the relationship has its writable pivot values updated.' : ''),
             ],
             $kind === OperationKind::RemoveRelationship => [
                 'Remove from the ' . $relation->name() . ' relationship of ' . $parent,
@@ -1059,7 +1060,7 @@ final class OperationProjector
             responses: $responses,
             tags: $tags,
             summary: $summary,
-            description: $this->relationDescription($relation, $defaultDescription),
+            description: $this->relationWriteDescription($relation, $defaultDescription),
             operationId: $operationId,
             requestBody: RequestBody::ofSchema($this->relationshipRequestBody($type, $relation, $kind, $documentRef)),
             security: $security,
@@ -1093,14 +1094,25 @@ final class OperationProjector
     }
 
     /**
-     * The description for a relation's related/relationship operation: the relation's
-     * own declared description ({@see RelationMetadataInterface::description()}) when
-     * present — it applies to every endpoint of that relationship — else the
-     * operation-specific generated default.
+     * The description for a relation's related or relationship read: the relation's own
+     * declared description ({@see RelationMetadataInterface::description()}) when present,
+     * else the operation-specific generated default.
      */
     private function relationDescription(RelationMetadataInterface $relation, string $default): string
     {
         return $relation->description() ?? $default;
+    }
+
+    /**
+     * The description for a relationship write: the generated sentence, which says what
+     * the operation does, then the relation's write text
+     * ({@see RelationFacts::writeDescription()}) when it has one.
+     */
+    private function relationWriteDescription(RelationMetadataInterface $relation, string $generated): string
+    {
+        $written = RelationFacts::writeDescription($relation);
+
+        return $written === null ? $generated : $generated . ' ' . $written;
     }
 
     /**

@@ -1109,6 +1109,49 @@ adapters:
 | `computed()` | No backing column; pair with `extractUsing()` to supply the related value. |
 | `inverseType(string $name)` | Records the inverse relationship name on the related type. **Advisory** — metadata for adapters / OpenAPI generation. |
 
+## Describing a relation
+
+`describedAs()` describes a relation for the OpenAPI document, as it does a field.
+`describedAsOnWrite()` adds a second text for a client writing the relation, for what a
+reader does not need to know: what a write does, who may send it, what it sets off.
+
+```php
+BelongsToMany::make('tracks', 'tracks')
+    ->fields(Integer::make('position'))
+    ->describedAs('The tracks on the playlist, in play order.')
+    ->describedAsOnWrite('Send each track with its position. Changing the tracks rebuilds the playlist\'s artwork.'),
+```
+
+Both are render-neutral. The write text is the `describedAsOnWrite()` text, else the
+`describedAs()` text, and the document shows it wherever the relation is written:
+
+| Where | Shows |
+| --- | --- |
+| The relation's property under `relationships` in a create or update request, and in an atomic `add` or `update` | the write text, as that property's `description` |
+| `<Type><Rel>WriteRelationship` and `<Type><Rel>RelationshipRequest`, the components only writes use | the write text |
+| The relationship `PATCH`, `POST` and `DELETE` operations | the generated sentence, then the write text |
+| `<Type><Rel>Relationship`, the resource schema, and the related and relationship `GET` operations | the `describedAs()` text |
+
+A relationship write always starts with the sentence the document generates for it, so the
+operation says what it does whatever you wrote:
+
+```yaml
+/playlists/{id}/relationships/tracks:
+  post:
+    description: >-
+      Adds the supplied members to the `tracks` relationship of a playlist. A member already
+      in the relationship has its writable pivot values updated. Send each track with its
+      position. Changing the tracks rebuilds the playlist's artwork.
+```
+
+The second sentence is generated too. An add names it when the relation has a pivot field an
+update may write and no `fillUsing()` closure owns the write, because the data layer then
+updates the row of a member the relationship already holds. A relation with neither text
+gets the generated sentence alone on its writes and no description on its request property.
+
+A framework adapter passes the text to the document through
+[`DeclaresRelationWriteDescription`](openapi.md#the-metadata-contract).
+
 ## Example ids for linkage
 
 The [OpenAPI operation examples](openapi.md#operation-examples) build a relation's linkage

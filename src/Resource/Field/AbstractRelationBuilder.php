@@ -117,6 +117,8 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
 
     protected ?string $exampleId = null;
 
+    protected ?string $writeDescription = null;
+
     /**
      * Whether generated examples show the linkage empty, set by `exampleNull()` on a
      * to-one builder and `exampleEmpty()` on a to-many one.
@@ -544,6 +546,23 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
     }
 
     /**
+     * Describes the relation for a client writing it, where {@see describedAs()} describes
+     * it for every reader. The OpenAPI generator shows this text wherever the relation is
+     * written: beside the relation in create and update request bodies, on the components
+     * only writes use, and after the generated sentence of its relationship write
+     * operations. A relation declaring none shows its {@see describedAs()} text there.
+     * Reads keep the {@see describedAs()} text. Render-neutral.
+     *
+     * @return static
+     */
+    public function describedAsOnWrite(string $description): static
+    {
+        $this->writeDescription = $description;
+
+        return $this;
+    }
+
+    /**
      * A relation has no value of its own to exemplify: its linkage example is built from
      * the related type and an id. Declare the id with {@see exampleId()}.
      *
@@ -925,6 +944,7 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
             relationFilters: $this->relationFilters,
             relationSorts: $this->relationSorts,
             exampleId: $this->exampleId,
+            writeDescription: $this->writeDescription,
             defaultSort: $this->defaultSort,
             positionField: $this->positionField,
             allowsMembershipChange: $this->allowsMembershipChange,

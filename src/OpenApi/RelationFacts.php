@@ -17,6 +17,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDataWithholding;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationDefaultSort;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationExampleId;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationUriFieldName;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelationWriteDescription;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresWriteOnlyRelation;
 use haddowg\JsonApi\OpenApi\Metadata\RelationMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
@@ -28,10 +29,12 @@ use haddowg\JsonApi\Resource\Constraint\Required;
 use haddowg\JsonApi\Resource\Constraint\When;
 use haddowg\JsonApi\Resource\Field\AbstractFieldValue;
 use haddowg\JsonApi\Resource\Field\AbstractRelationValue;
+use haddowg\JsonApi\Resource\Field\BelongsToMany;
 use haddowg\JsonApi\Resource\Field\ConditionalFieldInterface;
 use haddowg\JsonApi\Resource\Field\ConditionalRelationInterface;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\Field\GuardedRelationInterface;
+use haddowg\JsonApi\Resource\Field\HookedRelationInterface;
 use haddowg\JsonApi\Resource\Field\Mode;
 use haddowg\JsonApi\Resource\Field\RelationInterface;
 
@@ -385,6 +388,41 @@ final class RelationFacts
     public static function splitsWriteLinkage(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
     {
         return self::hasPivot($relation) || self::guaranteesLinkage($type, $relation) || self::requiresIdentifierMeta($relation);
+    }
+
+    /**
+     * The text shown where the relation is written: its declared write description, else
+     * its description, else `null`.
+     */
+    public static function writeDescription(RelationMetadataInterface $relation): ?string
+    {
+        $written = $relation instanceof DeclaresRelationWriteDescription ? $relation->writeDescription() : null;
+        $description = $written !== null && $written !== '' ? $written : $relation->description();
+
+        return $description !== null && $description !== '' ? $description : null;
+    }
+
+    /**
+     * Whether an addition to the relation updates the pivot values of a member it already
+     * holds: it has a pivot, a stored pivot field an update may write, and no
+     * `fillUsing()` closure owning the write.
+     */
+    public static function addUpdatesPivot(TypeMetadataInterface $type, RelationMetadataInterface $relation): bool
+    {
+        if (!self::hasPivot($relation)) {
+            return false;
+        }
+        $field = self::field($type, $relation);
+        if ($field instanceof HookedRelationInterface && $field->fillsValue()) {
+            return false;
+        }
+        foreach ($relation->pivotFields() as $pivotField) {
+            if (!$pivotField->isHidden() && !$pivotField->isReadOnly(false) && !BelongsToMany::isComputedPivotField($pivotField)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

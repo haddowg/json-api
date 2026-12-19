@@ -260,6 +260,12 @@ The **Sort** order a to-many **Relation** reads its members in when a request na
 own `defaultSort()` when declared, else its **Position** order, else the related type's.
 _Avoid_: relation default sort, natural order
 
+**Write text** (of a **Relation**):
+What the **Projection** says about a **Relation** wherever a client writes it: its
+`describedAsOnWrite()` text, else its `describedAs()` text. Reads show the `describedAs()` text
+alone.
+_Avoid_: write description (for the fallback), mutation description
+
 **Keyset sort**:
 A custom **Sort** that can order a cursor page because it reports the value a row carries for the
 cursor token.
