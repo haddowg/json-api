@@ -1513,7 +1513,9 @@ relationship links. Its resource objects `$ref` a `<Type>ResourceLinks` of their
 lists the type's declared links and action links and no `self`, and the examples that show
 one of its resource objects, such as its create response and another type's related
 documents, show no `self`. Metadata that doesn't implement it projects the type with a
-`self`, and a related-only type has none whatever this returns.
+`self`, and a related-only type has none whatever this returns. A document with a type that
+opts out and is not related-only declares the `SELF_LINK_OPT_OUT` contract tier in its
+[`x-generator`](#the-generator-contract-x-generator) stamp.
 
 `DeclaresSingleton` extends `TypeMetadataInterface` with `isSingleton(): bool`. Return
 `true` for a [singleton type](resources.md#singleton-types). Its fetch and update are

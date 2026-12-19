@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Tests\OpenApi;
 
 use haddowg\JsonApi\OpenApi\ExampleDocumentBuilder;
+use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\LinkSchemaProjector;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresSelfLink;
 use haddowg\JsonApi\OpenApi\Metadata\OperationType;
@@ -28,6 +29,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(OpenApiProjector::class)]
 #[CoversClass(LinkSchemaProjector::class)]
 #[CoversClass(ExampleDocumentBuilder::class)]
+#[CoversClass(GeneratorContract::class)]
 final class SelfLinkOptOutProjectionTest extends TestCase
 {
     private const JSON_API = 'application/vnd.api+json';
@@ -149,10 +151,34 @@ final class SelfLinkOptOutProjectionTest extends TestCase
         );
     }
 
+    #[Test]
+    public function aDocumentWithATypeThatOptsOutCarriesItsContract(): void
+    {
+        self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::SELF_LINK_OPT_OUT)], self::at($this->project(), 'info', 'x-generator'));
+        self::assertSame(
+            ['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::SELF_LINK_OPT_OUT)],
+            self::at($this->project(commentsEmitSelfLink: true), 'info', 'x-generator'),
+            'one type that opts out is enough',
+        );
+    }
+
+    #[Test]
+    public function aRelatedOnlyTypeThatOptsOutDoesNotRaiseTheContract(): void
+    {
+        $relatedOnly = \max(GeneratorContract::BASELINE, GeneratorContract::RELATED_ONLY);
+
+        self::assertSame(['contract' => $relatedOnly], self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true), 'info', 'x-generator'));
+        self::assertSame(
+            self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true, labelsEmitSelfLink: true), 'info', 'x-generator'),
+            self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true), 'info', 'x-generator'),
+        );
+        self::assertLessThan(GeneratorContract::SELF_LINK_OPT_OUT, $relatedOnly);
+    }
+
     /**
      * @return array<string, mixed>
      */
-    private function project(bool $commentsEmitSelfLink = false, bool $labelsEmitSelfLink = false): array
+    private function project(bool $commentsEmitSelfLink = false, bool $labelsEmitSelfLink = false, bool $filesEmitSelfLink = false): array
     {
         // Listed first, so the `LinkObject` example has to skip it.
         $comments = FakeTypeMetadata::resource(
@@ -172,7 +198,7 @@ final class SelfLinkOptOutProjectionTest extends TestCase
                     ->example('https://cdn.example.com/f-1')
                     ->build(),
             ],
-            emitsSelfLink: false,
+            emitsSelfLink: $filesEmitSelfLink,
         );
         $labels = FakeTypeMetadata::resource(
             type: 'labels',
