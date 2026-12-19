@@ -11,6 +11,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresActionLinks;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkObjects;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelatedOnly;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresResourceLinks;
+use haddowg\JsonApi\OpenApi\Metadata\DeclaresSelfLink;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\Pagination\MultiPaginator;
@@ -61,7 +62,7 @@ final readonly class LinkSchemaProjector
 
     /**
      * The first type whose resources carry a `self` link, which the `LinkObject` example
-     * shows, or `null` when every type is related-only.
+     * shows, or `null` when none does.
      */
     private ?TypeMetadataInterface $selfLinkType;
 
@@ -76,7 +77,7 @@ final readonly class LinkSchemaProjector
         $this->exampleType = $server->types()[0] ?? null;
         $selfLinkType = null;
         foreach ($server->types() as $type) {
-            if (!self::isRelatedOnly($type)) {
+            if (self::rendersSelfLink($type)) {
                 $selfLinkType = $type;
                 break;
             }
@@ -145,11 +146,20 @@ final readonly class LinkSchemaProjector
 
     /**
      * The links component a type's resource objects `$ref`: its own `<Type>ResourceLinks`
-     * when it has named links or is related-only, else the shared `ResourceLinks`.
+     * when it has named links or carries no `self`, else the shared `ResourceLinks`.
      */
     public static function resourceLinksComponent(TypeMetadataInterface $type, string $base): string
     {
-        return self::hasNamedLinks($type) || self::isRelatedOnly($type) ? $base . self::RESOURCE_LINKS : self::RESOURCE_LINKS;
+        return self::hasNamedLinks($type) || !self::rendersSelfLink($type) ? $base . self::RESOURCE_LINKS : self::RESOURCE_LINKS;
+    }
+
+    /**
+     * Whether the type's resource objects carry the by-convention `self` link: it is
+     * not related-only, and its metadata does not opt out ({@see DeclaresSelfLink}).
+     */
+    public static function rendersSelfLink(TypeMetadataInterface $type): bool
+    {
+        return !self::isRelatedOnly($type) && (!$type instanceof DeclaresSelfLink || $type->emitsSelfLink());
     }
 
     /**
@@ -162,17 +172,18 @@ final readonly class LinkSchemaProjector
     }
 
     /**
-     * A type's own links component, emitted only when it has named links or is
-     * related-only: an `allOf` of the shared `ResourceLinks` and an object holding one
-     * property per declared link and action link. A related-only type's has no `self`,
-     * so it lists its declared links on an open object of its own instead.
+     * A type's own links component, emitted only when it has named links or carries no
+     * `self`: an `allOf` of the shared `ResourceLinks` and an object holding one property
+     * per declared link and action link. A type with no `self`, related-only or opted out
+     * ({@see rendersSelfLink()}), lists its declared links on an open object of its own
+     * instead.
      *
      * @return array<string, Schema>
      */
     public function typeComponents(TypeMetadataInterface $type, string $base, SchemaProjector $fields = new SchemaProjector(), ?EnumComponentCollector $collector = null): array
     {
-        $relatedOnly = self::isRelatedOnly($type);
-        if (!$relatedOnly && !self::hasNamedLinks($type)) {
+        $selfLink = self::rendersSelfLink($type);
+        if ($selfLink && !self::hasNamedLinks($type)) {
             return [];
         }
 
@@ -196,9 +207,11 @@ final readonly class LinkSchemaProjector
         }
 
         $description = \sprintf('The `links` of a resource object of type `%s`.', $type->type());
-        if ($relatedOnly) {
+        if (!$selfLink) {
             return [$base . self::RESOURCE_LINKS => $named
-                ->withDescription($description . ' The type serves no endpoint of its own, so it carries no `self` link.')
+                ->withDescription($description . (self::isRelatedOnly($type)
+                    ? ' The type serves no endpoint of its own, so it carries no `self` link.'
+                    : ' Its resource objects carry no `self` link.'))
                 ->withAdditionalProperties(Schema::ref(ComponentNaming::schemaRef('LinkObject'))),
             ];
         }

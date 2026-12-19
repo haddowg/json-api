@@ -227,8 +227,11 @@ final class ContractWitnessServer
      *                               with and without a removal predicate, and one it may
      *                               re-point but never clear, which the baseline witness
      *                               leaves out too
+     * @param bool $selfLinkOptOut whether the reactions type, whose resource objects carry no
+     *                             `self` link, is served, which the baseline witness leaves
+     *                             out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true, bool $clearOnlyLinkage = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true, bool $clearOnlyLinkage = true, bool $selfLinkOptOut = true): ServerMetadataInterface
     {
         $types = [
             self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $guaranteedLinkage),
@@ -247,6 +250,14 @@ final class ContractWitnessServer
             ),
             ...($relatedOnly ? [self::credits()] : []),
             ...($singletons ? [self::inboxes()] : []),
+            // Created at its own path and read nowhere, so it opts out of its `self` link.
+            ...($selfLinkOptOut ? [FakeTypeMetadata::resource(
+                type: 'reactions',
+                fields: [Id::make()->example('rea-1')->build(), Str::make('emoji')->required()->example('+1')->build()],
+                tags: ['Content'],
+                operations: [OperationType::Create],
+                emitsSelfLink: false,
+            )] : []),
             ...($typedDocumentMeta ? [self::notices()] : []),
             ...($typedRequestMeta ? [TypedRequestMetaTypes::bookings(), TypedRequestMetaTypes::rooms(declaresResourceMeta: true), TypedRequestMetaTypes::jobs()] : []),
         ];

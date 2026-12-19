@@ -622,6 +622,7 @@ final class OpenApiProjector
             namedIdentifierMeta: $namedIdentifierMeta,
             atomicTypes: self::listsAtomicTypes($server),
             clearOnlyLinkage: RelationFacts::anyClearOnlyOnUpdate($server),
+            selfLinkOptOut: self::hasSelfLinkOptOut($server),
         ));
     }
 
@@ -1570,6 +1571,23 @@ final class OpenApiProjector
     {
         foreach ($server->types() as $type) {
             if (OperationEnumerator::isSingleton($type)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a type of the server that is not related-only opts out of its `self` link,
+     * which the document's generator contract reflects
+     * ({@see GeneratorContract::SELF_LINK_OPT_OUT}). A related-only type has no `self`
+     * either way, so its own opt-out changes nothing.
+     */
+    private static function hasSelfLinkOptOut(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            if (!LinkSchemaProjector::isRelatedOnly($type) && !LinkSchemaProjector::rendersSelfLink($type)) {
                 return true;
             }
         }
