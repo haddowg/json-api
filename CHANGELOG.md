@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.36.0](https://github.com/haddowg/json-api/compare/v2.35.0...v2.36.0) (2026-12-19)
+
+
+### Features
+
+* describe a relation for the clients that write it ([#520](https://github.com/haddowg/json-api/issues/520)) ([fca1286](https://github.com/haddowg/json-api/commit/fca12869f21a43ae47857ab0118e2e9c34c8ed9f))
+* describe a type that opts out of its self link without one ([#521](https://github.com/haddowg/json-api/issues/521)) ([3e421f3](https://github.com/haddowg/json-api/commit/3e421f3e3d0bd654b0ba3264ac5b4b5e203b8803))
+
 ## [2.35.0](https://github.com/haddowg/json-api/compare/v2.34.0...v2.35.0) (2026-12-16)
 
 
