@@ -135,7 +135,7 @@ final class SelfLinkOptOutProjectionTest extends TestCase
     #[Test]
     public function aTypeThatKeepsItsSelfLinkIsUnchanged(): void
     {
-        $declared = $this->project(commentsEmitSelfLink: true);
+        $declared = $this->project(commentsEmitSelfLink: true, commentsFetchOne: true);
         $comment = self::arr(self::at($declared, 'paths', '/comments', 'post', 'responses', '201', 'content', self::JSON_API, 'example', 'data'));
 
         self::assertSame('#/components/schemas/ResourceLinks', self::at($declared, 'components', 'schemas', 'CommentsResource', 'properties', 'links', '$ref'));
@@ -157,7 +157,7 @@ final class SelfLinkOptOutProjectionTest extends TestCase
         self::assertSame(['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::SELF_LINK_OPT_OUT)], self::at($this->project(), 'info', 'x-generator'));
         self::assertSame(
             ['contract' => \max(GeneratorContract::BASELINE, GeneratorContract::SELF_LINK_OPT_OUT)],
-            self::at($this->project(commentsEmitSelfLink: true), 'info', 'x-generator'),
+            self::at($this->project(commentsEmitSelfLink: true, commentsFetchOne: true), 'info', 'x-generator'),
             'one type that opts out is enough',
         );
     }
@@ -167,10 +167,10 @@ final class SelfLinkOptOutProjectionTest extends TestCase
     {
         $relatedOnly = \max(GeneratorContract::BASELINE, GeneratorContract::RELATED_ONLY);
 
-        self::assertSame(['contract' => $relatedOnly], self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true), 'info', 'x-generator'));
+        self::assertSame(['contract' => $relatedOnly], self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true, commentsFetchOne: true), 'info', 'x-generator'));
         self::assertSame(
-            self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true, labelsEmitSelfLink: true), 'info', 'x-generator'),
-            self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true), 'info', 'x-generator'),
+            self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true, labelsEmitSelfLink: true, commentsFetchOne: true), 'info', 'x-generator'),
+            self::at($this->project(commentsEmitSelfLink: true, filesEmitSelfLink: true, commentsFetchOne: true), 'info', 'x-generator'),
         );
         self::assertLessThan(GeneratorContract::SELF_LINK_OPT_OUT, $relatedOnly);
     }
@@ -178,14 +178,14 @@ final class SelfLinkOptOutProjectionTest extends TestCase
     /**
      * @return array<string, mixed>
      */
-    private function project(bool $commentsEmitSelfLink = false, bool $labelsEmitSelfLink = false, bool $filesEmitSelfLink = false): array
+    private function project(bool $commentsEmitSelfLink = false, bool $labelsEmitSelfLink = false, bool $filesEmitSelfLink = false, bool $commentsFetchOne = false): array
     {
         // Listed first, so the `LinkObject` example has to skip it.
         $comments = FakeTypeMetadata::resource(
             type: 'comments',
             fields: [Id::make()->example('com-1')->build(), Str::make('body')->example('Nice.')->build()],
             relations: [new FakeRelationMetadata('author', ['people'], false)],
-            operations: [OperationType::Create],
+            operations: $commentsFetchOne ? [OperationType::Create, OperationType::FetchOne] : [OperationType::Create],
             emitsSelfLink: $commentsEmitSelfLink,
         );
         $files = FakeTypeMetadata::resource(

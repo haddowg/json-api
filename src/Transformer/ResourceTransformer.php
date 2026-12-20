@@ -218,7 +218,7 @@ final class ResourceTransformer
     /**
      * Builds the by-convention resource `self` URL (`{baseUri}/{uriType}/{id}`, or
      * `{baseUri}/{uriType}` for a singleton type, whose one endpoint takes no id),
-     * or `null` when the resource opted out, its type is related-only, or it has no id. The path segment is the
+     * or `null` when the resource opted out, its type is related-only or serves no fetch-one route, or it has no id. The path segment is the
      * serializer's URI type (so a resource whose JSON:API type differs from its
      * URL segment links correctly); a serializer that is not URI-type-aware falls
      * back to its JSON:API type, mirroring {@see AbstractRelationship::conventionLinks()}.
@@ -235,6 +235,10 @@ final class ResourceTransformer
         }
 
         if (RelatedOnlyType::of($resource, $transformation->resourceType, $transformation->resolver)) {
+            return null;
+        }
+
+        if (!FetchOneType::serves($resource, $transformation->resourceType, $transformation->resolver)) {
             return null;
         }
 

@@ -1579,15 +1579,15 @@ final class OpenApiProjector
     }
 
     /**
-     * Whether a type of the server that is not related-only opts out of its `self` link,
-     * which the document's generator contract reflects
-     * ({@see GeneratorContract::SELF_LINK_OPT_OUT}). A related-only type has no `self`
-     * either way, so its own opt-out changes nothing.
+     * Whether a type of the server serves an endpoint of its own while its resource
+     * objects carry no `self` link, which the document's generator contract reflects
+     * ({@see GeneratorContract::SELF_LINK_OPT_OUT}). A type serving no endpoint, related-only
+     * or only ever an action's input, has no path a `self` could be expected to name.
      */
     private static function hasSelfLinkOptOut(ServerMetadataInterface $server): bool
     {
         foreach ($server->types() as $type) {
-            if (!LinkSchemaProjector::isRelatedOnly($type) && !LinkSchemaProjector::rendersSelfLink($type)) {
+            if (!LinkSchemaProjector::rendersSelfLink($type) && OperationEnumerator::forType($type) !== []) {
                 return true;
             }
         }

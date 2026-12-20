@@ -217,7 +217,7 @@ final class UnreferencedSchemasTest extends TestCase
     public function aTypeThatCanOnlyBeDeletedKeepsItsResourceObject(): void
     {
         self::assertSame(
-            ['DraftsAttributes', 'DraftsDelete404', 'DraftsResource'],
+            ['DraftsAttributes', 'DraftsDelete404', 'DraftsResource', 'DraftsResourceLinks'],
             self::components(FakeTypeMetadata::resource('drafts', self::fields(), operations: [OperationType::Delete])),
         );
     }
@@ -276,7 +276,7 @@ final class UnreferencedSchemasTest extends TestCase
         $schemas = \array_keys($unpruned->prune($decorated)->document->components->schemas);
 
         self::assertSame(
-            ['DraftsAttributes', 'DraftsCollection', 'DraftsResource'],
+            ['DraftsAttributes', 'DraftsCollection', 'DraftsResource', 'DraftsResourceLinks'],
             \array_values(\array_filter($schemas, static fn(string $name): bool => \str_starts_with($name, 'Drafts'))),
         );
     }

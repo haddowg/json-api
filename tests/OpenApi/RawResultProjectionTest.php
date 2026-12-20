@@ -41,7 +41,8 @@ final class RawResultProjectionTest extends TestCase
             self::at($document, ...$responses, ...['201', 'content', 'application/json']),
         );
         self::assertSame(ArticleSummary::jsonSchema(), self::at($document, 'components', 'schemas', 'ArticleSummary'));
-        self::assertSame(GeneratorContract::toArray(rawContent: true), self::at($document, 'info', 'x-generator'));
+        // The type serves only actions, so its resources carry no `self` link either.
+        self::assertSame(GeneratorContract::toArray(rawContent: true, selfLinkOptOut: true), self::at($document, 'info', 'x-generator'));
     }
 
     #[Test]

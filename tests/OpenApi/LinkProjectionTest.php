@@ -195,10 +195,13 @@ final class LinkProjectionTest extends TestCase
     #[Test]
     public function anOperationTheDocumentDoesNotCarryIsNotDescribed(): void
     {
-        // Without FetchOne the resource path carries no GET to point at.
+        // Without FetchOne the resource path carries no GET to point at, so the resource
+        // has no `self` to describe.
         $document = $this->project(operations: [\haddowg\JsonApi\OpenApi\Metadata\OperationType::FetchCollection]);
 
-        self::assertSame(['href' => '/api/v5/records/alb-1'], $this->at($this->responseExample($document, '/records', 'get'), 'data', 0, 'links', 'self'));
+        $links = $this->at($this->responseExample($document, '/records', 'get'), 'data', 0, 'links');
+        self::assertIsArray($links);
+        self::assertArrayNotHasKey('self', $links);
     }
 
     #[Test]

@@ -357,7 +357,7 @@ sketch:
   `RelationshipLinks`, `RelationshipDocumentLinks` and `RelatedDocumentLinks`. A type whose
   resources carry [declared links or action links](#links-and-describedby) gets its own
   `<Type>ResourceLinks`, extending `ResourceLinks` with them. A type whose resources carry
-  no `self`, related-only or [opted out](links-and-meta.md#auto-emitted-links-you-dont-set-by-hand), gets its own
+  no `self`, because it serves no fetch-one, is related-only or [opted out](links-and-meta.md#auto-emitted-links-you-dont-set-by-hand), gets its own
   too, listing its named links and no `self`. See
   [links and `describedby`](#links-and-describedby).
 - **A typed `included`.** A compound document's `included` is an array whose items are a
@@ -1141,9 +1141,10 @@ link does:
 }
 ```
 
-A type whose resources carry no `self` link, because it is
-[related-only](server.md#related-only-types) or its resource returns `false` from
-`emitsSelfLink()`, can't extend `ResourceLinks`, which lists `self`. Its
+A type's resources carry a `self` link only when the type serves fetch-one, the route the
+link names, is not [related-only](server.md#related-only-types), and its resource doesn't
+return `false` from `emitsSelfLink()`. A type that can only be created, or only listed, has
+none. Such a type can't extend `ResourceLinks`, which lists `self`. Its
 `<Type>ResourceLinks` is an object of its own instead, holding its named links and the same
 open `additionalProperties`, and it gets one even with no named link:
 
@@ -1512,9 +1513,11 @@ serializer that doesn't implement it. A type returning `false` keeps its paths a
 relationship links. Its resource objects `$ref` a `<Type>ResourceLinks` of their own that
 lists the type's declared links and action links and no `self`, and the examples that show
 one of its resource objects, such as its create response and another type's related
-documents, show no `self`. Metadata that doesn't implement it projects the type with a
-`self`, and a related-only type has none whatever this returns. A document with a type that
-opts out and is not related-only declares the `SELF_LINK_OPT_OUT` contract tier in its
+documents, show no `self`. Metadata that doesn't implement it leaves the link to the other
+two rules: a type whose `operations()` leave out fetch-one is projected without a `self`,
+with nothing to declare, and so is a related-only type, whatever this returns. A document
+with a type that serves an endpoint of its own and has no `self` declares the
+`SELF_LINK_OPT_OUT` contract tier in its
 [`x-generator`](#the-generator-contract-x-generator) stamp.
 
 `DeclaresSingleton` extends `TypeMetadataInterface` with `isSingleton(): bool`. Return

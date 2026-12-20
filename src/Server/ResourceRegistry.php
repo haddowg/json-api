@@ -35,7 +35,7 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  *           and resolve a type via {@see Server::resourceFor()},
  *           {@see Server::serializerFor()} and {@see Server::hydratorFor()}
  */
-final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresFetchOneTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
 {
     /**
      * @var array<string, Entry>
@@ -148,6 +148,14 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     private array $relatedOnlyTypes = [];
 
     /**
+     * The types that serve no fetch-one route, keyed by type. Threaded down from the
+     * {@see Server} like the related-only types.
+     *
+     * @var array<string, true>
+     */
+    private array $typesWithoutFetchOne = [];
+
+    /**
      * Sets (or clears) the lazy instantiation factory. Resolved instances are
      * cached, so changing the resolver after a type has been looked up does not
      * re-resolve that type.
@@ -220,6 +228,19 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     public function isRelatedOnly(string $type): bool
     {
         return isset($this->relatedOnlyTypes[$type]);
+    }
+
+    /**
+     * @param list<string> $types
+     */
+    public function setTypesWithoutFetchOne(array $types): void
+    {
+        $this->typesWithoutFetchOne = \array_fill_keys($types, true);
+    }
+
+    public function servesFetchOne(string $type): bool
+    {
+        return !isset($this->typesWithoutFetchOne[$type]);
     }
 
     /**

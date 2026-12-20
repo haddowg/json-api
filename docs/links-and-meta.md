@@ -720,7 +720,9 @@ spec-recommended (SHOULD) and on by default:
   `type`), so a resource whose type is `book` but lives at `/books` links
   correctly. It is omitted for a resource with an empty id (a not-yet-persisted
   resource has no self), and a `getLinks()` `self` you set by hand wins over it.
-  A [related-only type](server.md#related-only-types) renders none, and neither do its
+  A type that [serves no fetch-one route](server.md#types-without-a-fetch-one-route)
+  renders none, since the URL isn't served, though its relationship objects keep their
+  links. A [related-only type](server.md#related-only-types) renders none, and neither do its
   relationship objects. A [singleton type](resources.md#singleton-types) renders
   `{base}/{uriType}`, its one endpoint, and its relationship links hang off that, while its
   resource object still carries its `id`. An `AbstractResource` opts out by overriding `emitsSelfLink()` to
@@ -734,8 +736,8 @@ spec-recommended (SHOULD) and on by default:
   }
   ```
 
-  The [OpenAPI document](openapi.md#the-metadata-contract) follows it: the type's
-  `<Type>ResourceLinks` lists no `self` and its generated examples show none.
+  The [OpenAPI document](openapi.md#the-metadata-contract) follows each of these: the
+  type's `<Type>ResourceLinks` lists no `self` and its generated examples show none.
 
 - **Top-level document `self`** — every data/resource document (a single
   resource, a collection, a related or relationship document, a meta document —

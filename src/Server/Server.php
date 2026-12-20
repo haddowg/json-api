@@ -45,7 +45,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * the right one. It implements the {@see ServerInterface} render contract, so
  * the response value objects drop in as-is.
  */
-final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresFetchOneTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
 {
     private ResourceRegistry $resources;
 
@@ -169,6 +169,11 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
      * @var list<string>
      */
     private array $relatedOnlyTypes = [];
+
+    /**
+     * @var list<string>
+     */
+    private array $typesWithoutFetchOne = [];
 
     private bool $linkObjects = true;
 
@@ -708,6 +713,27 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     public function isRelatedOnly(string $type): bool
     {
         return \in_array($type, $this->relatedOnlyTypes, true);
+    }
+
+    /**
+     * Names the types that serve no fetch-one route, such as a type that can only be
+     * created or only listed. Their resources render no by-convention `self` link, since
+     * it would name a URL the server doesn't serve. Their relationship links still
+     * render. Replaces any earlier set.
+     */
+    public function withoutFetchOne(string ...$types): self
+    {
+        $self = clone $this;
+        $self->typesWithoutFetchOne = \array_values(\array_unique($types));
+        $self->resources = clone $this->resources;
+        $self->resources->setTypesWithoutFetchOne($self->typesWithoutFetchOne);
+
+        return $self;
+    }
+
+    public function servesFetchOne(string $type): bool
+    {
+        return !\in_array($type, $this->typesWithoutFetchOne, true);
     }
 
     /**

@@ -46,7 +46,8 @@ final class AcceptedBodyProjectionTest extends TestCase
             'required' => false,
         ], $body);
         self::assertSame(ArticleImportRow::jsonSchema(), self::at($document, 'components', 'schemas', 'ArticleImportRow'));
-        self::assertSame(GeneratorContract::toArray(acceptedBodies: true), self::at($document, 'info', 'x-generator'));
+        // The type serves only actions, so its resources carry no `self` link either.
+        self::assertSame(GeneratorContract::toArray(acceptedBodies: true, selfLinkOptOut: true), self::at($document, 'info', 'x-generator'));
         self::assertNotNull(self::at($document, 'paths', '/reports/-actions/import', 'post', 'responses', '415'));
     }
 
@@ -130,7 +131,7 @@ final class AcceptedBodyProjectionTest extends TestCase
     {
         $document = $this->project(ActionInputMode::Raw, []);
 
-        self::assertSame(['contract' => GeneratorContract::BASELINE], self::at($document, 'info', 'x-generator'));
+        self::assertSame(GeneratorContract::toArray(selfLinkOptOut: true), self::at($document, 'info', 'x-generator'), 'only the tier of a type with no fetch-one');
     }
 
     #[Test]
