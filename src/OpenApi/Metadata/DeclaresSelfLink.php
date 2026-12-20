@@ -13,7 +13,8 @@ namespace haddowg\JsonApi\OpenApi\Metadata;
  * existing implementation keeps compiling, and metadata that does not implement it emits
  * the link. An adapter fills it from the resource's
  * {@see \haddowg\JsonApi\Serializer\SelfLinkAwareInterface::emitsSelfLink()}. A
- * related-only type ({@see DeclaresRelatedOnly}) carries no `self` whatever this says.
+ * related-only type ({@see DeclaresRelatedOnly}) and a type whose operations leave out
+ * fetch-one carry no `self` whatever this says.
  */
 interface DeclaresSelfLink extends TypeMetadataInterface
 {

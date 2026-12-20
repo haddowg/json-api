@@ -85,8 +85,8 @@ namespace haddowg\JsonApi\OpenApi;
  * ({@see REQUIRED_IDENTIFIER_META}), identifier meta declared as a shared, named
  * component ({@see NAMED_IDENTIFIER_META}), an atomic batch limited to the types its
  * metadata lists ({@see ATOMIC_TYPES}), a to-one an update may only clear
- * ({@see CLEAR_ONLY_LINKAGE}) and a type that opts out of its `self` link
- * ({@see SELF_LINK_OPT_OUT}).
+ * ({@see CLEAR_ONLY_LINKAGE}) and a type serving endpoints whose resources carry no
+ * `self` link ({@see SELF_LINK_OPT_OUT}).
  * A change that moves every
  * document raises `BASELINE` and `CONTRACT` together; the second witness,
  * `contract-witness-baseline.json`, and the CI guard hold `BASELINE` to that.
@@ -508,11 +508,12 @@ final class GeneratorContract
     public const CLEAR_ONLY_LINKAGE = 54;
 
     /**
-     * The contract that introduced self link opt-outs ({@see Metadata\DeclaresSelfLink}): a
-     * type that serves endpoints of its own has a `<Type>ResourceLinks` that lists no `self`
+     * The contract that introduced types with endpoints and no `self` link: a type that
+     * serves endpoints of its own, but no fetch-one or with the link opted out
+     * ({@see Metadata\DeclaresSelfLink}), has a `<Type>ResourceLinks` that lists no `self`
      * and doesn't extend the shared `ResourceLinks`. A generator that expects every type
      * with a path to link to itself reads a `self` the server never renders. A document
-     * carries it only when a type that is not related-only opts out.
+     * carries it only when a type serving an endpoint of its own has no `self`.
      */
     public const SELF_LINK_OPT_OUT = 55;
 

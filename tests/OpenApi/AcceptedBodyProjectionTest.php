@@ -8,6 +8,7 @@ use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\Metadata\AcceptedBody;
 use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
 use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\ArticleImportRow;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeActionMetadata;
@@ -182,6 +183,8 @@ final class AcceptedBodyProjectionTest extends TestCase
             type: 'reports',
             uriType: 'reports',
             hasFields: false,
+            // Fetch-one keeps the type's `self` link, so only the action decides the contract.
+            operations: [OperationType::FetchOne],
             actions: [new FakeActionMetadata('import', ['POST'], ActionScope::Collection, $mode, accepts: $accepts)],
         )];
 

@@ -12,6 +12,7 @@ use haddowg\JsonApi\OpenApi\Metadata\DeclaresLinkObjects;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresRelatedOnly;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresResourceLinks;
 use haddowg\JsonApi\OpenApi\Metadata\DeclaresSelfLink;
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\ServerMetadataInterface;
 use haddowg\JsonApi\OpenApi\Metadata\TypeMetadataInterface;
 use haddowg\JsonApi\Pagination\MultiPaginator;
@@ -154,12 +155,15 @@ final readonly class LinkSchemaProjector
     }
 
     /**
-     * Whether the type's resource objects carry the by-convention `self` link: it is
-     * not related-only, and its metadata does not opt out ({@see DeclaresSelfLink}).
+     * Whether the type's resource objects carry the by-convention `self` link: it serves
+     * fetch-one, the URL the link names, it is not related-only, and its metadata does not
+     * opt out ({@see DeclaresSelfLink}).
      */
     public static function rendersSelfLink(TypeMetadataInterface $type): bool
     {
-        return !self::isRelatedOnly($type) && (!$type instanceof DeclaresSelfLink || $type->emitsSelfLink());
+        return \in_array(OperationType::FetchOne, $type->operations(), true)
+            && !self::isRelatedOnly($type)
+            && (!$type instanceof DeclaresSelfLink || $type->emitsSelfLink());
     }
 
     /**

@@ -602,6 +602,31 @@ decorates the server's should implement it and delegate. For the generated
 document, have the type's OpenAPI metadata implement `OpenApi\Metadata\DeclaresRelatedOnly`
 (see [OpenAPI](openapi.md)).
 
+## Types without a fetch-one route
+
+A resource's by-convention `self` link is `{base}/{uriType}/{id}`, the fetch-one route. A
+type that can only be created, or only listed, doesn't serve it. The server doesn't route,
+so it can't know which types those are. Name them with `withoutFetchOne()`:
+
+```php
+$server = $server->withoutFetchOne('reactions', 'audit-entries');
+```
+
+Their resources render no by-convention `self` link, wherever they appear: as primary data,
+in a collection, as a related resource or in `included`. Their relationship objects keep
+their `self` and `related` links, and a `self` returned from `getLinks()` still renders. A
+type renders a `self` only when it serves fetch-one, isn't
+[related-only](#related-only-types) and its resource hasn't opted out with
+`emitsSelfLink()`.
+
+The transformer reads the set through `Resource\DeclaresFetchOneTypesInterface`, which the
+server and its registry implement. It asks the resource's own resolver, then the server a
+response renders against. A resolver that decorates the server's should implement it and
+delegate; one that doesn't leaves every `self` as it was. An adapter fills the set from its
+operation allow-lists, with every registered type whose operations leave out fetch-one. The
+[OpenAPI document](openapi.md#links-and-describedby) needs nothing extra: it reads the
+type's `operations()`.
+
 ## Singleton types
 
 A [singleton type](resources.md#singleton-types) serves the caller's one resource at
