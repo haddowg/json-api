@@ -159,6 +159,10 @@ return DataResponse::fromResource($entity, $serializer)
 `POST /albums` then returns `201` with `Location: https://music.example/albums/{id}`,
 exercised end-to-end in
 [`GettingStartedTest`](../examples/music-catalog/tests/GettingStartedTest.php).
+Send the header only when the server serves that URL. A type that can be created but not
+fetched by id has nowhere to point it, so its handler leaves it out, and the
+[OpenAPI document](openapi.md#response-declarations) declares `Location` on a create's
+`201` only for a type whose operations include fetch-one.
 `withStatus()` lives on `AbstractResponse`, so any response can override its
 default — see the [withers table](#document-level-members-the-withers) below.
 

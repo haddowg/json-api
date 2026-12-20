@@ -1571,7 +1571,7 @@ can be updated, its `<Type>UpdateRequest` is the same document with a required `
 ## Response declarations
 
 By default every operation advertises the single success response it has always emitted — a
-create `201` (with `Location` and the created document), an update `200`, a delete `204`, a
+create `201` (with the created document, and `Location` when the type serves fetch-one), an update `200`, a delete `204`, a
 fetch `200`, a collection `200`. A type may **override** the success set an operation
 advertises, and a custom action **declares** its own, through a small family of immutable
 response objects in `haddowg\JsonApi\OpenApi\Metadata`. This is how a spec-valid `204`, an
@@ -1584,7 +1584,7 @@ them (a set). They are typed per operation so an illegal combination is unrepres
 
 | Object | Status | Body / headers | Valid on |
 |---|---|---|---|
-| `new Created()` | `201` | created resource document + `Location` | create |
+| `new Created()` | `201` | created resource document, + `Location` when the type serves fetch-one | create |
 | `new Ok()` | `200` | resource / collection document | update, fetch-one, fetch-collection |
 | `new NoContent()` | `204` | no body | create, update, delete, actions |
 | `new Accepted(string $jobType)` | `202` | the **job** type's document + `Content-Location` + `Retry-After` | create, update, actions |
