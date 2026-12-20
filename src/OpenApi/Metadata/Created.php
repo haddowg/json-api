@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\OpenApi\Metadata;
 
 /**
- * `201 Created` — the created resource document (with a `Location` header). The
- * historic default create response.
+ * `201 Created`: the created resource document, with a `Location` header when the type
+ * serves fetch-one. The historic default create response.
  */
 final readonly class Created implements CreateResponse
 {

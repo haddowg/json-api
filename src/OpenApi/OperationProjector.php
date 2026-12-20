@@ -534,18 +534,21 @@ final class OperationProjector
 
     /**
      * The concrete {@see Response} for one declared create success response. `201` is
-     * the created-resource shape (with `Location`), `204` a bodyless create, `202` the
-     * async-accept shape.
+     * the created-resource shape, `204` a bodyless create, `202` the async-accept shape.
+     * The `201` carries `Location` only when the type serves fetch-one: the header names
+     * the created resource's URL, and a server sends none for a URL it doesn't serve.
      */
     private function createSuccessResponse(TypeMetadataInterface $type, OperationResponseInterface $response, ServerMetadataInterface $server): Response
     {
         return match ($response->status()) {
             201 => new Response(
                 'The created ' . TypeNoun::of($type)->singular . '.',
-                headers: ['Location' => new Header(
-                    'The URL of the created resource.',
-                    schema: Schema::ofType('string')->withFormat('uri-reference'),
-                )],
+                headers: \in_array(OperationType::FetchOne, $type->operations(), true)
+                    ? ['Location' => new Header(
+                        'The URL of the created resource.',
+                        schema: Schema::ofType('string')->withFormat('uri-reference'),
+                    )]
+                    : [],
                 content: [MediaType::JSON_API => MediaType::ofSchema($this->typedDocument($type, OperationType::Create, 'Document'))],
             ),
             204 => Response::noContent('The resource was created; no content is returned.'),
