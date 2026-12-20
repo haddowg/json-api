@@ -8,6 +8,7 @@ use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\Metadata\AcceptedBody;
 use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
 use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\ArticleImportRow;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\Metadata\FakeActionMetadata;
@@ -46,8 +47,7 @@ final class AcceptedBodyProjectionTest extends TestCase
             'required' => false,
         ], $body);
         self::assertSame(ArticleImportRow::jsonSchema(), self::at($document, 'components', 'schemas', 'ArticleImportRow'));
-        // The type serves only actions, so its resources carry no `self` link either.
-        self::assertSame(GeneratorContract::toArray(acceptedBodies: true, selfLinkOptOut: true), self::at($document, 'info', 'x-generator'));
+        self::assertSame(GeneratorContract::toArray(acceptedBodies: true), self::at($document, 'info', 'x-generator'));
         self::assertNotNull(self::at($document, 'paths', '/reports/-actions/import', 'post', 'responses', '415'));
     }
 
@@ -131,7 +131,7 @@ final class AcceptedBodyProjectionTest extends TestCase
     {
         $document = $this->project(ActionInputMode::Raw, []);
 
-        self::assertSame(GeneratorContract::toArray(selfLinkOptOut: true), self::at($document, 'info', 'x-generator'), 'only the tier of a type with no fetch-one');
+        self::assertSame(['contract' => GeneratorContract::BASELINE], self::at($document, 'info', 'x-generator'));
     }
 
     #[Test]
@@ -183,6 +183,8 @@ final class AcceptedBodyProjectionTest extends TestCase
             type: 'reports',
             uriType: 'reports',
             hasFields: false,
+            // Fetch-one keeps the type's `self` link, so only the action decides the contract.
+            operations: [OperationType::FetchOne],
             actions: [new FakeActionMetadata('import', ['POST'], ActionScope::Collection, $mode, accepts: $accepts)],
         )];
 

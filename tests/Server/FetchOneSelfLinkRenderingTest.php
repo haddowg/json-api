@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Tests\Server;
 
+use haddowg\JsonApi\Atomic\AtomicResult;
 use haddowg\JsonApi\Operation\JsonApiOperationInterface;
 use haddowg\JsonApi\Operation\OperationHandlerInterface;
 use haddowg\JsonApi\Operation\Target;
@@ -12,6 +13,7 @@ use haddowg\JsonApi\Resource\AbstractResource;
 use haddowg\JsonApi\Resource\Field\BelongsTo;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\Str;
+use haddowg\JsonApi\Response\AtomicResultsResponse;
 use haddowg\JsonApi\Response\DataResponse;
 use haddowg\JsonApi\Schema\Link\Link;
 use haddowg\JsonApi\Schema\Link\ResourceLinks;
@@ -123,6 +125,28 @@ final class FetchOneSelfLinkRenderingTest extends TestCase
         self::assertNull(self::at($respond(Server::make()->withoutFetchOne('labels')), 'data', 'links'));
     }
 
+    /**
+     * Core renders `atomic:results` verbatim from the fragments an executor hands it. An
+     * executor renders each operation's response through the server and keeps its `data`
+     * and `meta`, so the rule reaches a result the way it reaches any document.
+     */
+    #[Test]
+    public function anAtomicResultOfATypeWithoutFetchOneRendersNoSelf(): void
+    {
+        $results = $this->atomicResults(Server::make()->withoutFetchOne('labels'));
+
+        self::assertSame('albums', self::at($results, '0', 'data', 'type'));
+        self::assertSame(['self' => ['href' => 'https://api.test/albums/1']], self::at($results, '0', 'data', 'links'), 'a type that serves fetch-one keeps its own');
+        self::assertSame('labels', self::at($results, '1', 'data', 'type'));
+        self::assertNull(self::at($results, '1', 'data', 'links'));
+        self::assertSame(self::PARENT_LINKS, self::at($results, '1', 'data', 'relationships', 'parent', 'links'));
+
+        self::assertSame(
+            ['self' => ['href' => 'https://api.test/labels/l1']],
+            self::at($this->atomicResults(Server::make()), '1', 'data', 'links'),
+        );
+    }
+
     #[Test]
     public function theServerSaysWhichTypesServeFetchOne(): void
     {
@@ -173,6 +197,39 @@ final class FetchOneSelfLinkRenderingTest extends TestCase
 
         /** @var array<string, mixed> $document */
         return $document;
+    }
+
+    /**
+     * The `atomic:results` of a batch that created an album and a label, each result
+     * rendered the way an executor renders it.
+     */
+    private function atomicResults(Server $server): mixed
+    {
+        $psr17 = new Psr17Factory();
+        $server = $server
+            ->withBaseUri('https://api.test')
+            ->register(AlbumResource::class)
+            ->register(LabelResource::class)
+            ->withPsr17($psr17, $psr17);
+        $request = new ServerRequest('POST', '/operations');
+
+        $label = (object) ['id' => 'l1', 'name' => 'Island', 'parent' => null];
+        $album = (object) ['id' => '1', 'title' => 'Debut', 'label' => $label];
+        $results = [];
+        foreach (['albums' => $album, 'labels' => $label] as $type => $object) {
+            $rendered = \json_decode(
+                (string) DataResponse::fromResource($object, $server->serializerFor($type))->toPsrResponse($server, $request)->getBody(),
+                true,
+                512,
+                \JSON_THROW_ON_ERROR,
+            );
+            self::assertIsArray($rendered);
+            $results[] = AtomicResult::fromDocument(['data' => $rendered['data'] ?? null]);
+        }
+
+        $body = \json_decode((string) AtomicResultsResponse::fromResults($results)->toPsrResponse($server, $request)->getBody(), true, 512, \JSON_THROW_ON_ERROR);
+
+        return self::at($body, 'atomic:results');
     }
 
     private static function at(mixed $value, string ...$keys): mixed

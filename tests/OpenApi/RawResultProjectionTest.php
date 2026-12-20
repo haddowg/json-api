@@ -8,6 +8,7 @@ use haddowg\JsonApi\OpenApi\GeneratorContract;
 use haddowg\JsonApi\OpenApi\Metadata\ActionInputMode;
 use haddowg\JsonApi\OpenApi\Metadata\ActionResource;
 use haddowg\JsonApi\OpenApi\Metadata\ActionScope;
+use haddowg\JsonApi\OpenApi\Metadata\OperationType;
 use haddowg\JsonApi\OpenApi\Metadata\RawResult;
 use haddowg\JsonApi\OpenApi\OpenApiProjector;
 use haddowg\JsonApi\Tests\OpenApi\Fixture\ArticleSummary;
@@ -41,8 +42,7 @@ final class RawResultProjectionTest extends TestCase
             self::at($document, ...$responses, ...['201', 'content', 'application/json']),
         );
         self::assertSame(ArticleSummary::jsonSchema(), self::at($document, 'components', 'schemas', 'ArticleSummary'));
-        // The type serves only actions, so its resources carry no `self` link either.
-        self::assertSame(GeneratorContract::toArray(rawContent: true, selfLinkOptOut: true), self::at($document, 'info', 'x-generator'));
+        self::assertSame(GeneratorContract::toArray(rawContent: true), self::at($document, 'info', 'x-generator'));
     }
 
     #[Test]
@@ -73,6 +73,8 @@ final class RawResultProjectionTest extends TestCase
             type: 'reports',
             uriType: 'reports',
             hasFields: false,
+            // Fetch-one keeps the type's `self` link, so only the action decides the contract.
+            operations: [OperationType::FetchOne],
             actions: [new FakeActionMetadata('export', ['POST'], ActionScope::Collection, ActionInputMode::None, responds: $responds)],
         )];
 
