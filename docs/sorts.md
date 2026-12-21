@@ -130,7 +130,7 @@ field of that type fails resolution with a `\LogicException`. A path crossing a 
 single value to order by and fails resolution too, which adapters raise when they warm up.
 
 A row whose relation holds nothing sorts as a `null` value of a field of the sorted type does:
-as the [largest value](#null-sorts-last), on offset and cursor pages alike.
+as the [largest value](#null-is-the-largest-value), on offset and cursor pages alike.
 Sorts reaching through relations work in `defaultSort()`, a relation's `withSorts()` and
 `defaultSort()`, `relatedQuery[<path>][sort]` and a sort family's resolver, and on offset and
 cursor pages alike: a resolved `SortByField` is a
@@ -411,13 +411,13 @@ re-sort must compare keys in a single cascading comparator. Handing the handler
 the full list lets each adapter compose natively and keeps the request's first
 sort field the primary key everywhere, as the spec requires.
 
-### Null sorts last
+### Null is the largest value
 
 Null is the largest value on every sort, on offset and cursor pages alike, whatever the
 data layer: an ascending sort puts rows whose value is null last, and a descending one,
 which reverses the order, puts them first. Rows tied on a key, nulls included, are ordered
 by the next directive. A database's own null order differs between platforms, so a data
-layer forces this one; [adapters](adapters.md#null-sorts-last-on-every-page) shows how.
+layer forces this one; [adapters](adapters.md#null-is-the-largest-value-on-every-page) shows how.
 
 Each element is a
 [`SortDirective`](../src/Resource/Sort/SortDirective.php) — a `final readonly`
@@ -512,7 +512,7 @@ Core ships
 as a reference handler that orders a PHP `list<array|object>`. It collects the
 directives' columns and runs one `usort` whose comparator cascades through them in
 significance order, so the first sort field stays primary, with
-[null as the largest value](#null-sorts-last):
+[null as the largest value](#null-is-the-largest-value):
 
 ```php
 public function apply(array $sorts, mixed $query): mixed
