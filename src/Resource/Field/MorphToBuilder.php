@@ -15,6 +15,7 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
 final class MorphToBuilder extends AbstractRelationBuilder
 {
     use DeclaresPolymorphicTypes;
+    use DeclaresStoredAlternateKeys;
     use ExemplifiesNullLinkage;
 
     /**
@@ -37,7 +38,8 @@ final class MorphToBuilder extends AbstractRelationBuilder
      * Reads the target's identifier off the parent instead of the target itself. The
      * closure receives the parent model and the request and returns `[$type, $id]`,
      * where `$type` is one of the declared JSON:API types and `$id` the target's
-     * storage key, or `null` when the relation is empty:
+     * primary key, or its alternate key with {@see storesAlternateKeys()}, or `null`
+     * when the relation is empty:
      *
      *     MorphTo::make('target', ['advertisers', 'agencies'])
      *         ->identifiedBy(static fn(mixed $campaign): ?array => $campaign instanceof Campaign && $campaign->targetId !== null
@@ -76,7 +78,8 @@ final class MorphToBuilder extends AbstractRelationBuilder
     /**
      * Reads the target's identifier from two fields of the parent, and declares them so a
      * data layer can compare them in a query: `$type` holds the target's stored type and
-     * `$id` its storage key or its wire id.
+     * `$id` its primary key, or its alternate key with {@see storesAlternateKeys()}, in
+     * its stored form or as a wire id.
      *
      *     MorphTo::make('subject', ['rfps', 'campaigns'])
      *         ->identifiedByColumns(type: 'subjectType', id: 'subjectId')
@@ -109,8 +112,9 @@ final class MorphToBuilder extends AbstractRelationBuilder
         $identifiedBy = $columns === null
             ? $this->identifiedBy
             : static fn(mixed $parent): ?array => $columns->pair($parent);
+        $this->guardStoredAlternateKeys($identifiedBy !== null, 'MorphTo');
 
-        return new MorphTo($this->fieldState(), $this->relationState(), $identifiedBy, $columns);
+        return new MorphTo($this->fieldState(), $this->relationState(), $identifiedBy, $columns, $this->storesAlternateKeys);
     }
 
     /**

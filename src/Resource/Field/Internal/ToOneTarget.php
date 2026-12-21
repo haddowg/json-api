@@ -37,7 +37,10 @@ final class ToOneTarget
 
     /**
      * The related object to render for to-one `$relation` on `$model`: the
-     * host-supplied target when there is one, otherwise the relation's own read.
+     * host-supplied target when there is one, otherwise the relation's own read. A
+     * supplied member with no target is the object on the parent with its type and id.
+     *
+     * @throws \LogicException when a supplied member's object can be found nowhere
      */
     public static function read(
         RelationInterface $relation,
@@ -46,7 +49,28 @@ final class ToOneTarget
         ?SerializerResolverInterface $resolver,
     ): mixed {
         $supplied = self::supplied($relation, $model, $request, $resolver);
+        if ($supplied === null) {
+            return $relation->readValue($model, $request);
+        }
 
-        return $supplied !== null ? $supplied->target : $relation->readValue($model, $request);
+        $member = $supplied->member;
+        if ($member === null || $member->target !== null || $resolver === null) {
+            return $supplied->target;
+        }
+
+        $serializer = IdentifiedLinkage::serializer($relation, $member, $resolver);
+        if ($serializer === null) {
+            return null;
+        }
+
+        return IdentifiedLinkage::requiredObject(
+            $relation,
+            $member,
+            $serializer,
+            StoredPair::wireId($serializer, $member->type, $member->id, $resolver),
+            IdentifiedLinkage::related($relation, $model, $request),
+            $resolver,
+            'the related object',
+        );
     }
 }

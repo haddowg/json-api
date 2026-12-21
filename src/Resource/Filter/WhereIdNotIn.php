@@ -16,7 +16,9 @@ final readonly class WhereIdNotIn implements \haddowg\JsonApi\Resource\Through\F
     use \haddowg\JsonApi\Resource\Filter\ExposesValueMetadata;
 
     /**
-     * @param list<\haddowg\JsonApi\Resource\Constraint\ConstraintInterface> $constraints declared value constraints
+     * @param list<\haddowg\JsonApi\Resource\Constraint\ConstraintInterface> $constraints    declared value constraints
+     * @param bool                                                           $columnDeclared whether `$column` was declared; when it wasn't and is `id`, it follows the type's `Id`
+     * @param \haddowg\JsonApi\Resource\Field\Id|null                         $idField        the type's own `Id`, once the type's filters are built or resolved, whose encoder decodes a requested id
      */
     public function __construct(
         public string $key = 'id',
@@ -32,9 +34,16 @@ final readonly class WhereIdNotIn implements \haddowg\JsonApi\Resource\Through\F
         public ?ListValue $list = null,
         public ?string $through = null,
         public ?\haddowg\JsonApi\Resource\Through\RelationPath $resolvedThrough = null,
+        public bool $columnDeclared = false,
+        public ?\haddowg\JsonApi\Resource\Field\Id $idField = null,
     ) {}
 
-    public static function make(string $key = 'id', string $column = 'id'): WhereIdNotInBuilder
+    /**
+     * With no `$column`, the filter compares the column the type's `Id` reads: `identifier`
+     * for `Id::make('identifier')` or `Id::make()->storedAs('identifier')`, and `id` for a
+     * computed id or one rendered by `serializeUsing()`, whose wire id is no column's value.
+     */
+    public static function make(string $key = 'id', ?string $column = null): WhereIdNotInBuilder
     {
         return WhereIdNotInBuilder::make($key, $column);
     }
@@ -47,6 +56,51 @@ final readonly class WhereIdNotIn implements \haddowg\JsonApi\Resource\Through\F
     public function listValue(): ?ListValue
     {
         return $this->list;
+    }
+
+    /**
+     * A copy comparing `$column`, the column the type's `Id` reads, as a filter declared
+     * with no column of its own does.
+     *
+     * @internal Set when the type's filters are built or resolved.
+     */
+    public function withIdColumn(string $column): static
+    {
+        return $this->rebuilt(['column' => $column]);
+    }
+
+    /**
+     * A copy carrying `$id`, the `Id` of the type it filters, so a data layer decodes the
+     * requested ids through its encoder.
+     *
+     * @internal Set when the type's filters are built or resolved.
+     */
+    public function withIdField(\haddowg\JsonApi\Resource\Field\Id $id): static
+    {
+        return $this->rebuilt(['idField' => $id]);
+    }
+
+    /**
+     * The requested ids as the filter's column holds them: each decoded through the type's
+     * id encoder when the filter compares the column the `Id` reads, a value the encoder
+     * can't decode kept as sent, and a uuid-shaped one in both cases a column may keep it
+     * in. Anything else is unchanged.
+     *
+     * @param list<mixed> $members
+     *
+     * @return list<mixed>
+     */
+    public function storageIds(array $members): array
+    {
+        $encoder = $this->idField?->encoder();
+        if ($encoder === null || $this->through !== null || $this->idField?->lookupColumn() !== $this->column) {
+            return $members;
+        }
+
+        return \haddowg\JsonApi\Resource\Field\StoredIdForms::forms(null, \array_map(
+            static fn(mixed $member): mixed => \is_string($member) || \is_int($member) ? $encoder->decode((string) $member) ?? $member : $member,
+            $members,
+        ));
     }
 
     public function targetColumn(): string

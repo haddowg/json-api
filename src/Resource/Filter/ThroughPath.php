@@ -66,7 +66,7 @@ final readonly class ThroughPath
             return null;
         }
 
-        return $this->relatedId?->column() ?? $this->relatedId?->name() ?? 'id';
+        return $this->relatedId?->lookupColumn() ?? 'id';
     }
 
     /**

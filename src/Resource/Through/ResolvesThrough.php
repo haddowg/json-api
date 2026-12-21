@@ -128,7 +128,11 @@ trait ResolvesThrough
             throw $refuse('which is not an id; a pivot row has none, so compare one of its pivot fields with a value filter.');
         }
 
-        $field = $path->field($member) ?? throw $refuse('which declares no such field.');
+        // An id or sort leaf left at `id` is the reached type's Id field, whatever name that
+        // was declared under, as `Id::make('identifier')` names it.
+        $field = (($kind === LeafKind::Id || $kind === LeafKind::Sort) && $member === 'id' ? $path->idField() : null)
+            ?? $path->field($member)
+            ?? throw $refuse('which declares no such field.');
 
         if ($kind === LeafKind::Relation) {
             if (!$field instanceof RelationInterface) {
@@ -144,7 +148,8 @@ trait ResolvesThrough
         if ($field instanceof RelationInterface) {
             throw $refuse('which is a relation; reach through it with the path and compare its id with WhereIdIn instead.');
         }
-        if ($field->relatedVia() !== null || $field->column() === null) {
+        // An Id always has a column its lookups compare, the primary key when it reads none.
+        if (!$field instanceof Id && ($field->relatedVia() !== null || $field->column() === null)) {
             throw $refuse('which stores no value of its own to compare.');
         }
 

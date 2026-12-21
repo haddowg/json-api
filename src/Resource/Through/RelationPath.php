@@ -153,6 +153,25 @@ final readonly class RelationPath
     }
 
     /**
+     * The reached type's {@see Id} field, whatever name it was declared under, or `null`
+     * when it declares none or the path ends on a pivot row.
+     */
+    public function idField(): ?Id
+    {
+        if ($this->endsOnPivot()) {
+            return null;
+        }
+
+        foreach ($this->leafFields as $field) {
+            if ($field instanceof Id) {
+                return $field;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * This path with `$leaf` as the field it reads.
      */
     public function withLeaf(FieldInterface $leaf): self
@@ -174,12 +193,17 @@ final readonly class RelationPath
     }
 
     /**
-     * The storage member the leaf field reads on a reached row.
+     * The storage member the leaf field reads on a reached row. An id leaf reads the
+     * column its lookups compare ({@see Id::lookupColumn()}).
      *
      * @throws \LogicException when the path has no leaf, or its leaf stores nothing
      */
     public function leafColumn(): string
     {
+        if ($this->leaf instanceof Id) {
+            return $this->leaf->lookupColumn();
+        }
+
         $column = $this->leaf?->column();
         if ($column === null) {
             throw new \LogicException(\sprintf('The path "%s" has no stored leaf field to read.', $this->path));

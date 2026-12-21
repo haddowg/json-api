@@ -542,8 +542,10 @@ MorphTo::make('target', ['advertisers', 'agencies'])
 ```
 
 The closure receives the parent and the request. It returns `[$type, $id]`, with
-`$type` one of the declared JSON:API types and `$id` the storage key, or `null` for an
-empty relation. The `id` in the linkage goes through the target type's id encoder,
+`$type` one of the declared JSON:API types and `$id` the target's primary key, or `null`
+for an empty relation. For a target type whose `Id` reads an
+[alternate key](ids.md#polymorphic-pairs-pointing-at-alternate-key-types), a data layer
+translates the primary key to it, unless the relation declares `storesAlternateKeys()`. The `id` in the linkage goes through the target type's id encoder,
 the same as it would if the target were rendered. A type the relation doesn't declare
 throws a `\LogicException`, which renders as a 500; its message names the class that
 declared the closure, the relation and the type.
@@ -555,8 +557,9 @@ way the pair's type picks the serializer that renders the target, so one class c
 back several declared types. When that serializer's `getType()` reports another type
 for the target, the target is left out of `included`. A host-supplied
 `ToOneRelationshipLinkage::none()` empties the relation, and a target supplied for an
-empty pair renders nothing. Writes are unaffected, so `fillUsing()` still owns them,
-and so is the OpenAPI document.
+empty pair renders nothing. A host-supplied `ToOneRelationshipLinkage::identified()`
+member replaces the pair, which is how a data layer renders a translated alternate key.
+Writes are unaffected, so `fillUsing()` still owns them, and so is the OpenAPI document.
 
 An identified relation is never [lazy](#lazy-linkage-and-withdata): the pair costs no
 load, so it emits `data` whatever the load-state predicate says.
@@ -617,8 +620,11 @@ query, which a [`WhereMorph`](filters.md#filtering-by-a-polymorphic-relation-whe
 filter needs: `MorphTo::identifierColumns()` returns them as a `MorphColumns`, or `null`
 for a relation identified by a closure. Like `identifiedBy()` it changes reads only.
 
-The id field may hold the target's storage key, which is what a write through core stores,
-or its wire id. The two differ only when the target type declares an
+The id field holds the target's primary key, or its alternate key when the relation
+declares `storesAlternateKeys()`; see
+[polymorphic pairs pointing at alternate-key types](ids.md#polymorphic-pairs-pointing-at-alternate-key-types).
+Either may be kept as stored, which is what a write through core stores, or as its wire
+id. The two differ only when the target type declares an
 [id encoder](ids.md#encoding-when-the-wire-id-differs-from-the-storage-key), and a text
 column holding the ids of several kinds of target often keeps the wire form. The linkage, a
 related read, an include and a `WhereMorph` accept either: `StoredIdForms::wireId()` turns a
@@ -649,7 +655,8 @@ A data layer loads included and related targets from the pairs, one query per ty
 `MorphTo::storedIdentifiers($parents, $request)` returns the stored ids of a page of
 parents grouped by type, deduplicated, in declared order, and
 `storedIdentifier($parent, $request)` returns one parent's pair. `storesIdentifiers()`
-says whether a relation was declared this way.
+says whether a relation was declared this way, and `storesAlternateKeys()` whether its
+pairs hold alternate keys.
 
 ## MorphToMany — a polymorphic to-many
 
@@ -785,7 +792,10 @@ deduplicated, in declared order, and `storedIdentifierList($parent, $request)` r
 one parent's pairs in order. Both relations implement `StoresIdentifiersInterface`,
 whose `storesIdentifiers()` says whether a relation was declared this way, and
 `MorphToMany::linkRowFields()` returns the `LinkRowFields` an `identifiedByRows()`
-relation declares.
+relation declares. Pairs hold each member's primary key unless the relation declares
+`storesAlternateKeys()`, as
+[polymorphic pairs pointing at alternate-key types](ids.md#polymorphic-pairs-pointing-at-alternate-key-types)
+describes.
 
 ### Pivot fields on the link rows
 

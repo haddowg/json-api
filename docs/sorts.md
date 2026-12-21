@@ -55,6 +55,12 @@ orders primarily by `trackNumber` ascending, then by `title` descending within
 each `trackNumber`. ([`SortsTest`](../examples/music-catalog/tests/SortsTest.php)
 asserts exactly this ordering.)
 
+A sortable `Id` is always `sort=id`, the member it renders as, whatever its field is
+named: `Id::make('identifier')->sortable()` is `sort=id`, and `sort=identifier` is an
+unrecognised sort, a `400`. It orders by the column the id's lookups compare, the
+[alternate key](ids.md#the-id-is-an-alternate-key) when the `Id` reads one, and the
+primary key for a computed id or one rendered by `serializeUsing()`.
+
 ## `allSorts()`: derived plus explicit
 
 `AbstractResource::allSorts()` is the full set of sorts a resource accepts. It

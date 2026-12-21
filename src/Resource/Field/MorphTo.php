@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Resource\Field;
 
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Field\Internal\IdentifiedLinkage;
 use haddowg\JsonApi\Resource\Field\Internal\StoredPair;
 use haddowg\JsonApi\Resource\Field\Internal\ToOneTarget;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
@@ -36,6 +37,7 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
         RelationState $relationState,
         private ?\Closure $identifiedBy = null,
         private ?MorphColumns $columns = null,
+        private bool $storesAlternateKeys = false,
     ) {
         parent::__construct($state, $relationState);
     }
@@ -63,6 +65,17 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
     }
 
     /**
+     * Whether the stored pairs hold each target's alternate key, as
+     * {@see MorphToBuilder::storesAlternateKeys()} declares. Otherwise a pair holds the
+     * target's primary key, which a data layer translates to the wire id of a type whose
+     * `Id` reads an alternate key.
+     */
+    public function storesAlternateKeys(): bool
+    {
+        return $this->storesAlternateKeys;
+    }
+
+    /**
      * The parent fields holding the target's stored type and id, when the relation was
      * declared with {@see MorphToBuilder::identifiedByColumns()}, so a data layer can
      * compare them in a query. `null` for a relation identified by a closure, or not at
@@ -74,8 +87,11 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
     }
 
     /**
-     * The target's `[type, id]` as the parent stores it, with `id` the storage key or
-     * the wire id, whichever it holds, or `null` when the relation is empty.
+     * The target's `[type, id]` as the parent stores it, or `null` when the relation is
+     * empty. The id is the target's primary key, or its alternate key when
+     * {@see storesAlternateKeys()}, in its stored form or as a wire id. Core can't tell a
+     * primary key from an alternate key, so a data layer translates a primary key to the
+     * alternate key of a type whose `Id` reads one before the pair renders.
      *
      * @return array{0: string, 1: string|int}|null
      *
@@ -118,8 +134,8 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
     /**
      * The stored target ids of every model in `$models`, grouped by type in declared
      * order, each type's ids deduplicated in first-seen order and empty types left
-     * out. Ids are storage keys, ready for one `id IN (...)` query per type. An empty
-     * relation contributes nothing.
+     * out. Ids are as {@see storedIdentifier()} returns them, ready for one `IN (...)`
+     * query per type. An empty relation contributes nothing.
      *
      * @param iterable<mixed> $models
      *
@@ -188,6 +204,13 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
                 return $relationship;
             }
 
+            if ($supplied?->member !== null) {
+                $this->bindIdentifiedTarget($relationship, $supplied->member, $model, $request, $resolver);
+                $this->finalizeToOne($relationship, $model, $request);
+
+                return $relationship;
+            }
+
             $related = $supplied !== null ? $supplied->target : $this->relatedValue($model, $request, $this->state->name);
             // Resolve the serializer for whichever declared type reports the
             // related object's own type (the shared per-relation rule).
@@ -218,7 +241,8 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
      * Binds the stored pair as the linkage, with the pair type's serializer for the
      * target as well, since a class serving several types can't say which it is. The
      * target is the host-supplied one, or else read off the parent only if the
-     * relationship is included. A supplied none empties the relation.
+     * relationship is included. A supplied none empties the relation, and a supplied
+     * {@see IdentifiedMember} replaces the pair.
      */
     private function bindStoredIdentifier(
         AbstractRelationship $relationship,
@@ -227,7 +251,15 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
         SerializerResolverInterface $resolver,
         ?ToOneRelationshipLinkage $supplied,
     ): void {
-        $pair = $supplied !== null && $supplied->target === null ? null : $this->storedIdentifier($model, $request);
+        $member = $supplied?->member;
+        if ($member !== null) {
+            IdentifiedLinkage::serializer($this, $member, $resolver);
+        }
+        $pair = match (true) {
+            $member !== null => [$member->type, $member->id],
+            $supplied !== null && $supplied->target === null => null,
+            default => $this->storedIdentifier($model, $request),
+        };
         if ($pair === null) {
             $fallback = $this->firstResolvableSerializer($resolver);
             if ($fallback !== null) {
@@ -239,6 +271,13 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
 
         [$type, $id] = $pair;
         if (!$resolver->hasSerializerFor($type)) {
+            // A supplied member of an unserializable type renders as none, as it does on
+            // any other relation.
+            $fallback = $member !== null ? $this->firstResolvableSerializer($resolver) : null;
+            if ($fallback !== null) {
+                $relationship->setData(null, $fallback);
+            }
+
             return;
         }
 
@@ -246,9 +285,9 @@ final readonly class MorphTo extends AbstractRelationValue implements Polymorphi
         $relationship->setStoredIdentifier(
             $type,
             StoredPair::wireId($serializer, $type, $id, $resolver),
-            $supplied !== null ? static fn(): mixed => $supplied->target : fn(): mixed => $this->relatedValue($model, $request, $this->state->name),
+            $supplied !== null && ($member === null || $member->target !== null) ? static fn(): mixed => $supplied->target : fn(): mixed => $this->relatedValue($model, $request, $this->state->name),
             $serializer,
-            new IdentifiedMember($type, $id, $supplied !== null && \is_object($supplied->target) ? $supplied->target : null),
+            $member ?? new IdentifiedMember($type, $id, $supplied !== null && \is_object($supplied->target) ? $supplied->target : null),
         );
     }
 

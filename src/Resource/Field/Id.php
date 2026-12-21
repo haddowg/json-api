@@ -80,6 +80,18 @@ final readonly class Id extends AbstractFieldValue
     }
 
     /**
+     * The column a lookup by wire id compares: the column the id reads, which may be an
+     * alternate key, or `id`, the primary key, for a computed id or one rendered by
+     * `serializeUsing()`, whose wire id is no column's value.
+     */
+    public function lookupColumn(): string
+    {
+        $column = $this->column();
+
+        return $column === null || $this->rendersThroughSerializeHook() ? 'id' : $column;
+    }
+
+    /**
      * Whether a client-supplied id is accepted (optional or required).
      */
     public function allowsClientId(): bool

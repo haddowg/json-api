@@ -36,6 +36,12 @@ as the related rows whose foreign key is a parent's id, never off the parent mod
 by setting or clearing it on those rows.
 _Avoid_: inverse, mappedBy, join column
 
+**Alternate key**:
+A unique column, other than the storage primary key, that a type's `Id` reads its wire id from
+(`Id::make('identifier')`). Clients only ever see and send it; storage keeps the primary key for its
+own joins. Who mints the value doesn't matter.
+_Avoid_: natural key (that names a key the client supplies, which may be the primary key), route key
+
 **Constraint**:
 Validation metadata attached to a **Field** or **Filter**; core never executes it.
 _Avoid_: rule, assertion

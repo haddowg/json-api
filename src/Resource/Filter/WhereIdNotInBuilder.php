@@ -23,17 +23,17 @@ final class WhereIdNotInBuilder implements FilterBuilderInterface
 
     public function __construct(
         private string $key = 'id',
-        private string $column = 'id',
+        private ?string $column = null,
     ) {}
 
-    public static function make(string $key = 'id', string $column = 'id'): self
+    public static function make(string $key = 'id', ?string $column = null): self
     {
         return new self($key, $column);
     }
 
     public function build(): WhereIdNotIn
     {
-        return new WhereIdNotIn($this->key, $this->column, $this->delimiter, $this->default, $this->hasDefault, $this->constraints, $this->description, $this->hasExample, $this->example, $this->deprecated, $this->builtListValue($this->delimiter), through: $this->through);
+        return new WhereIdNotIn($this->key, $this->column ?? 'id', $this->delimiter, $this->default, $this->hasDefault, $this->constraints, $this->description, $this->hasExample, $this->example, $this->deprecated, $this->builtListValue($this->delimiter), through: $this->through, columnDeclared: $this->column !== null);
     }
 
     public function delimiter(string $delimiter): self

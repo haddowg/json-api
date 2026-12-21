@@ -127,7 +127,7 @@ final class ThroughPathResolver
     private function resolvePath(FilterInterface $filter, array $fields, ?RelationHop $under, string $type): FilterInterface
     {
         if (($filter instanceof WhereIdIn || $filter instanceof WhereIdNotIn) && $filter->throughRelations() === null) {
-            $filter = $this->relatedIds($filter, self::listed($fields));
+            $filter = Internal\IdFilterColumn::apply($this->relatedIds($filter, $fields), $fields);
         }
 
         if ($filter instanceof ReachesThrough && ($through = $filter->throughRelations()) !== null) {
@@ -167,7 +167,7 @@ final class ThroughPathResolver
      *
      * @param list<FieldInterface> $fields
      *
-     * @throws \LogicException when the key names a relation but the column is not `id`, which could mean either
+     * @throws \LogicException when the key names a relation but the filter declares a column other than `id`, which could mean either
      */
     private function relatedIds(WhereIdIn|WhereIdNotIn $filter, array $fields): WhereIdIn|WhereIdNotIn
     {

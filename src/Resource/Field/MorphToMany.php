@@ -10,6 +10,7 @@ use haddowg\JsonApi\Collection\LinkRows\InMemoryLinkRows;
 use haddowg\JsonApi\Collection\LinkRows\LinkRowQuery;
 use haddowg\JsonApi\Pagination\OffsetWindow;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Field\Internal\IdentifiedLinkage;
 use haddowg\JsonApi\Resource\Field\Internal\StoredPair;
 use haddowg\JsonApi\Resource\ProvidesOutputTimezoneInterface;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
@@ -66,6 +67,7 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         private ?string $pivotThrough = null,
         private ?LinkRowFields $linkRowFields = null,
         private ?\Closure $queriedBy = null,
+        private bool $storesAlternateKeys = false,
     ) {
         parent::__construct($state, $relationState);
     }
@@ -86,6 +88,17 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
     public function storesIdentifiers(): bool
     {
         return $this->identifiedBy !== null || $this->linkRowFields !== null || $this->queriedBy !== null;
+    }
+
+    /**
+     * Whether the stored pairs hold each member's alternate key, as
+     * {@see MorphToManyBuilder::storesAlternateKeys()} declares. Otherwise a pair holds the
+     * member's primary key, which a data layer translates to the wire id of a type whose
+     * `Id` reads an alternate key.
+     */
+    public function storesAlternateKeys(): bool
+    {
+        return $this->storesAlternateKeys;
     }
 
     /**
@@ -203,8 +216,9 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
 
     /**
      * The members' `[type, id]` pairs as the parent stores them, in order, with each
-     * `id` the storage key rather than its encoded wire form. A pair repeated in the
-     * list is kept once, at its first position.
+     * `id` the member's primary key, or its alternate key when {@see storesAlternateKeys()},
+     * as stored rather than in its encoded wire form. A pair repeated in the list is kept
+     * once, at its first position.
      *
      * @return list<array{0: string, 1: string|int}>
      *
@@ -282,43 +296,6 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         return $members;
     }
 
-    /**
-     * The `meta.pivot` one member renders: each pivot field readable for this request,
-     * keyed by name, its stored value read off the member's row and cast by the field,
-     * or produced by its hook. A stored field the row doesn't hold renders `null`. The
-     * same values a host renders on the member's resource object on the related
-     * endpoint. `$outputTimezone` is the server's default output zone, which a date
-     * field adopts unless it set its own.
-     *
-     * @return array<string, mixed>
-     */
-    public function pivotValues(IdentifiedMember $member, mixed $parent, JsonApiRequestInterface $request, ?string $outputTimezone = null): array
-    {
-        $stored = [];
-        foreach ($this->storedPivotFields() as $field) {
-            $stored[$field->name()] = $member->row === null ? null : Accessor::get($member->row, $field->column() ?? $field->name());
-        }
-
-        $hooked = $this->hookedPivotValues($parent, $member->target, $stored, $request, $outputTimezone);
-
-        $values = [];
-        foreach ($this->readablePivotFieldsFor($request, $member->target) as $field) {
-            $name = $field->name();
-            if (\array_key_exists($name, $hooked)) {
-                $values[$name] = $hooked[$name];
-
-                continue;
-            }
-
-            if ($outputTimezone !== null && $field instanceof AcceptsDefaultOutputTimezoneInterface) {
-                $field = $field->withDefaultOutputTimezone($outputTimezone);
-            }
-            $values[$name] = $field->serializeWithoutRequest([$field->column() ?? $name => $stored[$name] ?? null]);
-        }
-
-        return $values;
-    }
-
     public function storedIdentifiers(iterable $models, JsonApiRequestInterface $request): array
     {
         $seen = [];
@@ -383,10 +360,13 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
         // relation's members per (parent, relation), for example narrowed to the rows
         // each member type's provider admits, without writing them onto the parent.
         $linkage = $this->relationshipLinkage($model, $request, $resolver);
+        $data = $linkage !== null ? IdentifiedLinkage::listed($linkage->data) : null;
         if ($this->storesIdentifiers()) {
             $relationship->setStoredMembers($this->storedMembers($model, $request, $resolver, $linkage), $serializer);
+        } elseif ($linkage !== null && ($members = IdentifiedLinkage::members($this, $data)) !== null) {
+            $relationship->setStoredMembersAsCallable(fn(): array => IdentifiedLinkage::entries($this, $members, $model, $request, $resolver, $this->boundIdentifierMeta($model, $request)), $serializer);
         } elseif ($linkage !== null) {
-            $relationship->setData($linkage->data, $serializer);
+            $relationship->setData($data, $serializer);
         } elseif ($this->shouldDeferLinkage($model, $resolver)) {
             $relationship
                 ->setDataAsCallable(fn(): mixed => $this->relatedValue($model, $request, $this->state->name), $serializer)
@@ -491,9 +471,9 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
                 'resource' => $serializer,
                 'target' => $target !== null
                     ? static fn(): object => $target
-                    : static function () use ($readParent, $serializer, $member, $id): ?object {
+                    : function () use ($readParent, $serializer, $member, $id, $resolver): ?object {
                         foreach ($readParent() as $object) {
-                            if ($serializer->getType($object) === $member->type && $serializer->getId($object) === $id) {
+                            if (IdentifiedLinkage::isOfType($this, $object, $member->type, $resolver) && $serializer->getId($object) === $id) {
                                 return $object;
                             }
                         }
