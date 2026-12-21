@@ -9,9 +9,12 @@ use haddowg\JsonApi\Hydrator\Relationship\ToManyRelationship as InputToMany;
 use haddowg\JsonApi\Hydrator\Relationship\ToOneRelationship as InputToOne;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Constraint\RelationshipType;
+use haddowg\JsonApi\Resource\Field\Internal\IdentifiedLinkage;
+use haddowg\JsonApi\Resource\Field\Internal\StoredPair;
 use haddowg\JsonApi\Resource\Field\Internal\ToOneTarget;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
 use haddowg\JsonApi\Schema\Relationship\AbstractRelationship;
+use haddowg\JsonApi\Schema\Relationship\IdentifiedMember;
 use haddowg\JsonApi\Schema\Relationship\ToManyRelationship as OutputToMany;
 use haddowg\JsonApi\Schema\Relationship\ToOneRelationship as OutputToOne;
 use haddowg\JsonApi\Serializer\SerializerInterface;
@@ -518,7 +521,8 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
      * Otherwise the value is read eagerly and the data member is set, exactly as
      * before. Either way the value comes from an injected
      * {@see \haddowg\JsonApi\Serializer\ToOneRelationshipLinkageInterface} when it
-     * supplies one, and off the parent otherwise.
+     * supplies one, and off the parent otherwise. A supplied
+     * {@see IdentifiedMember} renders without an object ({@see bindIdentifiedTarget()}).
      */
     protected function buildToOne(
         mixed $model,
@@ -545,7 +549,12 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
                 // per the spec. The data member stays sparse in a full resource
                 // document via the transformer's include/current-relationship gate,
                 // so omitting it there is unaffected.
-                $relationship->setData(ToOneTarget::read($this, $model, $request, $resolver), $serializer);
+                $supplied = ToOneTarget::supplied($this, $model, $request, $resolver);
+                if ($supplied?->member !== null) {
+                    $this->bindIdentifiedTarget($relationship, $supplied->member, $model, $request, $resolver);
+                } else {
+                    $relationship->setData($supplied !== null ? $supplied->target : $this->readValue($model, $request), $serializer);
+                }
             }
         }
 
@@ -580,8 +589,12 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
             // page is supplied it is used eagerly (always emitting a `data` member),
             // never deferred; the parent property is left untouched for its bystanders.
             $linkage = $this->relationshipLinkage($model, $request, $resolver);
-            if ($linkage !== null) {
-                $relationship->setData($linkage->data, $serializer);
+            $data = $linkage !== null ? IdentifiedLinkage::listed($linkage->data) : null;
+            $members = IdentifiedLinkage::members($this, $data);
+            if ($members !== null) {
+                $relationship->setStoredMembersAsCallable(fn(): array => IdentifiedLinkage::entries($this, $members, $model, $request, $resolver, $this->boundIdentifierMeta($model, $request)), $serializer);
+            } elseif ($linkage !== null) {
+                $relationship->setData($data, $serializer);
             } elseif ($this->shouldDeferLinkage($model, $resolver)) {
                 $relationship
                     ->setDataAsCallable(fn(): mixed => $this->relatedValue($model, $request, $this->state->name), $serializer)
@@ -597,6 +610,68 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         $this->finalizeToMany($relationship, $model, $request, $resolver);
 
         return $relationship;
+    }
+
+    /**
+     * Binds a host-supplied `$member` as a to-one's linkage. A member carrying its target,
+     * or whose object core needs anyway, for an `identifierMeta()` resolver or the
+     * serializer's own identifier meta, renders as that object does. Any other renders
+     * its type and id without an object, which is found on the parent only when the
+     * relationship is included. A member of a type with no registered serializer renders
+     * as an empty relation, as a target of no declared type does.
+     *
+     * @throws \LogicException when the relation does not declare the member's type, its
+     *                         type's id needs the object and the member carries none, or
+     *                         core needs the object and finds it nowhere
+     */
+    protected function bindIdentifiedTarget(
+        AbstractRelationship $relationship,
+        IdentifiedMember $member,
+        mixed $model,
+        JsonApiRequestInterface $request,
+        SerializerResolverInterface $resolver,
+    ): void {
+        $serializer = IdentifiedLinkage::serializer($this, $member, $resolver);
+        if ($serializer === null) {
+            foreach ($this->relationState->relatedTypes as $type) {
+                if ($resolver->hasSerializerFor($type)) {
+                    $relationship->setData(null, $resolver->serializerFor($type));
+
+                    break;
+                }
+            }
+
+            return;
+        }
+
+        $wireId = StoredPair::wireId($serializer, $member->type, $member->id, $resolver);
+        $related = IdentifiedLinkage::related($this, $model, $request);
+        $object = $member->target;
+        if ($object === null && IdentifiedLinkage::idNeedsObject($serializer, $member->type, $resolver)) {
+            throw IdentifiedLinkage::hookedIdWithoutTarget($this, $member);
+        }
+        // An identifierMeta() resolver or the serializer's own identifier meta reads the
+        // object, so look for it on the parent now.
+        if ($object === null && $this->relationState->identifierMetaResolver !== null) {
+            $object = IdentifiedLinkage::requiredObject($this, $member, $serializer, $wireId, $related, $resolver, 'its identifierMeta() resolver');
+        }
+        if ($object === null && IdentifiedLinkage::metaNeedsObject($serializer, $member->type, $resolver)) {
+            $object = IdentifiedLinkage::requiredObject($this, $member, $serializer, $wireId, $related, $resolver, 'its identifier meta, which its serializer reads off the object');
+        }
+
+        if ($object !== null) {
+            $relationship->setData($object, $serializer);
+
+            return;
+        }
+
+        $relationship->setStoredIdentifier(
+            $member->type,
+            $wireId,
+            fn(): object => IdentifiedLinkage::requiredObject($this, $member, $serializer, $wireId, $related, $resolver, 'included'),
+            $serializer,
+            $member,
+        );
     }
 
     /**
@@ -710,26 +785,52 @@ abstract readonly class AbstractRelationValue extends AbstractFieldValue impleme
         mixed $model,
         JsonApiRequestInterface $request,
     ): void {
+        $bound = $this->boundIdentifierMeta($model, $request);
+        if ($bound !== null) {
+            $relationship->withIdentifierMeta($bound);
+        }
+    }
+
+    /**
+     * This relation's {@see AbstractRelationBuilder::identifierMeta()} resolver bound to
+     * `$model` and `$request`, or `null` when none was declared. Only a relation that
+     * stores pairs hands it an {@see IdentifiedMember}; any other hands it the related
+     * object, so a supplied member reaching it without one is refused.
+     *
+     * @return (\Closure(mixed): array<string, mixed>)|null
+     */
+    protected function boundIdentifierMeta(mixed $model, JsonApiRequestInterface $request): ?\Closure
+    {
         $resolver = $this->relationState->identifierMetaResolver;
         if ($resolver === null) {
-            return;
+            return null;
         }
 
         // A pivot relation's `pivot` is a declared member of its identifier meta, so it wins
         // over a resolver returning the same name.
         $pivot = $this instanceof PivotRelationInterface && ($this->pivotFields() !== [] || $this->pivotAdditionalProperties() !== null);
+        $takesMembers = $this instanceof StoresIdentifiersInterface && $this->storesIdentifiers();
         $name = $this->name();
-        $relationship->withIdentifierMeta(
-            static function (mixed $related) use ($resolver, $model, $request, $pivot, $name): array {
-                $meta = $resolver($model, $related, $request);
-                if ($pivot && \array_key_exists('pivot', $meta)) {
-                    \haddowg\JsonApi\Resource\RenderedMeta::clash($request, \sprintf('the identifier meta of relation "%s"', $name), 'pivot', 'identifierMeta() resolver');
-                    unset($meta['pivot']);
-                }
 
-                return $meta;
-            },
-        );
+        return static function (mixed $related) use ($resolver, $model, $request, $pivot, $takesMembers, $name): array {
+            if (!$takesMembers && $related instanceof IdentifiedMember) {
+                $related = $related->target ?? throw new \LogicException(\sprintf(
+                    'Relation "%s" needs the "%s" resource "%s" for its identifierMeta() resolver, but the host supplied it as an %s with no target and the parent holds no such object. Supply the member with its target.',
+                    $name,
+                    $related->type,
+                    (string) $related->id,
+                    IdentifiedMember::class,
+                ));
+            }
+
+            $meta = $resolver($model, $related, $request);
+            if ($pivot && \array_key_exists('pivot', $meta)) {
+                \haddowg\JsonApi\Resource\RenderedMeta::clash($request, \sprintf('the identifier meta of relation "%s"', $name), 'pivot', 'identifierMeta() resolver');
+                unset($meta['pivot']);
+            }
+
+            return $meta;
+        };
     }
 
     /**

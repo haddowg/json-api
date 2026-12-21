@@ -23,7 +23,7 @@ final readonly class LinkRowFields
      * @param string                   $through the class backing the link rows, as named with `through()`
      * @param string                   $owner   the row field pointing at the owning parent
      * @param string                   $type    the row field holding the member's stored type
-     * @param string                   $id      the row field holding the member's storage key
+     * @param string                   $id      the row field holding the member's primary key, or its alternate key when the relation stores alternate keys
      * @param list<string>             $types   the relation's declared JSON:API types
      * @param array<array-key, string> $typeMap    stored type => JSON:API type; `[]` when the stored type is the JSON:API type
      * @param bool                     $hookWritten whether the relation's `fillUsing()` hook writes the rows, so no data layer creates one

@@ -25,6 +25,7 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
 {
     use DeclaresPivotFields;
     use DeclaresPolymorphicTypes;
+    use DeclaresStoredAlternateKeys;
     use ExemplifiesEmptyLinkage;
 
     /**
@@ -47,7 +48,7 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
      * type and id, and declares those rows in full so a data layer can query them itself.
      * Name the class backing the rows with {@see through()}, and here the row's fields:
      * `$owner` points at the owning parent, `$type` holds the member's stored type and
-     * `$id` its storage key.
+     * `$id` its primary key, or its alternate key with {@see storesAlternateKeys()}.
      *
      *     MorphToMany::make('companies', ['agencies', 'advertisers', 'publishers'])
      *         ->storedAs('userCompanies')
@@ -91,7 +92,8 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
      * Reads the members' identifiers off the parent instead of the members themselves.
      * The closure receives the parent model and the request and returns a list of
      * `[$type, $id]` pairs, where `$type` is one of the declared JSON:API types and
-     * `$id` the member's storage key:
+     * `$id` the member's primary key, or its alternate key with
+     * {@see storesAlternateKeys()}:
      *
      *     MorphToMany::make('companies', ['agencies', 'advertisers', 'publishers'])
      *         ->identifiedBy(static fn(mixed $user): array => $user instanceof User
@@ -218,7 +220,9 @@ final class MorphToManyBuilder extends AbstractRelationBuilder
             $this->guardRowFields($rows);
         }
 
-        return new MorphToMany($this->fieldState(), $this->relationState(), $this->identifiedBy, $pivotFields, $this->pivotThrough, $rows, $this->queriedBy);
+        $this->guardStoredAlternateKeys($this->identifiedBy !== null || $rows !== null || $this->queriedBy !== null, 'MorphToMany');
+
+        return new MorphToMany($this->fieldState(), $this->relationState(), $this->identifiedBy, $pivotFields, $this->pivotThrough, $rows, $this->queriedBy, $this->storesAlternateKeys);
     }
 
     /**
