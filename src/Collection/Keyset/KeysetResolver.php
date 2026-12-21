@@ -10,6 +10,7 @@ use haddowg\JsonApi\Exception\SortParamUnrecognized;
 use haddowg\JsonApi\Pagination\CursorBoundary;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
 use haddowg\JsonApi\Resource\Sort\KeysetSortInterface;
+use haddowg\JsonApi\Resource\Sort\QueryKeysetSortInterface;
 use haddowg\JsonApi\Resource\Sort\SortByField;
 use haddowg\JsonApi\Resource\Sort\SortDirective;
 use haddowg\JsonApi\Resource\Sort\SortInterface;
@@ -29,7 +30,7 @@ use haddowg\JsonApi\Resource\Sort\UnsupportedSort;
  * resource's `defaultSort()` directives when none is requested — so the
  * cursor path's 400s are byte-identical to the offset path's. Keys match through
  * {@see SortMatcher}, sort families included. Each matched directive must be a
- * {@see SortByField} or a {@see KeysetSortInterface} (any other sort has no
+ * {@see SortByField}, a {@see KeysetSortInterface} or a {@see QueryKeysetSortInterface} (any other sort has no
  * keyset translation → 500 {@see UnsupportedSort}, exactly as a plain sort
  * handler rejects it).
  *
@@ -61,7 +62,7 @@ final class KeysetResolver
      *
      * @throws SortParamUnrecognized when a requested (or default) sort field is not declared
      * @throws SortingUnsupported    when sorting is requested but no sorts are declared
-     * @throws UnsupportedSort       when a matched sort is neither a {@see SortByField} nor a {@see KeysetSortInterface}
+     * @throws UnsupportedSort       when a matched sort is neither a {@see SortByField}, a {@see KeysetSortInterface} nor a {@see QueryKeysetSortInterface}
      */
     public function resolve(array $requestedSort, array $sorts, array $defaultSort, string $pkColumn, bool $pkDefaultDescending = false, ?JsonApiRequestInterface $request = null): array
     {
@@ -77,7 +78,7 @@ final class KeysetResolver
                 if ($sort->column === $pkColumn) {
                     $sawPk = true;
                 }
-            } elseif ($sort instanceof KeysetSortInterface) {
+            } elseif ($sort instanceof KeysetSortInterface || $sort instanceof QueryKeysetSortInterface) {
                 $columns[] = new KeysetColumn($sort->key(), $directive->descending, $sort);
             } else {
                 throw new UnsupportedSort($sort);

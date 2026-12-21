@@ -178,8 +178,14 @@ _Avoid_: default (a default is a value the client can override)
 **Presence filter**:
 A **Filter** whose key applies a condition when present and ignores the value sent with it: a
 **Fixed value**, a **Filter group** whose children all have one, or `WhereNull`, `WhereNotNull`,
-`WhereHas` and `WhereDoesntHave`. Its **Projection** example is always `true`.
+`WhereColumn`, `WhereHas` and `WhereDoesntHave`. Its **Projection** example is always `true`.
 _Avoid_: toggle filter, flag filter
+
+**Match filter**:
+A `WhereMatches` **Filter** taking one boolean: `true` keeps the rows its children, each a
+**Presence filter**, all match, and `false` every other row, so the two always split the
+collection.
+_Avoid_: toggle filter, boolean group, negated filter
 
 **Set filter**:
 A `WhereSet` **Filter** asking whether a nullable column holds a value: `true` for IS NOT NULL,
@@ -269,6 +275,11 @@ _Avoid_: write description (for the fallback), mutation description
 **Keyset sort**:
 A custom **Sort** that can order a cursor page because it reports the value a row carries for the
 cursor token.
+
+**Query keyset sort**:
+A custom **Sort** ordering by an expression its data layer builds into the query, which orders
+offset and cursor pages alike and reads a cursor token's value back from the query.
+_Avoid_: DQL sort, raw sort, expression arm
 
 **Adapter**:
 Consumer-provided code that executes **Filter** and **Sort** metadata against a real data store.

@@ -153,7 +153,7 @@ final class ThroughPathResolver
 
             return $children === $filter->children
                 ? $filter
-                : new ($filter::class)($filter->key, $children, $filter->constraints, $filter->description, $filter->hasExample, $filter->example, $filter->deprecated);
+                : $filter->withChildren($children);
         }
 
         return $filter;

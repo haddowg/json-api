@@ -202,6 +202,8 @@ its target column (or relationship) to the filter key when you omit it.
 | `WhereThroughIn` (deprecated) | `make(string $key, ?string $path = null)` | a relationship path | the value reached through a dotted path is any of a list; always a list, `acceptsList(delimited: false)`, `constrain(...)` and the shortcuts (see [Matching a list through a path](#matching-a-list-through-a-path-wherethroughin)) |
 | `WhereSet` | `make(string $key, ?string $column = null)` | a nullable column | whether the column holds a value, `true` or `false`; always a list of booleans, `default()` (see [Whether a column is set](#whether-a-column-is-set-whereset)) |
 | `WhereMorph` | `make(string $key, ?string $relation = null)` | a polymorphic relation | the relation's stored type and, optionally, ids (see [Filtering by a polymorphic relation](#filtering-by-a-polymorphic-relation-wheremorph)) |
+| `WhereColumn` | `make(string $column, string $operator, string $otherColumn, ?string $key = null)` | two columns, the second optionally on a related type | compares the two (presence-only); `through()` (see [Comparing two columns](#comparing-two-columns-wherecolumn)) |
+| `WhereMatches` | `make(string $key, array $children)` | the conditions its children apply | one boolean: `true` keeps the rows the children all match, `false` every other row; `default()` (see [A boolean over a condition](#a-boolean-over-a-condition-wherematches)) |
 
 `Where` carries the comparison operator as its third `make()` argument — `=`
 (the default), `like`, `starts`, `ends`, `>`, `>=`, `<`, `<=`, `!=` (with `<>` as
@@ -1109,6 +1111,102 @@ booleans, with the default shown on both. It takes `describedAs()`, `example()` 
 `WhereNull` and `WhereNotNull` stay presence-only: sending the key applies them and the
 value is ignored. Reach for `WhereSet` when the client chooses between the two, or when the
 filter needs a default.
+
+## Comparing two columns: `WhereColumn`
+
+`WhereColumn` compares two columns of the same row. A track whose working `revision`
+differs from the one it last published has unpublished changes:
+
+```php
+use haddowg\JsonApi\Resource\Filter\WhereColumn;
+
+WhereColumn::make('revision', '<>', 'publishedRevision', 'changed'),
+```
+
+```
+GET /tracks?filter[changed]=1   →  revision <> publishedRevision
+```
+
+The operators are `=`, `<>`, `<`, `<=`, `>` and `>=`, with `!=` read as `<>`; any other is
+a `\LogicException` when the filter is declared. The key defaults to the first column. Like
+`WhereNull` it is presence-only: sending the key applies it and the value is ignored. A
+row where either column is null doesn't match, as SQL compares them.
+
+`through()` moves the second column onto the type a path of to-one relations reaches, and
+compares it with the first column of the row itself:
+
+```php
+// Tracks behind the revision their album last published.
+WhereColumn::make('renderedRevision', '<', 'publishedRevision')->through('album'),
+```
+
+The second column then names a field of the reached type, as any `through()` filter's
+does. A data layer applies it as a correlated `EXISTS` along the path under each reached
+type's scope, so a track whose album the caller can't see doesn't match. Resolving a path
+that crosses a to-many relation or a pivot throws a `\LogicException`, which adapters
+raise at warm-up. It is not a `FiltersThrough`, since its leaf compares a column of the
+outer row; a data layer reads the reached column from the resolved path's
+`leafColumn()`, or from `atLeaf()->otherColumn`.
+
+## A boolean over a condition: `WhereMatches`
+
+`WhereMatches` turns a condition the server composes into a boolean the client sends.
+`true` keeps the rows its children all match, and `false` keeps every other row:
+
+```php
+use haddowg\JsonApi\Resource\Filter\WhereColumn;
+use haddowg\JsonApi\Resource\Filter\WhereMatches;
+use haddowg\JsonApi\Resource\Filter\WhereNull;
+
+WhereMatches::make('unsigned', [
+    WhereNull::make('artist'),
+    WhereNull::make('label'),
+]),
+
+WhereMatches::make('hasUnpublishedChanges', [
+    WhereColumn::make('revision', '<>', 'publishedRevision'),
+])->default(false),
+
+WhereMatches::make('behind', [
+    WhereColumn::make('renderedRevision', '<', 'publishedRevision')->through('album'),
+]),
+```
+
+```
+GET /tracks?filter[unsigned]=true    →  artist IS NULL AND label IS NULL
+GET /tracks?filter[unsigned]=false   →  every other track
+```
+
+`false` is the complement of `true`, so the two together are always the whole
+collection. A row whose condition SQL can't decide, such as one with a null
+`publishedRevision` under the `<>` above, falls under `false`.
+
+The children are ANDed; put a `WhereAny` inside for OR. Each must apply without a value,
+because the value is the toggle: a [presence filter](#documenting-presence-filters) such as
+`WhereNull`, `WhereNotNull`, `WhereColumn`, `WhereHas` or `WhereDoesntHave`, a filter pinned
+with [`fixed()`](#fixed-values), or a group of those. To ask whether a related relation is
+empty, use `WhereDoesntHave` with `through()` rather than `WhereNull`, which compares a
+column. A `WhereMatches` with no children, or with a child that needs a value, another
+`WhereMatches` included, fails when it is built, naming the child.
+
+An application's own self-applying filter can be a child when it reports itself
+presence-triggered through `PresenceTriggeredFilter`. A data layer negates only its
+condition, never the joins it adds, so such a child must keep its joins LEFT or move them
+into an `EXISTS`.
+
+The value is one boolean, read with `FILTER_VALIDATE_BOOLEAN` as `WhereSet` reads each of
+its members. Anything else, a list such as `true,false` included, is a `400`
+`FILTER_VALUE_INVALID`, raised by `WhereMatches::matches()`, which a data layer calls to
+read the value. Unlike `WhereSet` there is no "both": leave the key out, or don't declare a
+default. A declared `default()` applies when the key is absent, and a relation can drop it
+with `withoutFilterDefaults()`. In the OpenAPI document the parameter is `type: boolean`
+with the default as its schema's `default`. It takes `describedAs()`, `example()` and
+`deprecated()`.
+
+`WhereMatches` extends `WhereGroup`, so every walk over a filter group sees its children,
+their `through()` paths included. It is never presence-triggered. The reference
+`ArrayFilterHandler` evaluates it and `WhereColumn` in memory, `false` as the plain
+negation.
 
 ## Filtering by a polymorphic relation: `WhereMorph`
 

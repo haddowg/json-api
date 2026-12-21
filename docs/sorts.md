@@ -580,6 +580,22 @@ comparison, with null ordered as the largest value; see
 custom sort that doesn't implement the interface stays a `500` `UnsupportedSort`
 under cursor pagination.
 
+### Sorting by a query expression
+
+Some orders exist only in the query: a count from a correlated subquery, a `CASE` over
+dates. Such a sort has no value of its own to read off a row, so it implements the marker
+[`QueryKeysetSortInterface`](../src/Resource/Sort/QueryKeysetSortInterface.php) instead,
+through the extension its data layer provides. That extension adds the method building the
+expression from the data layer's query, given a name stem unique within the query that the
+expression uses for its parameters and identification variables. The data layer orders
+offset and cursor pages by the same expression and reads a cursor token's value back from
+the query, so the two kinds of page always agree.
+
+`KeysetResolver` accepts it as a keyset level named by the sort's key. Nothing in memory
+can evaluate a query expression, so the reference `ArraySortHandler` and `InMemoryKeyset`
+refuse it with `UnsupportedSort`, a `500`, before asking any arm: serving such a sort from an
+in-memory data layer is a configuration error, which adapters warn about at warm-up.
+
 ## Next / see also
 
 - [Fields](fields.md) — `->sortable()` and the field DSL.

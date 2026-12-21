@@ -72,7 +72,7 @@ final readonly class FilterDirective
             return self::describesSingleValue($filter);
         }
 
-        if (!$filter instanceof WhereGroup || $filter->isPresenceTriggered()) {
+        if (!$filter instanceof WhereGroup || $filter instanceof WhereMatches || $filter->isPresenceTriggered()) {
             return true;
         }
 

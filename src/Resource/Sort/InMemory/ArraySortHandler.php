@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Resource\Sort\InMemory;
 
 use haddowg\JsonApi\Resource\Field\Accessor;
+use haddowg\JsonApi\Resource\Sort\QueryKeysetSortInterface;
 use haddowg\JsonApi\Resource\Sort\SortByField;
 use haddowg\JsonApi\Resource\Sort\SortHandlerInterface;
 use haddowg\JsonApi\Resource\Sort\SortInterface;
@@ -21,7 +22,9 @@ use haddowg\JsonApi\Resource\Sort\UnsupportedSort;
  * {@see ArraySortArmInterface} (constructor-injected, first
  * {@see ArraySortArmInterface::supports()} match wins), which contributes the
  * directive's per-row sort key, before {@see UnsupportedSort} is raised — the
- * in-memory half of the framework's extensible-handler seam.
+ * in-memory half of the framework's extensible-handler seam. A
+ * {@see QueryKeysetSortInterface} sort orders by a query expression, so it is refused
+ * with {@see UnsupportedSort} before any arm is asked.
  *
  * @implements SortHandlerInterface<list<mixed>>
  */
@@ -138,6 +141,11 @@ final class ArraySortHandler implements SortHandlerInterface
 
                 return $value instanceof \BackedEnum ? $value->value : $value;
             };
+        }
+
+        // Only a query can evaluate this sort's expression.
+        if ($sort instanceof QueryKeysetSortInterface) {
+            throw new UnsupportedSort($sort);
         }
 
         foreach ($this->arms as $arm) {
