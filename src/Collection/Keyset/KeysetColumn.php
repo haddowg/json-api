@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Collection\Keyset;
 
 use haddowg\JsonApi\Resource\Sort\KeysetSortInterface;
+use haddowg\JsonApi\Resource\Sort\QueryKeysetSortInterface;
 
 /**
  * One column of a resolved keyset: the store column the active sort (or the
@@ -19,14 +20,16 @@ use haddowg\JsonApi\Resource\Sort\KeysetSortInterface;
  * A level ordered by a custom sort carries it as `$sort`, with the sort key as
  * `$column` (the name its value is keyed under in a cursor token). There is no
  * store column to read: the value comes from {@see KeysetSortInterface::keysetValue()}
- * and the data layer's arm for the sort supplies the comparison.
+ * and the data layer's arm for the sort supplies the comparison. A
+ * {@see QueryKeysetSortInterface} level's value comes from the query instead, which the
+ * data layer's reader supplies under the sort key.
  */
 final readonly class KeysetColumn
 {
     public function __construct(
         public string $column,
         public bool $descending,
-        public ?KeysetSortInterface $sort = null,
+        public KeysetSortInterface|QueryKeysetSortInterface|null $sort = null,
     ) {}
 
     /**
@@ -39,12 +42,14 @@ final readonly class KeysetColumn
 
     /**
      * The value `$row` carries on this level: the custom sort's
-     * {@see KeysetSortInterface::keysetValue()}, or `$readColumn` for a store column.
+     * {@see KeysetSortInterface::keysetValue()}, or `$readColumn` for a store column and
+     * for a {@see QueryKeysetSortInterface} level, whose value the reader reads back from
+     * the query under the sort key.
      *
      * @param callable(object, string): mixed $readColumn
      */
     public function valueOf(object $row, callable $readColumn): mixed
     {
-        return $this->sort !== null ? $this->sort->keysetValue($row) : $readColumn($row, $this->column);
+        return $this->sort instanceof KeysetSortInterface ? $this->sort->keysetValue($row) : $readColumn($row, $this->column);
     }
 }

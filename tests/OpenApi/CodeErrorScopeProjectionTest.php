@@ -29,7 +29,9 @@ use haddowg\JsonApi\Resource\Field\MorphTo;
 use haddowg\JsonApi\Resource\Field\Str;
 use haddowg\JsonApi\Resource\Filter\RelationHop;
 use haddowg\JsonApi\Resource\Filter\Where;
+use haddowg\JsonApi\Resource\Filter\WhereColumn;
 use haddowg\JsonApi\Resource\Filter\WhereIdIn;
+use haddowg\JsonApi\Resource\Filter\WhereMatches;
 use haddowg\JsonApi\Resource\Filter\WhereMorph;
 use haddowg\JsonApi\Resource\Filter\WhereThrough;
 use haddowg\JsonApi\Resource\Sort\SortByField;
@@ -877,6 +879,30 @@ final class CodeErrorScopeProjectionTest extends TestCase
 
         $readable = $this->project($this->server(articles: $articles, server: [...$refusing, 'canRefuseThrough' => static fn(RelationHop $hop): bool => false]));
         self::assertNotContains('ACCESS_DENIED', $this->codes($readable, '/articles', 'get'));
+    }
+
+    #[Test]
+    public function aColumnComparisonThroughARelationTheAdapterCanRefuseOffersTheSecurityCodes(): void
+    {
+        $column = WhereColumn::make('title', '=', 'body', 'echoes')->through('pinned');
+        foreach (['alone' => $column, 'as a toggle child' => WhereMatches::make('echoes', [$column])->build()] as $case => $filter) {
+            $articles = [
+                'fields' => [Id::make()->example('1')->build(), Str::make('title')->example('Hello')->build(), BelongsTo::make('pinned', 'comments')->build()],
+                'relations' => [new FakeRelationMetadata('pinned', ['comments'], false)],
+                'filters' => [$filter],
+            ];
+            $refusing = [
+                'canDenyAccess' => static fn(?TypeMetadataInterface $type, OperationKey $operation): bool => false,
+                'canRequireAuthentication' => static fn(?TypeMetadataInterface $type, OperationKey $operation): bool => false,
+                'canRefuseThrough' => static fn(RelationHop $hop): bool => $hop->relation->name() === 'pinned' && $hop->parentType === 'articles',
+            ];
+
+            $document = $this->project($this->server(articles: $articles, server: $refusing));
+            self::assertContains('ACCESS_DENIED', $this->codes($document, '/articles', 'get'), $case);
+
+            $readable = $this->project($this->server(articles: $articles, server: [...$refusing, 'canRefuseThrough' => static fn(RelationHop $hop): bool => false]));
+            self::assertNotContains('ACCESS_DENIED', $this->codes($readable, '/articles', 'get'), $case);
+        }
     }
 
     #[Test]

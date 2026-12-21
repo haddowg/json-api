@@ -101,6 +101,18 @@ abstract readonly class WhereGroup implements \haddowg\JsonApi\Resource\Deprecat
     }
 
     /**
+     * The same group over `$children`, every other member unchanged. A resolver rebuilds a
+     * group with its resolved children through this.
+     *
+     * @param list<FilterInterface> $children
+     */
+    public function withChildren(array $children): static
+    {
+        // @phpstan-ignore new.static
+        return new static($this->key, $children, $this->constraints, $this->description, $this->hasExample, $this->example, $this->deprecated);
+    }
+
+    /**
      * A group is presence-triggered — its request value is ignored — only when
      * **every** child is itself presence-triggered (all children fixed, possibly
      * through nested all-fixed groups). If any child consumes the value (a fanning

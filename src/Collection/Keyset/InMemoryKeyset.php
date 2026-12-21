@@ -6,6 +6,8 @@ namespace haddowg\JsonApi\Collection\Keyset;
 
 use haddowg\JsonApi\Pagination\CursorBoundary;
 use haddowg\JsonApi\Resource\Field\Accessor;
+use haddowg\JsonApi\Resource\Sort\QueryKeysetSortInterface;
+use haddowg\JsonApi\Resource\Sort\UnsupportedSort;
 
 /**
  * The in-memory keyset execution — the **ground truth** a SQL push-down
@@ -18,7 +20,9 @@ use haddowg\JsonApi\Resource\Field\Accessor;
  * predicate, over-fetches `limit + 1`, slices, and (for a backward page) flips
  * the directions and reverses. Values are read off a row with core's
  * {@see Accessor}, so the witness reads exactly what the serializer renders; a
- * level ordered by a custom sort reads the sort's own keyset value instead.
+ * level ordered by a custom sort reads the sort's own keyset value instead. A
+ * {@see QueryKeysetSortInterface} level has no value outside its query, so it is
+ * refused with {@see UnsupportedSort}.
  *
  * @see KeysetColumn the per-column (column, direction) the order is built from
  */
@@ -126,6 +130,10 @@ final class InMemoryKeyset
      */
     private function value(object $row, KeysetColumn $column): mixed
     {
+        if ($column->sort instanceof QueryKeysetSortInterface) {
+            throw new UnsupportedSort($column->sort);
+        }
+
         return $column->valueOf($row, Accessor::get(...));
     }
 

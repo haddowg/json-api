@@ -20,11 +20,13 @@ use haddowg\JsonApi\Resource\Filter\UnsupportedFilter;
 use haddowg\JsonApi\Resource\Filter\Where;
 use haddowg\JsonApi\Resource\Filter\WhereAll;
 use haddowg\JsonApi\Resource\Filter\WhereAny;
+use haddowg\JsonApi\Resource\Filter\WhereColumn;
 use haddowg\JsonApi\Resource\Filter\WhereDoesntHave;
 use haddowg\JsonApi\Resource\Filter\WhereHas;
 use haddowg\JsonApi\Resource\Filter\WhereIdIn;
 use haddowg\JsonApi\Resource\Filter\WhereIdNotIn;
 use haddowg\JsonApi\Resource\Filter\WhereIn;
+use haddowg\JsonApi\Resource\Filter\WhereMatches;
 use haddowg\JsonApi\Resource\Filter\WhereMorph;
 use haddowg\JsonApi\Resource\Filter\WhereNotIn;
 use haddowg\JsonApi\Resource\Filter\WhereNotNull;
@@ -84,6 +86,12 @@ final class ArrayFilterHandler implements FilterHandlerInterface
      * @var (\Closure(mixed, string, ?RelationInterface): (iterable<mixed>|null))|null
      */
     private ?\Closure $read = null;
+
+    /**
+     * The key of the filter being applied, the `filter[<key>]` its value arrived under,
+     * while its predicate is built.
+     */
+    private ?string $sentKey = null;
 
     /**
      * @param iterable<ArrayFilterArmInterface> $arms author arms for custom filter types, consulted in order
@@ -153,7 +161,12 @@ final class ArrayFilterHandler implements FilterHandlerInterface
         }
 
         /** @var list<mixed> $query */
-        $predicate = $this->predicate($filter, $value);
+        $this->sentKey = $filter->key();
+        try {
+            $predicate = $this->predicate($filter, $value);
+        } finally {
+            $this->sentKey = null;
+        }
 
         return \array_values(\array_filter($query, $predicate));
     }
@@ -171,6 +184,8 @@ final class ArrayFilterHandler implements FilterHandlerInterface
         }
 
         return match (true) {
+            $filter instanceof WhereMatches => $this->whereMatches($filter, $value),
+            $filter instanceof WhereColumn => $this->whereColumn($filter),
             $filter instanceof WhereAll => $this->whereAll($filter, $value),
             $filter instanceof WhereAny => $this->whereAny($filter, $value),
             $filter instanceof Where => $this->where($filter, $value, $ids),
@@ -287,6 +302,61 @@ final class ArrayFilterHandler implements FilterHandlerInterface
             }
 
             return true;
+        };
+    }
+
+    /**
+     * Toggle ({@see WhereMatches}): `true` keeps the rows every child matches and `false`
+     * every other row, the plain negation, so the two always split the collection. The
+     * children need no value, so none is passed down.
+     *
+     * @return \Closure(mixed): bool
+     */
+    private function whereMatches(WhereMatches $filter, mixed $value): \Closure
+    {
+        $wanted = $filter->matches($value, $this->sentKey);
+        $predicates = \array_map(fn(FilterInterface $child): \Closure => $this->predicate($child, null), $filter->children);
+
+        return static function (mixed $row) use ($predicates, $wanted): bool {
+            foreach ($predicates as $predicate) {
+                if (!$predicate($row)) {
+                    return !$wanted;
+                }
+            }
+
+            return $wanted;
+        };
+    }
+
+    /**
+     * Column comparison ({@see WhereColumn}): the row's first column against its second,
+     * or, through a path, against the second column of some row the path reaches and its
+     * type's scope admits. A null on either side never matches.
+     *
+     * @return \Closure(mixed): bool
+     */
+    private function whereColumn(WhereColumn $filter): \Closure
+    {
+        if ($filter->throughRelations() === null) {
+            return static fn(mixed $row): bool => $filter->compares(self::column($row, $filter->column), self::column($row, $filter->otherColumn));
+        }
+
+        // atLeaf() refuses a path that was never resolved.
+        $reachedColumn = $filter->atLeaf()->otherColumn;
+        $path = $filter->resolvedThrough();
+        \assert($path !== null);
+        $admit = $this->admit;
+        $read = $this->read;
+
+        return static function (mixed $row) use ($filter, $path, $reachedColumn, $admit, $read): bool {
+            $own = self::column($row, $filter->column);
+            foreach ($path->reach($row, $admit, $read) as $reached) {
+                if ($filter->compares($own, self::column($reached, $reachedColumn))) {
+                    return true;
+                }
+            }
+
+            return false;
         };
     }
 
