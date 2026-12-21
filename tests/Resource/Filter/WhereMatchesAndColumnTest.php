@@ -260,13 +260,68 @@ final class WhereMatchesAndColumnTest extends TestCase
         self::assertTrue($less->compares('10', '9'));
         self::assertTrue($less->compares(9, 10));
         self::assertTrue($equal->compares(2, 2.0));
-        self::assertFalse($equal->compares('1', 1));
-        self::assertTrue($differs->compares('1', 1));
-        self::assertFalse($less->compares('1', 2));
+        self::assertTrue($equal->compares('1', 1));
+        self::assertFalse($differs->compares('1', 1));
+        self::assertTrue($less->compares('1', 2));
         self::assertTrue($less->compares(new \DateTimeImmutable('2026-01-01'), new \DateTimeImmutable('2026-01-02')));
         self::assertTrue($equal->compares(new \DateTimeImmutable('2026-01-01T00:00:00+00:00'), new \DateTimeImmutable('2026-01-01T01:00:00+01:00')));
         self::assertFalse($equal->compares(null, null));
         self::assertFalse($differs->compares(null, 1));
+    }
+
+    #[Test]
+    public function aNumberComparesNumericallyWithANumericString(): void
+    {
+        $equal = WhereColumn::make('a', '=', 'b');
+        $differs = WhereColumn::make('a', '<>', 'b');
+        $greater = WhereColumn::make('a', '>', 'b');
+
+        foreach ([[1, '1'], ['1', 1], [1.5, '1.50'], [10, '10'], ['01', 1]] as [$left, $right]) {
+            self::assertTrue($equal->compares($left, $right));
+            self::assertFalse($differs->compares($left, $right));
+        }
+        self::assertTrue($greater->compares(10, '9'));
+        self::assertTrue($differs->compares(1, 'one'));
+        self::assertFalse($equal->compares(1, 'one'));
+        // Two strings still compare byte by byte.
+        self::assertFalse($equal->compares('01', '1'));
+        self::assertFalse($equal->compares(null, '1'));
+        self::assertFalse($differs->compares(1, null));
+    }
+
+    #[Test]
+    public function twoRelatedObjectsCompareByTheirIdentity(): void
+    {
+        $types = [
+            'tracks' => [
+                Id::make()->numeric()->build(),
+                BelongsTo::make('author', 'people')->build(),
+                BelongsTo::make('editor', 'people')->build(),
+            ],
+            'people' => [Id::make('identifier')->build()],
+        ];
+        $resolver = new ThroughPathResolver(static fn(string $type): ?array => $types[$type] ?? null);
+        $ann = (object) ['id' => 1, 'identifier' => 'p-1'];
+        $annAgain = (object) ['id' => 1, 'identifier' => 'p-1'];
+        $bob = (object) ['id' => 2, 'identifier' => 'p-2'];
+        $tracks = [
+            (object) ['id' => 1, 'author' => $ann, 'editor' => $ann],
+            (object) ['id' => 2, 'author' => $ann, 'editor' => $annAgain],
+            (object) ['id' => 3, 'author' => $ann, 'editor' => $bob],
+            (object) ['id' => 4, 'author' => $ann, 'editor' => null],
+        ];
+        $ids = static fn(array $kept): array => \array_map(static fn(mixed $track): int => \is_object($track) && \is_int($track->id ?? null) ? $track->id : 0, $kept);
+
+        $same = $resolver->resolve(WhereColumn::make('author', '=', 'editor'), $types['tracks']);
+        self::assertInstanceOf(WhereColumn::class, $same);
+        self::assertSame($types['people'][0], $same->columnRelated);
+        self::assertSame([1, 2], $ids((new ArrayFilterHandler())->apply($same, $tracks, '')));
+
+        $different = $resolver->resolve(WhereColumn::make('author', '<>', 'editor'), $types['tracks']);
+        self::assertSame([3], $ids((new ArrayFilterHandler())->apply($different, $tracks, '')));
+
+        // Unresolved, two objects are equal only when they are the same object.
+        self::assertSame([1], $ids((new ArrayFilterHandler())->apply(WhereColumn::make('author', '=', 'editor'), $tracks, '')));
     }
 
     #[Test]

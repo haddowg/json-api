@@ -1139,8 +1139,11 @@ The operators are `=`, `<>`, `<`, `<=`, `>` and `>=`, with `!=` read as `<>`; an
 a `\LogicException` when the filter is declared. The key defaults to the first column. Like
 `WhereNull` it is presence-only: sending the key applies it and the value is ignored. A
 row where either column is null doesn't match, as SQL compares them. Two numbers compare
-numerically and two strings byte by byte, so `'01'` and `'1'` differ; values of different
-kinds only ever differ. `WhereColumn::compares()` is the reference.
+numerically, and so does a number against a numeric string, while two strings compare byte
+by byte, so `'01'` and `'1'` differ; values of other different kinds only ever differ. A
+column holding a to-one relation compares the related row's identity, as a foreign key
+does, so `WhereColumn::make('author', '<>', 'editor')` keeps the rows whose author and
+editor are different people. `WhereColumn::compares()` is the reference.
 
 `through()` moves the second column onto the type a path of to-one relations reaches, and
 compares it with the first column of the row itself:

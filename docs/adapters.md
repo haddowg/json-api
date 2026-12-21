@@ -166,7 +166,10 @@ read, so a hidden target never matches; ask the gate about
 at all.
 
 `WhereColumn` compares its two columns through `WhereColumn::compares()`: either being
-null never matches, and values of different kinds only ever differ. Through a path it
+null never matches, a number against a numeric string compares numerically, and values of
+other different kinds only ever differ. `leftOf()` and `rightOf()` read a row's values,
+turning a related object into its identity once a `ThroughPathResolver` has resolved which
+columns hold a to-one relation (`columnRelated`, `otherRelated`). Through a path it
 compares the row's first column with the second column of each reached row the admission
 closure lets through. `WhereMatches` reads its value with `matches()`, given the key of the
 filter the client sent, and keeps the rows its children all match for `true`, or every
