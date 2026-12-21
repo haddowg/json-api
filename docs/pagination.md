@@ -434,7 +434,7 @@ every adapter so the SQL push-down and any in-memory execution cannot drift:
   page and keeps that sort.
 - [`InMemoryKeyset`](../src/Collection/Keyset/InMemoryKeyset.php) — the PHP
   execution of the order: the forced NULL=largest comparator (`sort()`), the order
-  [every sort uses](sorts.md#null-sorts-last), and the
+  [every sort uses](sorts.md#null-is-the-largest-value), and the
   lexicographic strictly-after predicate (`after()`/`isAfter()`). It is both a
   ready-made in-memory executor and the **ground truth** a SQL push-down's
   forced `ORDER BY`/keyset `WHERE` must match byte-for-byte.
