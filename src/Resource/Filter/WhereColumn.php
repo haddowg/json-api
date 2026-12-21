@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Resource\Filter;
 
+use haddowg\JsonApi\Resource\Field\Accessor;
+use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Through\LeafKind;
 use haddowg\JsonApi\Resource\Through\ReachesThrough;
 use haddowg\JsonApi\Resource\Through\RelationPath;
@@ -43,8 +45,10 @@ final readonly class WhereColumn implements ReachesThrough, \haddowg\JsonApi\Res
     public const array OPERATORS = ['=', '<>', '<', '<=', '>', '>='];
 
     /**
-     * @param string $column      the column of the row the filter runs against
-     * @param string $otherColumn the column compared with it: of the same row, or, with a path, the field the path's reached type declares
+     * @param string  $column           the column of the row the filter runs against
+     * @param string  $otherColumn      the column compared with it: of the same row, or, with a path, the field the path's reached type declares
+     * @param Id|null $columnRelated    the related type's `Id` when `$column` holds a to-one relation, once resolved
+     * @param Id|null $otherRelated     the related type's `Id` when `$otherColumn` holds a to-one relation of the same row, once resolved
      *
      * @throws \LogicException when the operator is not one {@see OPERATORS} lists; {@see make()} also reads `!=`
      */
@@ -57,6 +61,8 @@ final readonly class WhereColumn implements ReachesThrough, \haddowg\JsonApi\Res
         public ?string $description = null,
         public ?string $through = null,
         public ?RelationPath $resolvedThrough = null,
+        public ?Id $columnRelated = null,
+        public ?Id $otherRelated = null,
     ) {
         if (!\in_array($operator, self::OPERATORS, true)) {
             throw new \LogicException(\sprintf(
@@ -157,13 +163,52 @@ final readonly class WhereColumn implements ReachesThrough, \haddowg\JsonApi\Res
     }
 
     /**
+     * A copy knowing which of its columns hold a to-one relation, by the related type's
+     * `Id`, so a related object compares by its identity as a foreign key does.
+     *
+     * @internal Set when a {@see ThroughPathResolver} resolves the filter.
+     */
+    public function withRelatedIds(?Id $column, ?Id $other): static
+    {
+        return $this->rebuilt(['columnRelated' => $column, 'otherRelated' => $other]);
+    }
+
+    /**
+     * The first column's value on `$row`: a related object's identity, the value its
+     * type's `Id` lookups compare, when the column holds a to-one relation.
+     */
+    public function leftOf(mixed $row): mixed
+    {
+        return self::identity(Accessor::get($row, $this->column), $this->columnRelated);
+    }
+
+    /**
+     * The second column's value on `$row`, the same row or one a path reached, read from
+     * `$column` when given, as the reached row's storage member. A related object reads as
+     * its identity, as {@see leftOf()} does.
+     */
+    public function rightOf(mixed $row, ?string $column = null): mixed
+    {
+        return self::identity(Accessor::get($row, $column ?? $this->otherColumn), $column === null ? $this->otherRelated : null);
+    }
+
+    private static function identity(mixed $value, ?Id $related): mixed
+    {
+        return $related !== null && \is_object($value) && !$value instanceof \BackedEnum ? Accessor::get($value, $related->lookupColumn()) : $value;
+    }
+
+    /**
      * Whether `$left`, the first column's value, compares with `$right`, the second's,
-     * under the operator, without PHP's type juggling. Either being null never matches,
-     * as in SQL. Two numbers compare numerically, two strings byte by byte, so `'01'` and
-     * `'1'` differ and `'10'` sorts before `'9'`, two dates as instants, and two booleans
-     * as booleans. A backed enum compares by its backing value and any other `Stringable`
-     * as its string. Values of different kinds only ever differ: they match `<>` and no
-     * other operator.
+     * under the operator, as SQL compares two columns. Either being null never matches.
+     * Two numbers compare numerically, and so does a number against a numeric string, as
+     * an integer column against a text one holding digits does. Two strings compare byte
+     * by byte, so `'01'` and `'1'` differ and `'10'` sorts before `'9'`. Two dates compare
+     * as instants and two booleans as booleans. A backed enum compares by its backing
+     * value and any other `Stringable` as its string. Two other objects, related objects
+     * the filter was not resolved to read the identity of, are equal only when they are
+     * the same object. Values of different kinds only ever differ: they match `<>` and no
+     * other operator. Read a row's values with {@see leftOf()} and {@see rightOf()}, which
+     * turn a related object into its identity.
      */
     public function compares(mixed $left, mixed $right): bool
     {
@@ -201,8 +246,11 @@ final readonly class WhereColumn implements ReachesThrough, \haddowg\JsonApi\Res
         return match (true) {
             (\is_int($left) || \is_float($left)) && (\is_int($right) || \is_float($right)) => $left <=> $right,
             \is_string($left) && \is_string($right) => \strcmp($left, $right) <=> 0,
+            (\is_int($left) || \is_float($left)) && \is_string($right) && \is_numeric($right),
+            \is_string($left) && \is_numeric($left) && (\is_int($right) || \is_float($right)) => (float) $left <=> (float) $right,
             \is_bool($left) && \is_bool($right) => $left <=> $right,
             $left instanceof \DateTimeInterface && $right instanceof \DateTimeInterface => $left <=> $right,
+            \is_object($left) && \is_object($right) => $left === $right ? 0 : null,
             default => null,
         };
     }

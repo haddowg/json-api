@@ -130,6 +130,10 @@ final class ThroughPathResolver
             $filter = Internal\IdFilterColumn::apply($this->relatedIds($filter, $fields), $fields);
         }
 
+        if ($filter instanceof WhereColumn) {
+            $filter = $this->columnRelations($filter, $fields);
+        }
+
         if ($filter instanceof ReachesThrough && ($through = $filter->throughRelations()) !== null) {
             return $filter->resolvedThrough() !== null
                 ? $filter
@@ -157,6 +161,42 @@ final class ThroughPathResolver
         }
 
         return $filter;
+    }
+
+    /**
+     * `$filter` knowing the `Id` of the related type behind each of its columns that holds
+     * a monomorphic to-one relation of the type, by its storage member, so a related object
+     * compares by its identity. The second column of a filter reaching through a path is
+     * on the reached type, so it is never one.
+     *
+     * @param list<FieldInterface> $fields
+     */
+    private function columnRelations(WhereColumn $filter, array $fields): WhereColumn
+    {
+        $column = $this->relatedIdOf($filter->column, $fields);
+        $other = $filter->throughRelations() === null ? $this->relatedIdOf($filter->otherColumn, $fields) : null;
+
+        return $column === $filter->columnRelated && $other === $filter->otherRelated ? $filter : $filter->withRelatedIds($column, $other);
+    }
+
+    /**
+     * @param list<FieldInterface> $fields
+     */
+    private function relatedIdOf(string $column, array $fields): ?Id
+    {
+        foreach ($fields as $field) {
+            if (!$field instanceof RelationInterface || $field->isToMany() || $field instanceof PolymorphicRelationInterface || ($field->column() ?? $field->name()) !== $column) {
+                continue;
+            }
+
+            foreach (($this->fieldsOf)($field->relatedTypes()[0] ?? '') ?? [] as $related) {
+                if ($related instanceof Id) {
+                    return $related;
+                }
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -338,7 +338,7 @@ final class ArrayFilterHandler implements FilterHandlerInterface
     private function whereColumn(WhereColumn $filter): \Closure
     {
         if ($filter->throughRelations() === null) {
-            return static fn(mixed $row): bool => $filter->compares(self::column($row, $filter->column), self::column($row, $filter->otherColumn));
+            return static fn(mixed $row): bool => $filter->compares($filter->leftOf($row), $filter->rightOf($row));
         }
 
         // atLeaf() refuses a path that was never resolved.
@@ -349,9 +349,9 @@ final class ArrayFilterHandler implements FilterHandlerInterface
         $read = $this->read;
 
         return static function (mixed $row) use ($filter, $path, $reachedColumn, $admit, $read): bool {
-            $own = self::column($row, $filter->column);
+            $own = $filter->leftOf($row);
             foreach ($path->reach($row, $admit, $read) as $reached) {
-                if ($filter->compares($own, self::column($reached, $reachedColumn))) {
+                if ($filter->compares($own, $filter->rightOf($reached, $reachedColumn))) {
                     return true;
                 }
             }
