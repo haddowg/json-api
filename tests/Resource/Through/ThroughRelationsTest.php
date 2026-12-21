@@ -399,12 +399,12 @@ final class ThroughRelationsTest extends TestCase
 
         $sorted = $handler->apply([new SortDirective($sort, false)], self::leads());
         self::assertIsArray($sorted);
-        self::assertSame([3, 4, 1, 2], self::idsOf($sorted));
+        self::assertSame([1, 2, 3, 4], self::idsOf($sorted));
 
         $hideAcme = static fn(string $path, array $rows): array => \array_values(\array_filter($rows, static fn(mixed $row): bool => !\is_object($row) || ($row->company_name ?? null) !== 'Acme'));
         $scoped = $handler->withRowAdmission($hideAcme)->apply([new SortDirective($sort, true)], self::leads());
         self::assertIsArray($scoped);
-        self::assertSame([2, 1, 3, 4], self::idsOf($scoped));
+        self::assertSame([1, 3, 4, 2], self::idsOf($scoped));
     }
 
     #[Test]
@@ -420,7 +420,7 @@ final class ThroughRelationsTest extends TestCase
 
         $sorted = (new ArraySortHandler())->withRelationReader($read)->apply([new SortDirective($sort, false)], $leads);
         self::assertIsArray($sorted);
-        self::assertSame([3, 2, 1], self::idsOf($sorted));
+        self::assertSame([2, 1, 3], self::idsOf($sorted));
     }
 
     #[Test]

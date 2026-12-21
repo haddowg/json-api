@@ -13,9 +13,9 @@ use haddowg\JsonApi\Resource\Sort\UnsupportedSort;
  * The in-memory keyset execution — the **ground truth** a SQL push-down
  * must match byte-for-byte (ADR 0025).
  *
- * It sorts the array by the forced NULL=largest order (its OWN comparator, NOT
- * core's {@see \haddowg\JsonApi\Resource\Sort\InMemory\ArraySortHandler}, whose
- * `<=>` orders NULL SMALLEST — the opposite), filters to the rows strictly after
+ * It sorts the array by the forced NULL=largest order (its own comparator, which
+ * also reads a level's custom keyset value, and orders nulls as
+ * {@see \haddowg\JsonApi\Resource\Sort\InMemory\ArraySortHandler} does), filters to the rows strictly after
  * the decoded boundary under the SAME order via the lexicographic AFTER
  * predicate, over-fetches `limit + 1`, slices, and (for a backward page) flips
  * the directions and reverses. Values are read off a row with core's
