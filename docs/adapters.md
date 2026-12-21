@@ -225,7 +225,22 @@ public function apply(array $sorts, mixed $query): mixed
 
 It understands only `SortByField` — the value object every `->sortable()` field
 auto-derives — and throws `UnsupportedSort` for anything else, which is exactly
-the seam a computed sort hooks into (below).
+the seam a computed sort hooks into (below). Its comparator treats null as the largest
+value, as the next section requires.
+
+### Null sorts last on every page
+
+Every sort orders null as the [largest value](sorts.md#null-sorts-last): last when
+ascending, first when descending, on offset pages as on cursor pages. A database's own null
+order differs by platform, so a data layer forces it: put a null flag before each column,
+in the column's own direction,
+
+    ORDER BY CASE WHEN c IS NULL THEN 1 ELSE 0 END ASC, c ASC
+    ORDER BY CASE WHEN c IS NULL THEN 1 ELSE 0 END DESC, c DESC
+
+and keep the cursor path's ordering the same, as `InMemoryKeyset` does. A sort that applies
+itself, through a self-applying interface or a data layer's arm, owns its own SQL and so its
+own null order: build the same flag into it.
 
 ### Filters and sorts that reach through relations
 

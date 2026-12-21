@@ -14,7 +14,9 @@ use haddowg\JsonApi\Resource\Sort\UnsupportedSort;
 /**
  * Reference {@see SortHandlerInterface} operating on a PHP `list<array|object>`:
  * one `usort` whose comparator cascades through the directives in significance
- * order, so the request's first sort field is the primary key. For tests and
+ * order, so the request's first sort field is the primary key. Null is the largest
+ * value on every directive, as a cursor page orders it: last when ascending, first when
+ * descending. For tests and
  * worked examples; not a production sort layer.
  *
  * A custom {@see SortInterface} the handler does not recognise (it sorts only by a
@@ -103,7 +105,7 @@ final class ArraySortHandler implements SortHandlerInterface
         /** @var list<mixed> $query */
         \usort($query, static function (mixed $a, mixed $b) use ($keys): int {
             foreach ($keys as [$key, $descending]) {
-                $cmp = $key($a) <=> $key($b);
+                $cmp = self::compare($key($a), $key($b));
                 if ($cmp !== 0) {
                     return $descending ? -$cmp : $cmp;
                 }
@@ -113,6 +115,20 @@ final class ArraySortHandler implements SortHandlerInterface
         });
 
         return $query;
+    }
+
+    /**
+     * Two sort keys in ascending order, with null as the largest value, so an ascending
+     * sort puts nulls last and a descending one, which flips the order, puts them first.
+     * Two non-nulls compare with `<=>`.
+     */
+    private static function compare(mixed $a, mixed $b): int
+    {
+        if ($a === null || $b === null) {
+            return ($a === null) <=> ($b === null);
+        }
+
+        return $a <=> $b;
     }
 
     /**

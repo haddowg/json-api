@@ -231,10 +231,13 @@ final readonly class InMemoryLinkRows implements LinkRowQueryInterface, LinkRowK
 
     /**
      * Two values of one row field in the order a database orders its column: integers by
-     * value, anything else by its string bytes.
+     * value, anything else by its string bytes, and null as the largest value.
      */
     private static function compare(mixed $a, mixed $b): int
     {
+        if ($a === null || $b === null) {
+            return ($a === null) <=> ($b === null);
+        }
         if (\is_int($a) && \is_int($b)) {
             return $a <=> $b;
         }
