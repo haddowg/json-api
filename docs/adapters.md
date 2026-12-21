@@ -165,10 +165,11 @@ read, so a hidden target never matches; ask the gate about
 `ThroughReadAccess::hopsOfRequested()` first, which refuses a type the caller may not read
 at all.
 
-`WhereColumn` compares its two columns, either being null never matching, through
-`WhereColumn::compares()`, and through a path it compares the row's first column with the
-second column of each reached row the admission closure lets through. `WhereMatches` reads
-its value with `matches()` and keeps the rows its children all match for `true`, or every
+`WhereColumn` compares its two columns through `WhereColumn::compares()`: either being
+null never matches, and values of different kinds only ever differ. Through a path it
+compares the row's first column with the second column of each reached row the admission
+closure lets through. `WhereMatches` reads its value with `matches()`, given the key of the
+filter the client sent, and keeps the rows its children all match for `true`, or every
 other row for `false`. A SQL data layer builds the `false` side as
 `CASE WHEN (<children>) THEN 1 ELSE 0 END = 0`, so a row whose condition is unknown falls
 under it, as the reference negation puts it.

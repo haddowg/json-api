@@ -9,8 +9,8 @@ use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
 use haddowg\JsonApi\Resource\Sort\SortInterface;
-use haddowg\JsonApi\Resource\Through\FiltersThrough;
 use haddowg\JsonApi\Resource\Through\PivotRowRelations;
+use haddowg\JsonApi\Resource\Through\ReachesThrough;
 use haddowg\JsonApi\Resource\Through\RelationPath;
 use haddowg\JsonApi\Resource\Through\SortsThrough;
 use haddowg\JsonApi\Resource\ThroughReadGateInterface;
@@ -92,8 +92,9 @@ final class ThroughReadAccess
 
     /**
      * The hops `$filter` reaches through from `$rootType`, whose inventory is `$fields`:
-     * a traversal's path, a relationship existence filter's relation, and those of every
-     * child of a group. Any other filter reaches through none. A filter family resolves
+     * a traversal's path, the path of any filter reaching through relations
+     * ({@see ReachesThrough}), a relationship existence filter's relation, and those of
+     * every child of a group. Any other filter reaches through none. A filter family resolves
      * its filter per request, so pass the filter it resolved. `$under` is the relation the
      * filter runs under, whose pivot row a path starting with `pivot` reaches.
      *
@@ -112,10 +113,12 @@ final class ThroughReadAccess
             return $this->pivotHops($legacy, $under);
         }
 
-        if ($filter instanceof FiltersThrough) {
+        // Every filter reaching through relations, a value-less one such as WhereColumn
+        // included, walks the hops its path names.
+        if ($filter instanceof ReachesThrough) {
             $filter = $this->resolver->resolve($filter, $fields, $under, $rootType);
         }
-        if ($filter instanceof FiltersThrough && ($path = $filter->resolvedThrough()) !== null) {
+        if ($filter instanceof ReachesThrough && ($path = $filter->resolvedThrough()) !== null) {
             return self::hopsThrough($path, $rootType);
         }
 

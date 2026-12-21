@@ -94,15 +94,17 @@ final readonly class WhereMatches extends WhereGroup implements HasRemovableDefa
 
     /**
      * Whether a requested value asks for the rows the children match (`true`) or every
-     * other row (`false`).
+     * other row (`false`). `$sentKey` is the `filter[<key>]` the value arrived under, which
+     * a refusal names: a group's key when this toggle is a group's child, its own
+     * otherwise.
      *
      * @throws FilterValueInvalid when the value is not one boolean
      */
-    public function matches(mixed $value): bool
+    public function matches(mixed $value, ?string $sentKey = null): bool
     {
         $boolean = \is_array($value) ? null : WhereSet::boolean($value);
 
-        return $boolean ?? throw new FilterValueInvalid($this->key, ['The value must be one boolean: true or false.']);
+        return $boolean ?? throw new FilterValueInvalid($sentKey ?? $this->key, ['The value must be one boolean: true or false.']);
     }
 
     public function hasDefault(): bool

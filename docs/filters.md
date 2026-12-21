@@ -1130,7 +1130,9 @@ GET /tracks?filter[changed]=1   →  revision <> publishedRevision
 The operators are `=`, `<>`, `<`, `<=`, `>` and `>=`, with `!=` read as `<>`; any other is
 a `\LogicException` when the filter is declared. The key defaults to the first column. Like
 `WhereNull` it is presence-only: sending the key applies it and the value is ignored. A
-row where either column is null doesn't match, as SQL compares them.
+row where either column is null doesn't match, as SQL compares them. Two numbers compare
+numerically and two strings byte by byte, so `'01'` and `'1'` differ; values of different
+kinds only ever differ. `WhereColumn::compares()` is the reference.
 
 `through()` moves the second column onto the type a path of to-one relations reaches, and
 compares it with the first column of the row itself:
@@ -1142,7 +1144,10 @@ WhereColumn::make('renderedRevision', '<', 'publishedRevision')->through('album'
 
 The second column then names a field of the reached type, as any `through()` filter's
 does. A data layer applies it as a correlated `EXISTS` along the path under each reached
-type's scope, so a track whose album the caller can't see doesn't match. Resolving a path
+type's scope, so a track whose album the caller can't see doesn't match. Its hops go
+through the [read access gate](#read-access-through-a-path) like any other path, alone or
+as a `WhereMatches` child, so a caller who may not read the relation is refused, and the
+OpenAPI document offers that refusal. Resolving a path
 that crosses a to-many relation or a pivot throws a `\LogicException`, which adapters
 raise at warm-up. It is not a `FiltersThrough`, since its leaf compares a column of the
 outer row; a data layer reads the reached column from the resolved path's
@@ -1197,7 +1202,8 @@ into an `EXISTS`.
 The value is one boolean, read with `FILTER_VALIDATE_BOOLEAN` as `WhereSet` reads each of
 its members. Anything else, a list such as `true,false` included, is a `400`
 `FILTER_VALUE_INVALID`, raised by `WhereMatches::matches()`, which a data layer calls to
-read the value. Unlike `WhereSet` there is no "both": leave the key out, or don't declare a
+read the value. It names the `filter[<key>]` the value was sent under: pass that key as
+`matches()`'s second argument when the toggle is a group's child. Unlike `WhereSet` there is no "both": leave the key out, or don't declare a
 default. A declared `default()` applies when the key is absent, and a relation can drop it
 with `withoutFilterDefaults()`. In the OpenAPI document the parameter is `type: boolean`
 with the default as its schema's `default`. It takes `describedAs()`, `example()` and

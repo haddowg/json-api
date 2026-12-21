@@ -15,6 +15,7 @@ use haddowg\JsonApi\Resource\Filter\FilterDirective;
 use haddowg\JsonApi\Resource\Filter\FilterInterface;
 use haddowg\JsonApi\Resource\Filter\InMemory\ArrayFilterHandler;
 use haddowg\JsonApi\Resource\Filter\ThroughPathResolver;
+use haddowg\JsonApi\Resource\Filter\ThroughReadAccess;
 use haddowg\JsonApi\Resource\Filter\Where;
 use haddowg\JsonApi\Resource\Filter\WhereAll;
 use haddowg\JsonApi\Resource\Filter\WhereAny;
@@ -48,6 +49,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(ArrayFilterHandler::class)]
 #[CoversClass(ThroughPathResolver::class)]
 #[CoversClass(FilterDirective::class)]
+#[CoversClass(ThroughReadAccess::class)]
 final class WhereMatchesAndColumnTest extends TestCase
 {
     #[Test]
@@ -226,6 +228,58 @@ final class WhereMatchesAndColumnTest extends TestCase
         $this->expectExceptionMessage('has not been resolved');
 
         (new ArrayFilterHandler())->apply(WhereColumn::make('revision', '<', 'publishedRevision')->through('album'), self::tracks(), '');
+    }
+
+    #[Test]
+    public function aColumnComparisonThroughAToOneReachesThatHopForTheGate(): void
+    {
+        $types = self::types();
+        $access = new ThroughReadAccess(new ThroughPathResolver(static fn(string $type): ?array => $types[$type] ?? null));
+        $column = WhereColumn::make('revision', '<', 'publishedRevision')->through('album');
+
+        foreach ([$column, WhereMatches::make('behind', [$column])->build()] as $filter) {
+            $hops = $access->hopsOf($filter, $types['tracks'], 'tracks');
+            self::assertCount(1, $hops);
+            self::assertSame('album', $hops[0]->relation->name());
+            self::assertSame('tracks', $hops[0]->parentType);
+            self::assertCount(1, $access->hopsOfRequested($filter, 'true', $types['tracks'], 'tracks'));
+        }
+
+        self::assertSame([], $access->hopsOf(WhereColumn::make('revision', '<', 'publishedRevision'), $types['tracks'], 'tracks'));
+    }
+
+    #[Test]
+    public function aColumnComparisonComparesWithoutTypeJuggling(): void
+    {
+        $equal = WhereColumn::make('a', '=', 'b');
+        $less = WhereColumn::make('a', '<', 'b');
+        $differs = WhereColumn::make('a', '<>', 'b');
+
+        self::assertFalse($equal->compares('01', '1'));
+        self::assertTrue($differs->compares('01', '1'));
+        self::assertTrue($less->compares('10', '9'));
+        self::assertTrue($less->compares(9, 10));
+        self::assertTrue($equal->compares(2, 2.0));
+        self::assertFalse($equal->compares('1', 1));
+        self::assertTrue($differs->compares('1', 1));
+        self::assertFalse($less->compares('1', 2));
+        self::assertTrue($less->compares(new \DateTimeImmutable('2026-01-01'), new \DateTimeImmutable('2026-01-02')));
+        self::assertTrue($equal->compares(new \DateTimeImmutable('2026-01-01T00:00:00+00:00'), new \DateTimeImmutable('2026-01-01T01:00:00+01:00')));
+        self::assertFalse($equal->compares(null, null));
+        self::assertFalse($differs->compares(null, 1));
+    }
+
+    #[Test]
+    public function aToggleInsideAGroupNamesTheKeyTheValueWasSentUnder(): void
+    {
+        $group = WhereAll::make('search', Where::make('title'), WhereMatches::make('unsigned', [WhereNull::make('artist')]))->build();
+
+        try {
+            (new ArrayFilterHandler())->apply($group, self::tracks(), 'Airbag');
+            self::fail('Expected FilterValueInvalid.');
+        } catch (FilterValueInvalid $e) {
+            self::assertSame(['parameter' => 'filter[search]'], $e->getErrors()[0]->source?->transform());
+        }
     }
 
     #[Test]

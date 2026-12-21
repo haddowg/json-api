@@ -10,4 +10,4 @@
 
 ## Consequences
 
-`WhereColumn`, its usual child, compares the outer row's column with one a `through()` path reaches, so it resolves through `ThroughPathResolver` but is no `FiltersThrough`: the shared `EXISTS`-at-the-leaf application would lose the outer column, and each data layer applies it in its own arm. A group is rebuilt through `WhereGroup::withChildren()`, so a subclass with state of its own, such as a match filter's default, keeps it through resolution.
+`WhereColumn`, its usual child, compares the outer row's column with one a `through()` path reaches, so it resolves through `ThroughPathResolver` but is no `FiltersThrough`: the shared `EXISTS`-at-the-leaf application would lose the outer column, and each data layer applies it in its own arm. The read-access gate follows every `ReachesThrough` filter's path, so its hops are still asked about. A group is rebuilt through `WhereGroup::withChildren()`, so a subclass with state of its own, such as a match filter's default, keeps it through resolution.

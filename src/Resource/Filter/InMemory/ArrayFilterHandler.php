@@ -88,6 +88,12 @@ final class ArrayFilterHandler implements FilterHandlerInterface
     private ?\Closure $read = null;
 
     /**
+     * The key of the filter being applied, the `filter[<key>]` its value arrived under,
+     * while its predicate is built.
+     */
+    private ?string $sentKey = null;
+
+    /**
      * @param iterable<ArrayFilterArmInterface> $arms author arms for custom filter types, consulted in order
      */
     public function __construct(iterable $arms = [])
@@ -155,7 +161,12 @@ final class ArrayFilterHandler implements FilterHandlerInterface
         }
 
         /** @var list<mixed> $query */
-        $predicate = $this->predicate($filter, $value);
+        $this->sentKey = $filter->key();
+        try {
+            $predicate = $this->predicate($filter, $value);
+        } finally {
+            $this->sentKey = null;
+        }
 
         return \array_values(\array_filter($query, $predicate));
     }
@@ -303,7 +314,7 @@ final class ArrayFilterHandler implements FilterHandlerInterface
      */
     private function whereMatches(WhereMatches $filter, mixed $value): \Closure
     {
-        $wanted = $filter->matches($value);
+        $wanted = $filter->matches($value, $this->sentKey);
         $predicates = \array_map(fn(FilterInterface $child): \Closure => $this->predicate($child, null), $filter->children);
 
         return static function (mixed $row) use ($predicates, $wanted): bool {

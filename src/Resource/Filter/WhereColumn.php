@@ -158,27 +158,58 @@ final readonly class WhereColumn implements ReachesThrough, \haddowg\JsonApi\Res
 
     /**
      * Whether `$left`, the first column's value, compares with `$right`, the second's,
-     * under the operator. Either being null never matches, as in SQL. A backed enum
-     * compares by its backing value.
+     * under the operator, without PHP's type juggling. Either being null never matches,
+     * as in SQL. Two numbers compare numerically, two strings byte by byte, so `'01'` and
+     * `'1'` differ and `'10'` sorts before `'9'`, two dates as instants, and two booleans
+     * as booleans. A backed enum compares by its backing value and any other `Stringable`
+     * as its string. Values of different kinds only ever differ: they match `<>` and no
+     * other operator.
      */
     public function compares(mixed $left, mixed $right): bool
     {
-        $left = $left instanceof \BackedEnum ? $left->value : $left;
-        $right = $right instanceof \BackedEnum ? $right->value : $right;
         if ($left === null || $right === null) {
             return false;
         }
 
+        $order = self::order(self::comparable($left), self::comparable($right));
+
         return match ($this->operator) {
-            '=' => $left == $right,
-            '<>' => $left != $right,
-            '<' => $left < $right,
-            '<=' => $left <= $right,
-            '>' => $left > $right,
-            default => $left >= $right,
+            '=' => $order === 0,
+            '<>' => $order !== 0,
+            '<' => $order !== null && $order < 0,
+            '<=' => $order !== null && $order <= 0,
+            '>' => $order !== null && $order > 0,
+            default => $order !== null && $order >= 0,
         };
     }
 
+    private static function comparable(mixed $value): mixed
+    {
+        return match (true) {
+            $value instanceof \BackedEnum => $value->value,
+            $value instanceof \DateTimeInterface => $value,
+            $value instanceof \Stringable => (string) $value,
+            default => $value,
+        };
+    }
+
+    /**
+     * How `$left` orders against `$right`, or `null` when they are of different kinds.
+     */
+    private static function order(mixed $left, mixed $right): ?int
+    {
+        return match (true) {
+            (\is_int($left) || \is_float($left)) && (\is_int($right) || \is_float($right)) => $left <=> $right,
+            \is_string($left) && \is_string($right) => \strcmp($left, $right) <=> 0,
+            \is_bool($left) && \is_bool($right) => $left <=> $right,
+            $left instanceof \DateTimeInterface && $right instanceof \DateTimeInterface => $left <=> $right,
+            default => null,
+        };
+    }
+
+    /**
+     * @return array{LeafKind, string}
+     */
     protected function throughLeaf(): array
     {
         return [LeafKind::Value, 'otherColumn'];
