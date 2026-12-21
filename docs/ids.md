@@ -37,7 +37,8 @@ Reach for an explicit `Id` field in two situations:
 
 - **The id lives in a non-default column.** Pass a name to `make()` and the id is
   read from that property instead of `id`: `Id::make('uuid')` renders the top-level
-  `id` from the object's `uuid` property (or `getUuid()`).
+  `id` from the object's `uuid` property (or `getUuid()`). When that column isn't the
+  primary key, see [the id is an alternate key](#the-id-is-an-alternate-key).
 - **You want a format rule.** A client-generated id (see below) should be
   constrained so a malformed client value is rejected before it reaches storage.
 
@@ -51,6 +52,125 @@ A uuid-shaped key with no encoder renders in lower case, whatever case its colum
 so a guid stored in capitals has the same id here as in any linkage read from a column.
 The same string is used wherever the resource appears in linkage, and a foreign key to
 the resource still holds the key as the resource stores it.
+
+## Which value the id is
+
+Pick the case that matches your table. Each one starts with what the storage looks like.
+
+### The id is the primary key
+
+The default. An `albums` table keyed by `id` declares `Id::make()`, and the wire id is
+that key as a string. Add a [format helper](#format-helpers-for-a-client-generated-id)
+for its shape, and decide [where a create's id comes from](#where-a-creates-id-comes-from):
+the store, `generated()`, or the client.
+
+### The id is an alternate key
+
+An `artists` table has an integer primary key that other tables point at, and a unique
+`identifier` column holding a UUIDv7 that clients see. Point the `Id` at that column,
+by naming it or by storing the default name there:
+
+```php
+Id::make('identifier')->uuid(),
+// or
+Id::make()->storedAs('identifier')->uuid(),
+```
+
+Clients only ever see and send `identifier`. A data layer looks a resource up by it
+wherever a wire id arrives: the resource endpoints, by-id loads, `filter[id]` and
+`sort=id`, relationship filters and sorts, linkage and writes. The primary key stays the row's key
+inside storage, so joins, foreign keys and paging keep using it. A
+[`WhereIdIn`](filters.md) or `WhereIdNotIn` declared without a column compares the
+column the `Id` reads, here `identifier`, and a filter or sort reaching through a relation
+to this type's id compares it too.
+
+An `Id` declared `sortable()` is `sort=id` in both forms, ordering by `identifier`.
+
+Two things are up to you:
+
+- **The column must be unique.** Nothing enforces it. Two rows sharing an alternate key
+  make a lookup ambiguous. Give it a unique index.
+- **Collation decides letter case.** A uuid-shaped id matches in lower or upper case,
+  because a uuid renders in lower case whatever case its column keeps. Any other id
+  matches exactly as the database compares it, so a case-insensitive collation, such as a
+  MySQL `_ci` one, matches it in any case.
+
+An application on Laravel declares the column explicitly as above. The adapter never
+reads the model's `getRouteKeyName()`.
+
+### The id is an alternate key read through a hook
+
+When the value needs reading through code, point the `Id` at the column and read it
+with a hook:
+
+```php
+Id::make()->storedAs('identifier')->extractUsing(static fn(Artist $artist): string => $artist->identifier()->toString()),
+```
+
+Lookups still compare the `identifier` column, so the hook must return what that
+column stores, in the form a lookup compares.
+
+### The wire id is an encoded form of the column
+
+Add an [encoder](#encoding-when-the-wire-id-differs-from-the-storage-key) to either of
+the cases above when the wire id is a transform of the stored value:
+
+```php
+Id::make('identifier')->encodeUsing(new ArtistCodec()),
+```
+
+The encoder works on the `Id`'s column: `encode()` takes the value the column holds and
+`decode()` returns it. A lookup decodes the wire id and compares the result with
+`identifier`, and a create with a client id writes the decoded value there.
+
+### The wire id is computed and maps back to the primary key
+
+When no column holds the wire id, compute it, and give it an encoder whose `decode()`
+returns the primary key:
+
+```php
+Id::make()->computed()
+    ->extractUsing(static fn(Artist $artist): string => $artist->publicCode())
+    ->encodeUsing(new PublicCodeToPrimaryKey()),
+```
+
+A data layer then looks a resource up by its primary key after decoding. This is also
+how to keep an existing bridge that decodes wire ids to primary keys. The same goes for
+an id rendered by `serializeUsing()`, whose wire id is no column's value either. A
+`WhereIdIn` declared without a column compares `id` for both, and so does `sort=id` on a
+sortable one, or a filter or sort reaching through a relation to such a type's id.
+
+A relation renders the linkage of such a type from the related objects, so a data layer
+loads them.
+
+### Polymorphic pairs pointing at alternate-key types
+
+A `MorphTo` declared with `identifiedBy()` or `identifiedByColumns()`, and a
+`MorphToMany` declared with `identifiedBy()`, `identifiedByRows()` or `queriedBy()`,
+read a stored `[type, id]` pair per target. The pair holds the target's **primary key**
+by default, so it works as a polymorphic foreign key. For a target type whose `Id` reads
+an alternate key, the data layer translates the stored key to that alternate key before
+the linkage renders, and translates a `WhereMorph` filter's ids and the link rows a
+write stores the other way.
+
+When the pairs hold the alternate key instead, say so:
+
+```php
+MorphToMany::make('items', ['tracks', 'albums', 'artists'])
+    ->storedAs('libraryItems')
+    ->through(LibraryItem::class)
+    ->identifiedByRows(owner: 'library', type: 'itemType', id: 'itemId')
+    ->storesAlternateKeys(),
+```
+
+It only affects target types with an alternate key, so they and types whose `Id` is the
+primary key can share one pair column. Two alternate-key types on one relation stored in
+different forms, one by primary key and one by alternate key, aren't supported.
+`storesAlternateKeys()` needs a relation that reads stored pairs, so declaring it on any
+other fails the build. The built relation reports it through `storesAlternateKeys()`.
+
+Either way the stored id may hold the key or its wire form when the type has an encoder;
+see [identifying the target without loading it](relations.md#identifying-the-target-without-loading-it).
 
 ## Format helpers for a client-generated id
 
@@ -250,8 +370,10 @@ interface IdEncoderInterface
 Id::make()->encodeUsing($myEncoder);
 ```
 
-The entity always holds the storage key. Core drives the entity's own id
-transform across both directions of the lifecycle:
+The entity always holds the storage key: the value of the `Id`'s column, which is the
+primary key or an [alternate key](#the-id-is-an-alternate-key). `decode()` returns that
+value. Core drives the entity's own id transform across both directions of the
+lifecycle:
 
 - **On serialize** the stored key is `encode()`d, so every rendered `id` (the
   top-level member and any id-as-field) is the wire form.

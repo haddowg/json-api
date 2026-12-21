@@ -24,7 +24,8 @@ final class ToManyRelationship extends AbstractRelationship
      * relationship's own serializer.
      *
      * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphToMany} for a
-     *           relation declared with `identifiedBy()`.
+     *           relation declared with `identifiedBy()`, and by any to-many whose host
+     *           supplies identified members.
      *
      * @param list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>}> $members
      *
@@ -43,7 +44,8 @@ final class ToManyRelationship extends AbstractRelationship
      * document that leaves the linkage out never reads them.
      *
      * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphToMany} for a
-     *           relation declared with `queriedBy()`.
+     *           relation declared with `queriedBy()`, and by any to-many whose host
+     *           supplies identified members.
      *
      * @param \Closure(): list<array{type: string, id: string, resource: SerializerInterface, target: \Closure(): mixed, meta?: array<string, mixed>}> $members
      *

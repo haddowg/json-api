@@ -345,7 +345,8 @@ abstract class AbstractRelationship
      * stored pair the identifier meta resolver receives, defaulting to `$type` and `$id`.
      *
      * @internal Set by {@see \haddowg\JsonApi\Resource\Field\MorphTo} for a relation
-     *           declared with `identifiedBy()`.
+     *           declared with `identifiedBy()`, and by any to-one whose host supplies an
+     *           identified member.
      *
      * @return $this
      */

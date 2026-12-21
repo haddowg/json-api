@@ -266,7 +266,9 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
     /**
      * Every sort the resource accepts: the field-derived
      * {@see \haddowg\JsonApi\Resource\Sort\SortByField}s, each carrying its field's
-     * description, plus any explicit {@see sorts()}. Keyed by sort key (later entries
+     * description, plus any explicit {@see sorts()}. A sortable `Id` is keyed `id`, the
+     * wire member it renders as, whatever its field is named, and orders by the column
+     * its lookups compare ({@see \haddowg\JsonApi\Resource\Field\Id::lookupColumn()}). Keyed by sort key (later entries
      * win, so an explicit sort replaces a field's own), returned as a list; a
      * {@see \haddowg\JsonApi\Resource\Sort\SortFamilyInterface} never replaces an
      * exact sort sharing its key ({@see \haddowg\JsonApi\Resource\Sort\SortMatcher::merge()}).
@@ -278,10 +280,14 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
         $derived = [];
         foreach ($this->allFields() as $field) {
             if ($field->isSortable()) {
-                $sort = \haddowg\JsonApi\Resource\Sort\SortByField::make(
-                    $field->name(),
-                    $field->column() ?? $field->name(),
-                );
+                // The id is always the wire member `id`, whatever its field is named, and
+                // sorts by the column its lookups compare.
+                $sort = $field instanceof \haddowg\JsonApi\Resource\Field\Id
+                    ? \haddowg\JsonApi\Resource\Sort\SortByField::make('id', $field->lookupColumn())
+                    : \haddowg\JsonApi\Resource\Sort\SortByField::make(
+                        $field->name(),
+                        $field->column() ?? $field->name(),
+                    );
                 $description = $field->getDescription();
                 if ($description !== null && $description !== '') {
                     $sort = $sort->describedAs($description);
@@ -1752,6 +1758,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
      * its {@see \haddowg\JsonApi\Resource\Filter\FilterInterface} value object. This
      * is the single point every consumer (the OpenAPI projection, the adapters)
      * reads filters through, so a builder never leaks past the declaration boundary.
+     * An id filter declared with no column compares the column the type's `Id` reads.
      * The result is cached for the resource's lifetime.
      *
      * @return list<\haddowg\JsonApi\Resource\Filter\FilterInterface>
@@ -1760,9 +1767,9 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
     {
         if ($this->filterCache === null) {
             $this->filterCache = \array_values(\array_map(
-                fn(\haddowg\JsonApi\Resource\Filter\FilterInterface|\haddowg\JsonApi\Resource\Filter\FilterBuilderInterface $filter): \haddowg\JsonApi\Resource\Filter\FilterInterface => $this->overCalendarDays($filter instanceof \haddowg\JsonApi\Resource\Filter\FilterBuilderInterface
+                fn(\haddowg\JsonApi\Resource\Filter\FilterInterface|\haddowg\JsonApi\Resource\Filter\FilterBuilderInterface $filter): \haddowg\JsonApi\Resource\Filter\FilterInterface => \haddowg\JsonApi\Resource\Filter\Internal\IdFilterColumn::apply($this->overCalendarDays($filter instanceof \haddowg\JsonApi\Resource\Filter\FilterBuilderInterface
                     ? $filter->build()
-                    : $filter),
+                    : $filter), $this->allFields()),
                 $this->filters(),
             ));
         }

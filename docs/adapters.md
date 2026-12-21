@@ -186,6 +186,10 @@ database adapter matches the same way by binding both cases of a uuid-shaped val
 `StoredIdForms::forms(null, [$value])` giving the forms to bind, and never by lower-casing
 the column.
 
+`WhereIdIn` and `WhereIdNotIn` decode each requested id through the type's id encoder
+before comparing, through the filter's own `storageIds()`, so a type whose `Id` is encoded,
+an alternate key or the primary key, matches the value its column holds.
+
 ### ArraySortHandler — one cascading comparator
 
 `ArraySortHandler::apply` honours the single-call ordered-list contract with one

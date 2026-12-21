@@ -836,7 +836,7 @@ final class ArrayFilterHandler implements FilterHandlerInterface
     {
         $members = $filter->list?->members($value) ?? $this->toList($value, $filter->delimiter);
 
-        return $filter instanceof WhereIn || $filter instanceof WhereNotIn ? $filter->comparedValues($members) : $members;
+        return $filter instanceof WhereIn || $filter instanceof WhereNotIn ? $filter->comparedValues($members) : $filter->storageIds($members);
     }
 
     /**

@@ -128,6 +128,43 @@ trait ReadsPivotFields
     }
 
     /**
+     * The `meta.pivot` one member renders: each pivot field readable for this request,
+     * keyed by name, its stored value read off the member's row and cast by the field,
+     * or produced by its hook. A stored field the row doesn't hold renders `null`. The
+     * same values a host renders on the member's resource object on the related
+     * endpoint. `$outputTimezone` is the server's default output zone, which a date
+     * field adopts unless it set its own.
+     *
+     * @return array<string, mixed>
+     */
+    public function pivotValues(\haddowg\JsonApi\Schema\Relationship\IdentifiedMember $member, mixed $parent, JsonApiRequestInterface $request, ?string $outputTimezone = null): array
+    {
+        $stored = [];
+        foreach ($this->storedPivotFields() as $field) {
+            $stored[$field->name()] = $member->row === null ? null : Accessor::get($member->row, $field->column() ?? $field->name());
+        }
+
+        $hooked = $this->hookedPivotValues($parent, $member->target, $stored, $request, $outputTimezone);
+
+        $values = [];
+        foreach ($this->readablePivotFieldsFor($request, $member->target) as $field) {
+            $name = $field->name();
+            if (\array_key_exists($name, $hooked)) {
+                $values[$name] = $hooked[$name];
+
+                continue;
+            }
+
+            if ($outputTimezone !== null && $field instanceof AcceptsDefaultOutputTimezoneInterface) {
+                $field = $field->withDefaultOutputTimezone($outputTimezone);
+            }
+            $values[$name] = $field->serializeWithoutRequest([$field->column() ?? $name => $stored[$name] ?? null]);
+        }
+
+        return $values;
+    }
+
+    /**
      * The entry that opens `meta.pivot` to members the pivot fields do not name, or `null`
      * when it is closed.
      */

@@ -36,11 +36,19 @@ use haddowg\JsonApi\Schema\Relationship\ToOneRelationshipLinkage;
  * A relation whose linkage is deferred by the load-state predicate still defers: the
  * seam is consulted only when core would otherwise read the parent.
  *
+ * A target supplied with {@see ToOneRelationshipLinkage::identified()} renders the
+ * linkage from its type and id without an object. Where core needs the object, for
+ * `included`, an `identifierMeta()` resolver or an `on()` hop, it uses the member's
+ * target, else the related object on the parent with the same type and id, and refuses
+ * a member it finds none for.
+ *
  * For a {@see \haddowg\JsonApi\Resource\Field\MorphTo} declared with `identifiedBy()`,
- * the stored `[type, id]` pair stays the linkage. A supplied target is the object
- * `included` renders, with the serializer of the pair's type, and a supplied none
- * empties the relation. A target supplied for an empty pair renders nothing. Return
- * `null` to keep the pair and let core read the target only if it is included.
+ * the stored `[type, id]` pair stays the linkage unless the host supplies an identified
+ * member, which replaces it, as a data layer translating a stored primary key does. A
+ * supplied target is the object `included` renders, with the serializer of the pair's
+ * type, and a supplied none empties the relation. A target supplied for an empty pair
+ * renders nothing. Return `null` to keep the pair and let core read the target only if
+ * it is included.
  */
 interface ToOneRelationshipLinkageInterface extends RelationshipLinkageInterface
 {

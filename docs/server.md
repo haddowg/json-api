@@ -433,11 +433,73 @@ attribute. The three answers mean:
 | `null` | What the parent holds, exactly as without the seam. |
 | `ToOneRelationshipLinkage::to($target)` | `$target`. A `MorphTo` serializes it by its own type; a target of no declared type renders as none. |
 | `ToOneRelationshipLinkage::none()` | An empty relation, even when the parent holds an object: `data: null`, nothing in `included`, and `null` for an attribute flattened through it. Writing such an attribute fails with `RELATED_ATTRIBUTE_OWNER_MISSING`, as it does for a null hop. |
+| `ToOneRelationshipLinkage::identified($member)` | The resource an `IdentifiedMember` names, by type and id, without an object. See below. |
 
 A relation the [load-state predicate](#relationship-load-state) defers still
 defers, and the seam is asked only when its data renders. Core does not serve the
 related endpoint (`GET /articles/1/author`): your handler reads the related object
 there, so read it through the same scoped path.
+
+### Linkage without the related objects
+
+A data layer that knows the related ids without loading the rows, for example from one
+query projecting a related type's [alternate key](ids.md#the-id-is-an-alternate-key),
+supplies `IdentifiedMember` values instead of objects: a list of them as a
+`RelationshipLinkage`'s `data` for a to-many, or one through
+`ToOneRelationshipLinkage::identified()` for a to-one. Any relation takes them.
+
+```php
+return new RelationshipLinkage([
+    new IdentifiedMember('artists', '0193a5c2-7d1e-7c3a-9b1f-2a4e6c8d0f12'),
+]);
+```
+
+The id is the value the related type's `Id` reads, which core renders through its id
+encoder, or the wire id itself. The linkage renders from the type and id, and nothing is
+read off the parent. The list may be any iterable. It mixes members with objects only by
+wrapping each object as a member carrying it as its `target`.
+
+Some renders need the object. Core takes the member's `target` when it has one, else the
+object in the relation's value on the parent whose id matches and whose type is the
+member's. An object's type is the one declared type whose serializer reports it; when
+several do, its class serves several types and the member's type decides. Stored pairs
+match parent objects the same way.
+
+That lookup can only tell types apart as far as their serializers do. A `Resource` whose
+`getType()` returns its own type whatever the object reports every object as its type, so
+when the candidate serializers don't tell objects apart, the member's or the pair's type
+is trusted, and an object of another type with the same id can be taken for it. A
+serializer that overrides `getType()` to discriminate, by class for example, gets
+mismatch protection. Core has no map from types to classes, so the reliable way is to
+supply each member's `target`, as both reference adapters do, rather than rely on the
+parent lookup.
+
+The renders that need the object:
+
+- `included` renders that object.
+- An `identifierMeta()` resolver receives it, as it receives any related object.
+- An [`on()`](fields.md) attribute hops through it.
+- A related type whose Resource overrides the deprecated `getMeta()`, or a bare serializer
+  that implements it, reads its identifier meta off the object, so each of its members
+  needs one.
+
+When it finds neither, core throws a `\LogicException`, which renders as a 500, so load
+the targets a request needs. A member carrying its target renders exactly as the target
+would, with its id and its serializer's identifier meta. A member of a type whose `Id` is
+computed or rendered by `serializeUsing()` must carry its target, since only the object
+renders its id.
+
+On a relation that declares pivot fields, such as a `BelongsToMany`, each member renders
+`meta.pivot` from its `row`, the pivot row it was read from, as an identified
+`MorphToMany`'s members do. A member carrying its target and no row leaves the pivot to
+its serializer, as an object does. A member with neither is refused when the relation
+stores pivot fields.
+
+A member of a type with no registered serializer renders a to-one as empty and is left
+out of a to-many. `ToOneRelationshipLinkage::identified()` keeps the linkage's target and
+the member's the same; constructing one with two different targets throws. On a
+`MorphTo` or `MorphToMany` that stores pairs, supplied members replace the stored pairs,
+as [relations](relations.md#identifying-the-target-without-loading-it) describes.
 
 ## Authorizing relation data
 

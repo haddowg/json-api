@@ -192,8 +192,8 @@ its target column (or relationship) to the filter key when you omit it.
 | `Where` | `make(string $key, ?string $column = null, string $operator = '=')` | a column | comparison; `singular()`, `deserializeUsing()`/`asBoolean()`, `default()` |
 | `WhereIn` | `make(string $key, ?string $column = null)` | a column | value in a set; `singular()`, `delimiter()`, `deserializeUsing()`, `default()` |
 | `WhereNotIn` | `make(string $key, ?string $column = null)` | a column | negation of `WhereIn`; `singular()`, `delimiter()`, `deserializeUsing()`, `default()` |
-| `WhereIdIn` | `make(string $key = 'id', string $column = 'id')` | the id, or a relation's related ids when the key names the relation | id in a set; `delimiter()`, `default()` (see [Filtering by a relation's ids](#filtering-by-a-relations-ids)) |
-| `WhereIdNotIn` | `make(string $key = 'id', string $column = 'id')` | the id, or a relation's related ids when the key names the relation | negation of `WhereIdIn`; `delimiter()`, `default()` |
+| `WhereIdIn` | `make(string $key = 'id', ?string $column = null)` | the id (the column the type's `Id` reads unless declared), or a relation's related ids when the key names the relation | id in a set; `delimiter()`, `default()` (see [Filtering by a relation's ids](#filtering-by-a-relations-ids)) |
+| `WhereIdNotIn` | `make(string $key = 'id', ?string $column = null)` | the id (the column the type's `Id` reads unless declared), or a relation's related ids when the key names the relation | negation of `WhereIdIn`; `delimiter()`, `default()` |
 | `WhereNull` | `make(string $key, ?string $column = null)` | a column | column is null (presence-only) |
 | `WhereNotNull` | `make(string $key, ?string $column = null)` | a column | column is not null (presence-only) |
 | `WhereHas` | `make(string $key, ?string $relationship = null)` | a relationship | has a related record (presence-only) |
@@ -889,8 +889,16 @@ WhereIdIn::make();                                             // filter[id]: th
 ```
 
 Keyed `id`, or by a name no relation has, an id filter compares the type's own ids, as it
-always has. Each value is a wire id of the related type, decoded through its encoder and
-validated against its format. A key that names a relation with a column other than `id`, such
+always has. Declared without a column, it compares the column the type's `Id` reads: an `Id`
+declared as `Id::make('identifier')` or `Id::make()->storedAs('identifier')` compares
+`identifier`, the type's [alternate key](ids.md#the-id-is-an-alternate-key). A computed `Id`,
+or one rendered by `serializeUsing()`, compares `id`, since its wire id is no column's value.
+Each value is a wire id of the related type, decoded through its encoder and validated
+against its format. An id filter of the type's own ids decodes the same way: once the type's
+filters are built or resolved it carries the type's `Id`, and `storageIds()` turns the
+requested wire ids into the values its column holds, as the reference `ArrayFilterHandler`
+and the SQL adapters compare them. The related type's id is its `Id` field whatever name that field was
+declared under. A key that names a relation with a declared column other than `id`, such
 as `WhereIdIn::make('template', 'templateKey')`, could mean either, so resolving it throws a
 `\LogicException` that adapters raise at warm-up; key a filter of the type's own ids by
 another name.
@@ -1285,7 +1293,10 @@ returns the wire ids, and through `selection($value)`, which returns a `MorphSel
 the type and the decoded storage keys, with `ids` `null` when the request names none.
 A stored id may hold a target's storage key or its wire id, so a data layer compares the
 column against `MorphTarget::storedForms($type, $selection->ids)`, which lists each key and,
-when the type's encoder renders it differently, its wire id.
+when the type's encoder renders it differently, its wire id. For a target type whose `Id`
+reads an [alternate key](ids.md#polymorphic-pairs-pointing-at-alternate-key-types), the
+column holds the primary key unless the relation declares `storesAlternateKeys()`, so the
+data layer translates the requested alternate keys to primary keys first.
 `idConstraints($type)` returns what each id of a type validates against.
 
 In the OpenAPI document `filter[<key>]` is a `deepObject` whose `type` is an enum of the

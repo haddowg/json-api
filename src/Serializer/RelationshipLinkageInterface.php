@@ -31,7 +31,14 @@ use haddowg\JsonApi\Schema\Relationship\RelationshipLinkage;
  * still supply its members here, for example narrowed to the rows each member type's
  * provider admits. For a MorphToMany declared with `identifiedBy()` the supplied `data`
  * lists {@see \haddowg\JsonApi\Schema\Relationship\IdentifiedMember} values, which
- * replace its stored pairs. When it returns a
+ * replace its stored pairs. Any other relation takes either its related objects or such
+ * members, which render its linkage by type and id without the objects, for example
+ * from a projection of the related type's id column, as a list or any other iterable.
+ * Where core needs an object, for `included`, an `identifierMeta()` resolver or a
+ * serializer that reads its identifier meta off the object, it uses the member's target,
+ * else the related object on the parent with the same type and id, and refuses a member
+ * it finds none for. A relation with pivot fields renders each member's `meta.pivot`
+ * from its row; see {@see \haddowg\JsonApi\Schema\Relationship\IdentifiedMember}. When it returns a
  * non-null {@see RelationshipLinkage}, that data is used as the relationship's
  * linkage (eagerly, always emitting a `data` member); when it returns `null` the
  * relation falls back to reading the value off the parent as before. Core ships no
