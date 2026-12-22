@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.37.0](https://github.com/haddowg/json-api/compare/v2.36.0...v2.37.0) (2026-12-21)
+
+
+### Features
+
+* add WhereMatches, WhereColumn and a query keyset sort marker ([#526](https://github.com/haddowg/json-api/issues/526)) ([dfeb2ba](https://github.com/haddowg/json-api/commit/dfeb2ba1a255c21be97d22166d4b394928884452))
+* let any relation render linkage from identifier-only members ([#525](https://github.com/haddowg/json-api/issues/525)) ([488c7ff](https://github.com/haddowg/json-api/commit/488c7ff915de20860eae89d1f2b9261087ad0204))
+
+
+### Bug Fixes
+
+* compare WhereColumn values in memory as SQL compares the columns ([#530](https://github.com/haddowg/json-api/issues/530)) ([94c3f67](https://github.com/haddowg/json-api/commit/94c3f6751d475bad3670fcb24174994d5e3e15ca))
+* sort null last on offset pages served in memory ([#529](https://github.com/haddowg/json-api/issues/529)) ([d8dc35b](https://github.com/haddowg/json-api/commit/d8dc35b6e4a3ddd858dd7b7bca3ee2e13e789ce8))
+
+
+### Miscellaneous Chores
+
+* keep new examples out of real applications' domains ([#527](https://github.com/haddowg/json-api/issues/527)) ([4b23976](https://github.com/haddowg/json-api/commit/4b239760d20c9cb76ee109324c8578310ac325e8))
+
 ## [2.36.0](https://github.com/haddowg/json-api/compare/v2.35.0...v2.36.0) (2026-12-20)
 
 
