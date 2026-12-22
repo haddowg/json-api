@@ -359,6 +359,11 @@ A framework-agnostic `@internal Accessor` reads/writes arrays and plain objects.
 An identified `MorphToMany` does the same from a list of pairs, narrowed by the
 `IdentifiedMember` values a host supplies through the to-many linkage seam
 ([ADR 0079](docs/adr/0079-an-identified-morphtomany-renders-linkage-from-its-stored-pairs.md)).
+Any relation's linkage seam also takes `IdentifiedMember` values, rendered from type and id
+without the object. Where core needs the object it uses the member's target, else the matching
+object on the parent, and throws when neither exists. Stored pairs hold the primary key unless
+the relation declares `storesAlternateKeys()`
+([ADR 0201](docs/adr/0201-any-relation-takes-identifier-only-linkage-and-stored-pairs-hold-the-primary-key.md)).
 
 ### Filters & sorts
 `src/Resource/Filter`, `src/Resource/Sort` → [filters](docs/filters.md),
