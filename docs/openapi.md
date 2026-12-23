@@ -420,6 +420,12 @@ sketch:
   [sort example](sorts.md#the-sort-example), and tables its
   [described keys](#sort-descriptions-x-sort-descriptions). A filter's declared
   [default](filters.md#default-values) is its `filter[<key>]` schema's `default`.
+- **Attribute defaults.** A field's [`default()`](fields.md#default-on-create-default) is the
+  `default` of its property in `<Type>CreateAttributes`, which the create request, an atomic
+  add and an action taking the type as its request document share. The read and update
+  schemas never carry one, and a [named shape](field-types.md) carries it in its create
+  component alone. A document with one declares the `FIELD_DEFAULTS` contract tier in its
+  [`x-generator`](#the-generator-contract-x-generator) stamp.
 - **`?include` / `fields[…]` on writes.** These two shape the *rendered document*, not the
   query that selects it, so they belong to every operation that answers with a resource
   document — a `POST` create and a `PATCH` update as much as a `GET`, with the identical

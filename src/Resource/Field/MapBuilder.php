@@ -15,6 +15,7 @@ namespace haddowg\JsonApi\Resource\Field;
  */
 final class MapBuilder extends AbstractFieldBuilder
 {
+    use DeclaresDefault;
     /** @use DeclaresFillHook<TValue> */
     use DeclaresFillHook;
     use BuildsNestedFieldset;

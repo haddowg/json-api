@@ -230,11 +230,13 @@ final class ContractWitnessServer
      * @param bool $selfLinkOptOut whether the reactions and receipts types, whose resource
      *                             objects carry no `self` link, are served, which the
      *                             baseline witness leaves out too
+     * @param bool $fieldDefaults whether an articles field declares a default, which its create
+     *                            schema carries and the baseline witness leaves out too
      */
-    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true, bool $clearOnlyLinkage = true, bool $selfLinkOptOut = true): ServerMetadataInterface
+    public static function build(bool $rawContent = true, bool $examples = true, bool $declaredLinks = true, bool $actionDeclarations = true, bool $scopes = true, bool $singleTargetPolymorphism = true, bool $actionLocations = true, bool $sortFamilies = true, bool $structuredLists = true, bool $deprecations = true, bool $actionFilters = true, bool $actionCreated = true, bool $relatedOnly = true, bool $filterFamilies = true, bool $listFilters = true, bool $identifierMeta = true, bool $openObjects = true, bool $identifiedPivots = true, bool $fixedMembership = true, bool $unions = true, bool $namedComponents = true, bool $singletons = true, bool $typedDocumentMeta = true, bool $nestedFieldsets = true, bool $typedRequestMeta = true, bool $narrowedEnums = true, bool $combinedConstraints = true, bool $renderedLinkage = true, bool $guaranteedLinkage = true, bool $atomicTypes = true, bool $clearOnlyLinkage = true, bool $selfLinkOptOut = true, bool $fieldDefaults = true): ServerMetadataInterface
     {
         $types = [
-            self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $guaranteedLinkage),
+            self::articles($rawContent, $actionDeclarations, $singleTargetPolymorphism, $actionLocations, $sortFamilies, $structuredLists, $deprecations, $actionFilters, $actionCreated, $filterFamilies, $listFilters, $identifierMeta, $openObjects, $identifiedPivots, $fixedMembership, $unions, $namedComponents, $nestedFieldsets, $narrowedEnums, $combinedConstraints, $renderedLinkage, $guaranteedLinkage, $fieldDefaults),
             self::people($clearOnlyLinkage),
             self::tags($deprecations),
             self::images($declaredLinks),
@@ -400,7 +402,7 @@ final class ContractWitnessServer
         )->component('Reviewer');
     }
 
-    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage, bool $guaranteedLinkage): FakeTypeMetadata
+    private static function articles(bool $rawContent, bool $actionDeclarations, bool $singleTargetPolymorphism, bool $actionLocations, bool $sortFamilies, bool $structuredLists, bool $deprecations, bool $actionFilters, bool $actionCreated, bool $filterFamilies, bool $listFilters, bool $identifierMeta, bool $openObjects, bool $identifiedPivots, bool $fixedMembership, bool $unions, bool $namedComponents, bool $nestedFieldsets, bool $narrowedEnums, bool $combinedConstraints, bool $renderedLinkage, bool $guaranteedLinkage, bool $fieldDefaults): FakeTypeMetadata
     {
         return FakeTypeMetadata::resource(
             type: 'articles',
@@ -436,7 +438,7 @@ final class ContractWitnessServer
                 ] : []),
                 Integer::make('wordCount')->nullable()->min(0)->multipleOf(10)->build(),
                 Decimal::make('rating')->exclusiveMin(0.0)->exclusiveMax(10.0)->build(),
-                Boolean::make('featured')->build(),
+                $fieldDefaults ? Boolean::make('featured')->default(false)->build() : Boolean::make('featured')->build(),
                 Date::make('releasedOn')->build(),
                 DateTime::make('publishedAt')->nullable()->build(),
                 // The three temporal projections: a non-default format that is still

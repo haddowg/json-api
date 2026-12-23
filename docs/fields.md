@@ -397,6 +397,47 @@ read constraints are still only those that apply on both writes.
 A [named shape](field-types.md) is one component for every field using it, so inside one
 a `guaranteed()->nullable()` member admits `null` on read whichever field uses it.
 
+### Default on create: `default()`
+
+`default()` declares the value a create stores when the request leaves the attribute out:
+
+```php
+Boolean::make('public')->default(false),
+Str::make('status')->enum(AlbumStatus::class)->default(AlbumStatus::Upcoming),
+Date::make('availableFrom')->default('2024-01-01'),
+```
+
+Write the value as a request would send it. An enum also takes a case, and a date is its
+string. It goes through validation, the cast and the write hooks as a sent value does, and
+the create schema carries it as `default`. No other schema does: an update never takes a
+default, since an absent member there means "no change", and a response always holds the
+stored value. A sent `null` is a value, so it is kept.
+
+Every attribute field takes one. Inside an `Obj` or `Map`, a child's default applies when the
+request sends the parent, or when the parent's own default supplies it:
+
+```php
+Obj::make('visibility')->fields(
+    Boolean::make('listed')->default(true),
+    Boolean::make('searchable')->default(true),
+)->default([]),   // {"listed": true, "searchable": true}
+```
+
+A field that is `readOnlyOnCreate(when: ...)` stores its default for a caller who may not
+write it, whatever that caller sent.
+
+The document can only state a fixed value, so a default that varies, such as the current
+time, belongs in the storage layer or a [hook](#the-four-hooks).
+
+Core refuses a declaration that could never hold, with a `\LogicException`:
+
+- on a field that is required, read-only or hidden on every create, computed, or read
+  through [`on()`](#flattened-related-attributes-on);
+- in the elements of an `ArrayList`, a `OneOf` variant, a `Union` member or an
+  `additionalProperties` value. Give the attribute itself a default instead;
+- on a pivot field or a `meta` member;
+- with a value of the wrong JSON type, or outside the field's enumerated values.
+
 ### Deprecation: `deprecated()`
 
 `deprecated()` marks a field as one clients should stop using. The field's property in the

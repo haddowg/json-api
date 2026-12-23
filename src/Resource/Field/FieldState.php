@@ -35,6 +35,8 @@ final readonly class FieldState
      * @param string|null                                                                $component            the named schema component the value's shape projects as
      * @param \Closure(mixed, array<string, mixed>): mixed|null                          $deserializeUsingOnCreate deserialize hook declared inside `onCreate()`
      * @param \Closure(mixed, array<string, mixed>): mixed|null                          $deserializeUsingOnUpdate deserialize hook declared inside `onUpdate()`
+     * @param bool                                                                       $hasDefault           whether a create that leaves the attribute out takes `$default`
+     * @param mixed                                                                      $default              that value, in the form a request sends it
      */
     public function __construct(
         public string $name,
@@ -64,6 +66,8 @@ final readonly class FieldState
         public ?string $component = null,
         public ?\Closure $deserializeUsingOnCreate = null,
         public ?\Closure $deserializeUsingOnUpdate = null,
+        public bool $hasDefault = false,
+        public mixed $default = null,
     ) {}
 
     /**
@@ -86,7 +90,7 @@ final readonly class FieldState
     }
 
     /**
-     * This state read-only on create and on update for every request.
+     * This state read-only on create and on update for every request, so with no default.
      */
     public function readOnly(): self
     {

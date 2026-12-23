@@ -134,6 +134,13 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
     protected bool $deprecated = false;
 
     /**
+     * Set by {@see DeclaresDefault::default()} on the builders that offer it.
+     */
+    protected bool $hasDefault = false;
+
+    protected mixed $default = null;
+
+    /**
      * The named schema component the value's shape projects as, set by
      * {@see NamesSchemaComponent::component()} on the builders that offer it.
      */
@@ -783,6 +790,7 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
     protected function fieldState(): FieldState
     {
         NoValueGuard::field($this->name, $this->constraints, $this->wholeNumberValue(), $this->wholeNumberItems());
+        $this->guardDefault();
 
         return new FieldState(
             name: $this->name,
@@ -812,6 +820,8 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
             component: $this->component,
             deserializeUsingOnCreate: $this->deserializeUsingOnCreate,
             deserializeUsingOnUpdate: $this->deserializeUsingOnUpdate,
+            hasDefault: $this->hasDefault,
+            default: Internal\FieldDefaults::wireForm($this->default),
         );
     }
 
@@ -872,6 +882,32 @@ abstract class AbstractFieldBuilder implements FieldBuilderInterface
         }
 
         return [$scalars, $singleEnum && $sawEnum ? $enumClass : null];
+    }
+
+    /**
+     * Guards against a default no create could take, or none could need.
+     */
+    private function guardDefault(): void
+    {
+        if (!$this->hasDefault) {
+            return;
+        }
+
+        $required = \array_filter(
+            $this->constraints,
+            static fn(\haddowg\JsonApi\Resource\Constraint\ConstraintInterface $constraint): bool => $constraint instanceof Required && $constraint->context()->appliesTo(true),
+        ) !== [];
+        $problem = match (true) {
+            $required => 'is required on a create, which then never leaves it out',
+            $this->readOnlyOnCreate => 'is read-only on a create',
+            $this->hidden => 'is hidden',
+            $this->relatedVia !== null => 'is on() a related record, whose stored value a default would overwrite',
+            $this->column === null => 'is computed, so it stores nothing',
+            default => null,
+        };
+        if ($problem !== null) {
+            throw new \LogicException(\sprintf('Field "%s" cannot declare a default(): it %s.', $this->name, $problem));
+        }
     }
 
     /**

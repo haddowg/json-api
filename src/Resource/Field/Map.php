@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Resource\Field;
 
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Field\Internal\FieldDefaults;
 use haddowg\JsonApi\Resource\Field\Internal\JsonObject;
 use haddowg\JsonApi\Resource\Field\Internal\KeyTrim;
 
@@ -176,7 +177,9 @@ final readonly class Map extends AbstractFieldValue implements NamedSchemaInterf
                 // Gate read-only children the same way the resource gates top-level
                 // fields, so a child the author marked readOnly() can't be written
                 // through the nested object.
-                if ($child->isHidden() || $child->isReadOnlyFor($creating, $request)) {
+                if (FieldDefaults::overrides($child, $creating, $request)) {
+                    $value[$child->name()] = FieldDefaults::valueOf($child, $request);
+                } elseif ($child->isHidden() || $child->isReadOnlyFor($creating, $request)) {
                     continue;
                 }
 

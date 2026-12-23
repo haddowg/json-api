@@ -17,6 +17,7 @@ final class UnionBuilder extends AbstractFieldBuilder
 {
     /** @use DeclaresDeserializeHook<TValue> */
     use DeclaresDeserializeHook;
+    use DeclaresDefault;
     /** @use DeclaresFillHook<TValue> */
     use DeclaresFillHook;
     use NamesSchemaComponent;
@@ -28,10 +29,15 @@ final class UnionBuilder extends AbstractFieldBuilder
 
     public function build(): Union
     {
-        return new Union($this->fieldState(), \array_values(\array_map(
+        $members = \array_values(\array_map(
             static fn(FieldInterface|FieldBuilderInterface $member): FieldInterface => $member instanceof FieldBuilderInterface ? $member->build() : $member,
             $this->members,
-        )));
+        ));
+        foreach ($members as $member) {
+            Internal\FieldDefaults::refuseIn($member, \sprintf('the members of Union "%s"', $this->name()));
+        }
+
+        return new Union($this->fieldState(), $members);
     }
 
     /**

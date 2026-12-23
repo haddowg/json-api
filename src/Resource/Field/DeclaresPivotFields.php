@@ -55,6 +55,7 @@ trait DeclaresPivotFields
 
                 continue;
             }
+            Internal\FieldDefaults::refuseIn($built, \sprintf('the pivot of relation "%s"', $this->name));
             $this->pivotFields[$built->name()] = $built;
         }
 

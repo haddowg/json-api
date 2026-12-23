@@ -22,6 +22,7 @@ namespace haddowg\JsonApi\Resource\Field;
  */
 final class OneOfBuilder extends AbstractFieldBuilder
 {
+    use DeclaresDefault;
     /** @use DeclaresFillHook<TValue> */
     use DeclaresFillHook;
     use NamesSchemaComponent;
@@ -57,6 +58,7 @@ final class OneOfBuilder extends AbstractFieldBuilder
         foreach ($this->variants as $name => $variant) {
             $variants[$name] = $variant instanceof ObjBuilder ? $variant->build() : $variant;
             $this->assertNoDiscriminatorMember($name, $variants[$name]);
+            Internal\FieldDefaults::refuseIn($variants[$name], \sprintf('variant "%s" of OneOf "%s"', $name, $this->name()));
         }
 
         return new OneOf($this->fieldState(), $this->discriminator, $variants, $enum);

@@ -1,0 +1,3 @@
+# A field default is applied as well as documented, and only on a create
+
+`default()` fills the attribute into the request of a create that leaves it out, so the value is validated, cast and stored as a sent one, and the create schema documents it. A documentation-only declaration was rejected because the storage layer would still decide the value, and the document would be wrong whenever the two disagreed. An update means "no change" by an absent member, so it never takes one; a declaration is refused wherever it could not keep to a create, such as in a list element or `OneOf` variant, which an update rebuilds from nothing, and in a pivot, whose one request schema serves both attaching and replacing.

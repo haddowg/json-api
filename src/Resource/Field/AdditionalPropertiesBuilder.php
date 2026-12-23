@@ -25,6 +25,9 @@ final class AdditionalPropertiesBuilder extends AbstractFieldBuilder
         if ($of instanceof RelationInterface || $of instanceof AdditionalProperties) {
             throw new \LogicException('An additionalProperties entry takes an attribute field as the value of its members, not a relation or another entry.');
         }
+        if ($of !== null) {
+            Internal\FieldDefaults::refuseIn($of, 'an additionalProperties entry');
+        }
 
         return new AdditionalProperties($this->fieldState(), $of);
     }

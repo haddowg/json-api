@@ -385,7 +385,10 @@ final class ErrorCatalogProjector
             return null;
         }
 
-        return $this->fields->projectField(Obj::make('meta')->fields(...$descriptor->meta)->build(), true, $collector);
+        $meta = Obj::make('meta')->fields(...$descriptor->meta)->build();
+        \haddowg\JsonApi\Resource\Field\Internal\FieldDefaults::refuseIn($meta, 'the meta of an error');
+
+        return $this->fields->projectField($meta, true, $collector);
     }
 
     /**

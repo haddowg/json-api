@@ -9,6 +9,7 @@ use haddowg\JsonApi\OpenApi\EnumComponentCollector;
 use haddowg\JsonApi\OpenApi\Schema;
 use haddowg\JsonApi\OpenApi\SchemaProjector;
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Field\Internal\FieldDefaults;
 use haddowg\JsonApi\Resource\Field\Internal\JsonObject;
 use haddowg\JsonApi\Resource\Field\Internal\KeyTrim;
 
@@ -392,7 +393,9 @@ final readonly class Obj extends AbstractFieldValue implements NamedSchemaInterf
     public static function hydrateChildrenOnto(array $children, mixed $nested, array $value, array $data, JsonApiRequestInterface $request, bool $creating): mixed
     {
         foreach ($children as $child) {
-            if ($child->isHidden() || $child->isReadOnlyFor($creating, $request)) {
+            if (FieldDefaults::overrides($child, $creating, $request)) {
+                $value[$child->name()] = FieldDefaults::valueOf($child, $request);
+            } elseif ($child->isHidden() || $child->isReadOnlyFor($creating, $request)) {
                 continue;
             }
 
