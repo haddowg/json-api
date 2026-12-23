@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.38.0](https://github.com/haddowg/json-api/compare/v2.37.0...v2.38.0) (2026-12-23)
+
+
+### Features
+
+* apply and document a field's default on create ([#534](https://github.com/haddowg/json-api/issues/534)) ([6f1d46b](https://github.com/haddowg/json-api/commit/6f1d46b59d24b34ded1ef83adc83fc1cd9e413b4))
+
+
+### Miscellaneous Chores
+
+* note identifier-only linkage in the contributor guide ([#532](https://github.com/haddowg/json-api/issues/532)) ([217ebe6](https://github.com/haddowg/json-api/commit/217ebe6b0769c3622a6a23424bf8383430cd3811))
+
 ## [2.37.0](https://github.com/haddowg/json-api/compare/v2.36.0...v2.37.0) (2026-12-21)
 
 
