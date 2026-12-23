@@ -81,4 +81,15 @@ final readonly class RelationState
         public ?string $identifierMetaComponent = null,
         public ?string $writeDescription = null,
     ) {}
+
+    /**
+     * A copy with `$changes` over this state's properties.
+     *
+     * @param array<string, mixed> $changes keyed by property name
+     */
+    public function with(array $changes): self
+    {
+        // @phpstan-ignore argument.type
+        return new self(...[...\get_object_vars($this), ...$changes]);
+    }
 }

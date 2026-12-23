@@ -281,6 +281,67 @@ its hops with `ThroughReadAccess::hopsOfRequested()` or `hopsOfSort()` and ask t
 filter that reaches through a relation; see
 [read access through a path](filters.md#read-access-through-a-path).
 
+### Inverse link rows
+
+A `BelongsToMany` declared with
+[`inverseOf()`](relations.md#listing-the-owners-of-link-rows-with-inverseof) has no pivot rows
+of its own. It reads those of a `MorphToMany` on its related type, which only a server can
+look up, so a Resource hands it out **bound**: `allFields()`, `relationNamed()` and every
+lookup built on them return one copy per server that carries the forward relation's pivot
+fields, `pivot.` filters and `pivotThrough()` class. Read the relation from the server's
+Resource, never from a resource you built yourself, and `RelationSorts`, `RelationFilters`,
+`storedPivotFields()` and the OpenAPI projection need nothing more.
+
+For a type with no Resource whose relations your adapter keeps elsewhere, tell the server
+where they are with `Server::withStandaloneRelations()`, and pass each list you read through
+`Server::bindRelations($type, $relations)`. A bare serializer that renders its own relation
+list does the same through its resolver, which is a `BindsInverseRelationsInterface`.
+
+Branch on `isInverse()` before treating the relation as an ordinary `BelongsToMany`.
+`inverseLinkRows()` returns an [`InverseLinkRows`](../src/Resource/Field/InverseLinkRows.php):
+
+| Step | From the relation |
+| --- | --- |
+| select rows of the class | `through()` |
+| that point at the member | `typeField()` holds one of `storedTypes()`, and `idField()` one of `keyForms($key)` |
+| joined to the owner | `ownerField()`; a row with no owner drops out |
+| one row per owner | the one with the lowest id; pivot filters and sorts read only that row |
+| ordered | the requested sort, else `RelationSorts::defaultFor()` |
+
+`$key` is the member's primary key, or its alternate key when `storesAlternateKeys()`. Apply
+the owner type's scope in the query, before a page is cut or counted.
+
+Supply the owners as `IdentifiedMember` values of the related type, each with its row,
+through the relationship linkage seam. Core never reads an inverse off its parent: without a
+supplied linkage a lazy one renders its links, and one that must render `data`, or
+`readValue()`, throws a `\LogicException`. Give each member its target when it is included or
+when a pivot field reads through a hook, since the hook's `PivotEdge` holds the owner.
+
+`pivotValues($member, $parent, $request)` returns a member's `meta.pivot`, for the resource
+object on the related endpoint. A host that renders the fields itself passes the resource
+declaring the relation as `$parent` and the one it lists as `$related`, as for any pivot
+relation, to `hookedPivotValues()` and `readablePivotFieldsBetween()`, and core puts the edge
+in the forward direction. `readablePivotFieldsFor()` isn't given the parent, so it refuses an
+inverse with a `hidden(when:)` pivot field.
+
+[`InMemoryInverseLinkRows`](../src/Collection/LinkRows/InMemoryInverseLinkRows.php) is the
+reference. `members($relation, $keys)` scans the stored owners once for a batch of keys, and
+`relationReader($type, $keyOf)` returns the reader `ArrayFilterHandler::withRelationReader()`
+takes, so an in-memory filter can cross the inverse.
+
+Run [`RelationInverseValidator`](../src/Serializer/RelationInverseValidator.php) at warm-up for
+each type on each server, before `RelationOrderValidator`, and its `validateRelations()` for
+relations kept outside a Resource. It counts a `security(read:)` string on the forward
+relation as an enforced permission. When your authorization layer takes one from elsewhere,
+such as a policy method, say so with its second argument:
+
+```php
+new RelationInverseValidator(
+    $server,
+    static fn(string $type, RelationInterface $forward): bool => $policies->guardsRead($type, $forward->name()),
+);
+```
+
 ## Folding the request over the query
 
 An adapter ties the metadata to the request: read the requested `filter[…]`

@@ -50,7 +50,7 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  * closure that runs the {@see LinkRowQuery} itself ({@see queryMembers()}), and its
  * linkage renders only on its own endpoints.
  */
-final readonly class MorphToMany extends AbstractRelationValue implements PolymorphicRelationInterface, StoresIdentifiersInterface, PivotRelationInterface
+final readonly class MorphToMany extends AbstractRelationValue implements PolymorphicRelationInterface, StoresIdentifiersInterface, EdgePivotRelationInterface
 {
     use ReadsPivotFields;
 
@@ -512,9 +512,14 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
     }
 
     /**
-     * @return list<IdentifiedMember>
+     * The link rows the parent holds, every one of them, for a relation declared with
+     * `identifiedByRows()`.
+     *
+     * @internal
+     *
+     * @return iterable<mixed>
      */
-    private function rowMembers(mixed $model, JsonApiRequestInterface $request, LinkRowFields $fields): array
+    public function heldRows(mixed $model, JsonApiRequestInterface $request): iterable
     {
         $rows = $this->relatedValue($model, $request, $this->state->name);
         if ($rows === null) {
@@ -530,9 +535,17 @@ final readonly class MorphToMany extends AbstractRelationValue implements Polymo
             ));
         }
 
+        return $rows;
+    }
+
+    /**
+     * @return list<IdentifiedMember>
+     */
+    private function rowMembers(mixed $model, JsonApiRequestInterface $request, LinkRowFields $fields): array
+    {
         $members = [];
         $seen = [];
-        foreach ($rows as $row) {
+        foreach ($this->heldRows($model, $request) as $row) {
             $member = $fields->member($row);
             if ($member === null) {
                 continue;

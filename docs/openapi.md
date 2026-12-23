@@ -332,7 +332,10 @@ sketch:
   fields opens them, to any value or to the schema of its `of()` field. A host renders
   `meta.pivot` on every member of the response linkage, `{}` when the request hides every
   pivot field, so each response identifier lists `meta` in `required` and its `meta` lists
-  `pivot`. A request identifier may leave both out.
+  `pivot`. A request identifier may leave both out. A relation declared with
+  [`inverseOf()`](relations.md#listing-the-owners-of-link-rows-with-inverseof) is documented
+  as the read-only `belongsToMany` that declares the same pivot fields and filters itself:
+  the pivot schema, filters and sorts it inherits, and no relationship mutation.
 - **Declared identifier meta.** A relation whose `identifierMeta()` declares its members
   (`fields:`) gets a `<Type><Rel>IdentifierMeta` component, projected under the read rules
   `<Type><Rel>Pivot` follows, and each response linkage identifier's `meta` references it.

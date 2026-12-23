@@ -45,7 +45,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * the right one. It implements the {@see ServerInterface} render contract, so
  * the response value objects drop in as-is.
  */
-final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresFetchOneTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class Server implements ResolvingServerInterface, RequestHandlerInterface, ProvidesOutputTimezoneInterface, ConfiguresLinksInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresFetchOneTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface, \haddowg\JsonApi\Resource\BindsInverseRelationsInterface
 {
     private ResourceRegistry $resources;
 
@@ -610,6 +610,34 @@ final class Server implements ResolvingServerInterface, RequestHandlerInterface,
     public function relationAuthorizer(): ?\haddowg\JsonApi\Resource\RelationAuthorizerInterface
     {
         return $this->relationAuthorizer;
+    }
+
+    /**
+     * Sets where the host keeps the relations of a type that has no Resource, so a relation
+     * declared with {@see \haddowg\JsonApi\Resource\Field\BelongsToManyBuilder::inverseOf()}
+     * can name one of them. `$relations` receives a type and returns its relations, or `null`
+     * when it declares none; it is asked only for a type with no Resource. Return the same
+     * instances each time. Passing `null` (the default) looks only on Resources.
+     *
+     * @param (\Closure(string): (iterable<\haddowg\JsonApi\Resource\Field\RelationInterface>|null))|null $relations
+     */
+    public function withStandaloneRelations(?\Closure $relations): self
+    {
+        $self = clone $this;
+        $self->resources = clone $this->resources;
+        $self->resources->setStandaloneRelations($relations);
+
+        return $self;
+    }
+
+    public function standaloneRelations(string $type): array
+    {
+        return $this->resources->standaloneRelations($type);
+    }
+
+    public function bindRelations(string $type, iterable $relations): array
+    {
+        return $this->resources->bindRelations($type, $relations);
     }
 
     /**
