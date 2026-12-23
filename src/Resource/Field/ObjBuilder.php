@@ -18,6 +18,7 @@ use haddowg\JsonApi\Resource\Constraint\MinProperties;
  */
 final class ObjBuilder extends AbstractFieldBuilder
 {
+    use DeclaresDefault;
     /** @use DeclaresFillHook<TValue> */
     use DeclaresFillHook;
     use BuildsNestedFieldset;
@@ -35,6 +36,7 @@ final class ObjBuilder extends AbstractFieldBuilder
         $additional = $this->additionalProperties instanceof FieldBuilderInterface ? $this->additionalProperties->build() : $this->additionalProperties;
         if ($additional !== null) {
             $this->assertMemberValueField($additional);
+            Internal\FieldDefaults::refuseIn($additional, \sprintf('the additionalProperties() of Obj "%s"', $this->name()));
         }
 
         return new Obj($this->fieldState(), $this->children, $additional, $this->nestedFieldsetKeys);

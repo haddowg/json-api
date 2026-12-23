@@ -24,7 +24,7 @@ use haddowg\JsonApi\Resource\Constraint\Sequentially;
  * fluent authoring surface lives on the mirror {@see AbstractFieldBuilder}; this
  * object exposes none of it.
  */
-abstract readonly class AbstractFieldValue implements FieldInterface, ConditionalFieldInterface, \haddowg\JsonApi\Resource\Deprecatable
+abstract readonly class AbstractFieldValue implements FieldInterface, ConditionalFieldInterface, DefaultedFieldInterface, \haddowg\JsonApi\Resource\Deprecatable
 {
     public function __construct(
         protected FieldState $state,
@@ -132,6 +132,16 @@ abstract readonly class AbstractFieldValue implements FieldInterface, Conditiona
     public function hasExample(): bool
     {
         return $this->state->hasExample;
+    }
+
+    public function hasDefault(): bool
+    {
+        return $this->state->hasDefault;
+    }
+
+    public function defaultValue(): mixed
+    {
+        return $this->state->default;
     }
 
     public function isDeprecated(): bool

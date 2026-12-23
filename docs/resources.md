@@ -305,7 +305,9 @@ For a `POST` (create) or `PATCH` (update), the same fields fill the domain objec
 - **Attribute fields** write back through the accessor (or the field's
   `deserializeUsing()` / `fillUsing()` hook), **unless the field is read-only in
   that context** — `->readOnly()`, `->readOnlyOnCreate()`, `->readOnlyOnUpdate()`.
-  A read-only field is silently skipped during hydration.
+  A read-only field is silently skipped during hydration. On a create, an attribute the
+  request leaves out takes its [`default()`](fields.md#default-on-create-default), if it
+  declares one.
 - **Relationship fields** are filled from the request's parsed linkage, not from a
   raw attribute value.
 

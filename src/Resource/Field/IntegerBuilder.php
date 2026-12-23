@@ -23,6 +23,7 @@ final class IntegerBuilder extends AbstractFieldBuilder
 {
     /** @use DeclaresDeserializeHook<TValue> */
     use DeclaresDeserializeHook;
+    use DeclaresDefault;
     /** @use DeclaresFillHook<TValue> */
     use DeclaresFillHook;
 

@@ -70,6 +70,9 @@ final readonly class MetaShape
             if (isset($fields[$name])) {
                 throw new $error(\sprintf('The meta of %s declares the member "%s" twice.', $owner, $name));
             }
+            if (Field\Internal\FieldDefaults::declaredIn($field)) {
+                throw new $error(\sprintf('The meta of %s declares the member "%s" with a default(), but only an attribute a create leaves out takes one.', $owner, $name));
+            }
             $fields[$name] = $field;
         }
 

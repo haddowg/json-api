@@ -28,6 +28,7 @@ use haddowg\JsonApi\Resource\Field\AbstractFieldValue;
 use haddowg\JsonApi\Resource\Field\Accessor;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\Field\Id;
+use haddowg\JsonApi\Resource\Field\Internal\FieldDefaults;
 use haddowg\JsonApi\Resource\Field\Mode;
 use haddowg\JsonApi\Resource\Field\RelationInterface;
 use haddowg\JsonApi\Schema\Link\ResourceLinks;
@@ -1094,6 +1095,10 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
         $this->rejectReadOnlyAttributes($data, $request, true);
         $this->rejectReadOnlyRelationships($data, $request, true);
 
+        $request = $this->withCreateDefaults($request);
+        /** @var array<string, mixed> $data */
+        $data = $request->getResource();
+
         $domainObject = $this->hydrateId($domainObject, $data);
         $domainObject = $this->hydrateAttributes($domainObject, $data, $request, true);
         $domainObject = $this->hydrateRelationships($domainObject, $request, true);
@@ -1238,7 +1243,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
 
         $prohibited = [];
         foreach ($this->attributeFields() as $field) {
-            if (\array_key_exists($field->name(), $attributes) && $field->isReadOnlyFor($creating, $request)) {
+            if (\array_key_exists($field->name(), $attributes) && $field->isReadOnlyFor($creating, $request) && !FieldDefaults::suppliedByServer($field, $request)) {
                 $prohibited[] = $field->name();
             }
         }
@@ -1359,6 +1364,44 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
     }
 
     /**
+     * The request a create works from: each attribute it leaves out that declares a
+     * `default()` is added to `data.attributes`, so validation, hooks and hydration see the
+     * value the create stores. Applying it again changes nothing. {@see hydrate()} applies
+     * it; an adapter that validates before hydrating applies it first, after refusing any
+     * read-only attribute the request sent. An attribute read-only for this caller takes
+     * its default whatever was sent, and hydration then stores it as the server's own value.
+     */
+    final public function withCreateDefaults(JsonApiRequestInterface $request): JsonApiRequestInterface
+    {
+        $body = $request->getParsedBody();
+        $data = \is_array($body) ? $body['data'] ?? null : null;
+        $sent = \is_array($data) ? $data['attributes'] ?? [] : null;
+        if (!\is_array($body) || !\is_array($data) || !\is_array($sent)) {
+            return $request;
+        }
+
+        $attributes = FieldDefaults::fill($this->attributeFields(), $sent, $request);
+        $supplied = [];
+        foreach ($this->attributeFields() as $field) {
+            if (FieldDefaults::overrides($field, true, $request) && !FieldDefaults::suppliedByServer($field, $request)) {
+                $attributes[$field->name()] = FieldDefaults::valueOf($field, $request);
+                $supplied[] = $field->name();
+            }
+        }
+        if ($attributes === $sent && $supplied === []) {
+            return $request;
+        }
+
+        $data['attributes'] = $attributes;
+        $body['data'] = $data;
+        if ($supplied !== []) {
+            $request = $request->withAttribute(FieldDefaults::SUPPLIED_ATTRIBUTE, $supplied);
+        }
+
+        return $request->withParsedBody($body);
+    }
+
+    /**
      * @param mixed $domainObject
      * @param array<string, mixed> $data
      * @return mixed
@@ -1377,7 +1420,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
                 continue;
             }
 
-            if ($field->isReadOnlyFor($creating, $request)) {
+            if (!FieldDefaults::suppliedByServer($field, $request) && $field->isReadOnlyFor($creating, $request)) {
                 continue;
             }
 
@@ -1704,6 +1747,7 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
                 }
                 if (!$isRelation) {
                     $this->guardReservedNestedMembers($field, $field->name());
+                    FieldDefaults::check($field, $field->name());
                 }
             }
             $this->fieldCache = $fields;

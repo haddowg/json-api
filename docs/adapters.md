@@ -479,6 +479,16 @@ is true of `When`, which gates a constraint set on a closure the JSON Schema
 vocabulary cannot express. See [validation](constraints.md) for the constraint
 contexts and the structural subset the compiler covers.
 
+### Defaults go in before validation
+
+`AbstractResource::hydrate()` fills a create's missing attributes from their
+[`default()`](fields.md#default-on-create-default). An adapter that validates first calls
+`$request = $resource->withCreateDefaults($request)` itself, on a create only, so its rules,
+its storage conversions and the write's hooks see the values the create stores. Call it after
+refusing the read-only attributes the request sent, and keep the request it returns: an
+attribute the caller may not write is in its body as the server's own value, which hydration
+stores. Applying it twice changes nothing.
+
 ## Declared meta follows the same split
 
 A type's declared `meta` objects, [request, resource object and document

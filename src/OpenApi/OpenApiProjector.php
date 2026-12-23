@@ -31,6 +31,7 @@ use haddowg\JsonApi\Resource\Field\ArrayList;
 use haddowg\JsonApi\Resource\Field\BelongsToMany;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\Field\Id;
+use haddowg\JsonApi\Resource\Field\Internal\FieldDefaults;
 use haddowg\JsonApi\Resource\Field\Map;
 use haddowg\JsonApi\Resource\Field\Obj;
 use haddowg\JsonApi\Resource\Field\OneOf;
@@ -623,6 +624,7 @@ final class OpenApiProjector
             atomicTypes: self::listsAtomicTypes($server),
             clearOnlyLinkage: RelationFacts::anyClearOnlyOnUpdate($server),
             selfLinkOptOut: self::hasSelfLinkOptOut($server),
+            fieldDefaults: $this->documentsFieldDefault($server),
         ));
     }
 
@@ -1336,8 +1338,7 @@ final class OpenApiProjector
         // Create/Update path only for an allowed operation. A type an action takes as its
         // request document is written in a create context too, so it gets the create
         // components whether or not it exposes create itself.
-        $allowsCreate = $this->allowsOperation($type, OperationType::Create)
-            || isset(ActionDocumentInput::inputTypes($server)[$type->type()]);
+        $allowsCreate = $this->hasCreateAttributes($server, $type);
         $allowsUpdate = $this->allowsOperation($type, OperationType::Update);
         if ($type->hasFields()) {
             $schemas[$name . 'Attributes'] = $this->schemaProjector->projectAttributes($fields, RepresentationContext::Read, $collector);
@@ -1589,6 +1590,36 @@ final class OpenApiProjector
         foreach ($server->types() as $type) {
             if (!LinkSchemaProjector::rendersSelfLink($type) && OperationEnumerator::forType($type) !== []) {
                 return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether a type's `<Type>CreateAttributes` is emitted: its create is exposed, or an
+     * action takes the type as its request document.
+     */
+    private function hasCreateAttributes(ServerMetadataInterface $server, TypeMetadataInterface $type): bool
+    {
+        return $this->allowsOperation($type, OperationType::Create)
+            || isset(ActionDocumentInput::inputTypes($server)[$type->type()]);
+    }
+
+    /**
+     * Whether a create schema of the document carries an attribute's default, which its
+     * generator contract reflects ({@see GeneratorContract::FIELD_DEFAULTS}).
+     */
+    private function documentsFieldDefault(ServerMetadataInterface $server): bool
+    {
+        foreach ($server->types() as $type) {
+            if (!$this->hasCreateAttributes($server, $type)) {
+                continue;
+            }
+            foreach ($type->fields() as $field) {
+                if (FieldDefaults::declaredIn($field)) {
+                    return true;
+                }
             }
         }
 

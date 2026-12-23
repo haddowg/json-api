@@ -189,7 +189,7 @@ final class SchemaProjector
             $schema = $schema->withDeprecated();
         }
 
-        return $this->applyExample($schema, $field);
+        return $this->applyExample($this->applyDefault($schema, $field, $creating), $field);
     }
 
     /**
@@ -538,7 +538,7 @@ final class SchemaProjector
             $schema = $schema->withDeprecated();
         }
 
-        return $this->applyExample($schema, $field);
+        return $this->applyExample($this->applyDefault($schema, $field, $creating), $field);
     }
 
     /**
@@ -1683,6 +1683,18 @@ final class SchemaProjector
         $parts = $existing !== null ? [$existing, ...$notes] : $notes;
 
         return $schema->withDescription(\implode("\n\n", $parts));
+    }
+
+    /**
+     * Documents the value a create stores when the attribute is left out. No other
+     * representation carries it: an update never takes a default, and a response always
+     * holds the stored value.
+     */
+    private function applyDefault(Schema $schema, FieldInterface $field, bool $creating): Schema
+    {
+        return $creating && $field instanceof \haddowg\JsonApi\Resource\Field\DefaultedFieldInterface && $field->hasDefault()
+            ? $schema->withDefault(\haddowg\JsonApi\Resource\Field\Internal\FieldDefaults::documented($field))
+            : $schema;
     }
 
     private function applyExample(Schema $schema, FieldInterface $field): Schema

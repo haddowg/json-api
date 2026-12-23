@@ -27,6 +27,7 @@ final class ArrayListBuilder extends AbstractFieldBuilder
 {
     /** @use DeclaresDeserializeHook<TValue> */
     use DeclaresDeserializeHook;
+    use DeclaresDefault;
     /** @use DeclaresFillHook<TValue> */
     use DeclaresFillHook;
     use NamesSchemaComponent;
@@ -50,11 +51,13 @@ final class ArrayListBuilder extends AbstractFieldBuilder
         $element = $this->element instanceof FieldBuilderInterface ? $this->element->build() : $this->element;
         if ($element !== null) {
             $this->assertStructurable($element);
+            Internal\FieldDefaults::refuseIn($element, \sprintf('the elements of ArrayList "%s"', $this->name()));
         }
 
         $union = $this->union instanceof UnionBuilder ? $this->union->build() : $this->union;
         if ($union !== null) {
             $this->assertUnionElement($union);
+            Internal\FieldDefaults::refuseIn($union, \sprintf('the elements of ArrayList "%s"', $this->name()));
         }
 
         return new ArrayList($this->fieldState(), $union?->valueType() ?? $this->elementType, $this->sorted, $element, $union);
