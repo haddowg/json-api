@@ -308,7 +308,7 @@ reads too: they answer `404 RelationshipNotExists`, once the handler calls
 
 On a `belongsToMany` pivot field, the `hidden(when:)` predicate receives the related
 member (the far-side resource whose linkage carries `meta.pivot`) rather than the join
-row, and hosts resolve both predicates through `readablePivotFieldsFor()`. See
+row, and hosts resolve both predicates through `readablePivotFieldsBetween()`. See
 [rendering pivot fields](relations.md#rendering-pivot-fields--the-metapivot-linkage-shape).
 
 ## Presence (gates validation)

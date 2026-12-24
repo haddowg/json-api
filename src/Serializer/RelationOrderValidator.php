@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Serializer;
 
 use haddowg\JsonApi\Resource\AbstractResource;
+use haddowg\JsonApi\Resource\Field\BelongsToMany;
 use haddowg\JsonApi\Resource\Field\DefaultSortedRelationInterface;
 use haddowg\JsonApi\Resource\Field\Integer;
 use haddowg\JsonApi\Resource\Field\PivotRelationInterface;
@@ -61,6 +62,11 @@ final class RelationOrderValidator
     private function validateDefaultSort(string $type, RelationInterface $relation): void
     {
         if (!$relation instanceof DefaultSortedRelationInterface || $relation->defaultSort() === []) {
+            return;
+        }
+
+        // An unbound inverse can't list its pivot sorts, and RelationInverseValidator reports it.
+        if ($relation instanceof BelongsToMany && !$relation->isBound()) {
             return;
         }
 

@@ -275,6 +275,9 @@ final readonly class RelationPath
             $next = [];
             foreach ($rows as $current) {
                 $held = $read !== null ? $read($current, $hop->path, $hop->relation) : null;
+                if ($held === null) {
+                    self::assertHeldByRow($hop->relation);
+                }
                 foreach (self::fanOut($held ?? Accessor::get($current, $hop->storage())) as $related) {
                     $next[] = $related;
                 }
@@ -286,6 +289,25 @@ final readonly class RelationPath
         }
 
         return $rows;
+    }
+
+    /**
+     * Refuses to read an inverse relation off a row, which holds none of its members.
+     *
+     * @internal
+     *
+     * @throws \LogicException when `$relation` is an inverse
+     */
+    public static function assertHeldByRow(?RelationInterface $relation): void
+    {
+        if ($relation instanceof BelongsToMany && $relation->isInverse()) {
+            throw new \LogicException(\sprintf(
+                'An in-memory row holds no members of the relation "%s", the inverse of "%s" on type "%s". Give the handler a relation reader that finds them, such as InMemoryInverseLinkRows::relationReader().',
+                $relation->name(),
+                $relation->inverseOf(),
+                $relation->relatedTypes()[0],
+            ));
+        }
     }
 
     /**

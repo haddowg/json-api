@@ -256,6 +256,12 @@ stored type and id, with an optional map from stored type to JSON:API type. It l
 query the rows itself, under the counting, narrowing and tiebreak rules core sets.
 _Avoid_: morph columns, link-row columns
 
+**Inverse link-row relation**:
+A monomorphic to-many on a member type that lists the owners whose **Link rows** point at the
+member, declared by naming the owner type's relation that has **Link-row fields**. It reads that
+relation's rows and never declares its own.
+_Avoid_: reverse morph, morphed-by relation
+
 **Link-row write plan**:
 The deletes, temporary positions, updates and inserts one relationship write makes on the
 **Link rows** of a relation that declares **Link-row fields**, in the order a data layer

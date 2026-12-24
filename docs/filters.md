@@ -875,6 +875,29 @@ get the reached type's scope and the same `403`, and a default matches no row th
 caller may not read. `RelationHop::$pivot` marks the hop, and its relation is the one whose pivot
 rows it reaches.
 
+### Crossing an inverse relation
+
+A relation declared with [`inverseOf()`](relations.md#listing-the-owners-of-link-rows-with-inverseof)
+is one to-many hop, anywhere in a path:
+
+```php
+WhereHas::make('inPlaylist', 'playlists');                       // in a playlist the caller can see
+WhereDoesntHave::make('unlisted', 'playlists');
+Where::make('playlistName', 'name')->through('playlists');
+WhereIdIn::make('playlists');                                    // filter[playlists]=1,2
+```
+
+It is one `EXISTS` over the link rows joined to their owner. The
+[read rules](#read-access-through-a-path) apply, to `WhereHas` as well, so a filter can't find
+out that a track is in a playlist the caller may not see.
+
+Resolution fails with a `\LogicException`, raised at warm-up, for:
+
+- a `pivot` segment after an inverse, such as `playlists.pivot`. A filter declared on the
+  inverse itself can start at `pivot`;
+- `WhereThrough` and `WhereThroughIn`, which are deprecated. Use `->through()`;
+- a sort whose path crosses one, as for any to-many.
+
 ### Filtering by a relation's ids
 
 An id filter keyed by one of the type's relations, by its API name, compares the ids of that

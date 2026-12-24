@@ -87,6 +87,13 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
     private ?array $fieldCache = null;
 
     /**
+     * The field inventory with each inverse relation bound, and the resolver it was bound on.
+     *
+     * @var array{\haddowg\JsonApi\Resource\SerializerResolverInterface, list<\haddowg\JsonApi\Resource\Field\FieldInterface>}|null
+     */
+    private ?array $boundFields = null;
+
+    /**
      * @var list<\haddowg\JsonApi\Resource\Filter\FilterInterface>|null
      */
     private ?array $filterCache = null;
@@ -1688,9 +1695,51 @@ abstract class AbstractResource implements SerializerInterface, HydratorInterfac
      * reserves in every object an attribute holds. The result is cached for the
      * resource's lifetime.
      *
+     * A relation declared with {@see \haddowg\JsonApi\Resource\Field\BelongsToManyBuilder::inverseOf()}
+     * is bound to its forward relation on the server whose resolver the resource holds, so
+     * every lookup built on this one returns the bound copy, the same instance each time.
+     * With no resolver, or when the server can't back it, it stays unbound.
+     *
      * @return list<\haddowg\JsonApi\Resource\Field\FieldInterface>
      */
     final public function allFields(): array
+    {
+        $fields = $this->unboundFields();
+        $resolver = $this->serializerResolver;
+        if ($resolver === null) {
+            return $fields;
+        }
+        if ($this->boundFields !== null && $this->boundFields[0] === $resolver) {
+            return $this->boundFields[1];
+        }
+
+        $bound = [];
+        $pending = false;
+        foreach ($fields as $field) {
+            if (Field\Internal\InverseBinding::needed($field)) {
+                \assert($field instanceof \haddowg\JsonApi\Resource\Field\BelongsToMany);
+                $field = Field\Internal\InverseBinding::bind($field, static::$type, $resolver, Field\Internal\InverseBinding::encoderIn($fields));
+                $pending = $pending || !$field->isBound();
+            }
+            $bound[] = $field;
+        }
+        // A type registered later may still back an inverse left unbound.
+        if (!$pending) {
+            $this->boundFields = [$resolver, $bound];
+        }
+
+        return $bound;
+    }
+
+    /**
+     * {@see allFields()} with each inverse relation as declared, not bound to its forward
+     * relation.
+     *
+     * @internal
+     *
+     * @return list<\haddowg\JsonApi\Resource\Field\FieldInterface>
+     */
+    final public function unboundFields(): array
     {
         if ($this->fieldCache === null) {
             $fields = \array_values(\array_map(

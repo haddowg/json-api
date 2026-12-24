@@ -92,7 +92,8 @@ trait ReadsPivotFields
      * keyed by field name, and is empty when the link has no join row. `$outputTimezone` is
      * the server's default output zone, which a date field adopts unless it set its own.
      * A host renders these over the stored values; it still renders only what
-     * {@see readablePivotFieldsFor()} returns.
+     * {@see readablePivotFieldsBetween()} returns. On an inverse relation the edge keeps
+     * the forward relation's direction, so the hook sees the same edge from either side.
      *
      * @param array<string, mixed> $stored
      *
@@ -100,7 +101,7 @@ trait ReadsPivotFields
      */
     public function hookedPivotValues(mixed $parent, mixed $related, array $stored, JsonApiRequestInterface $request, ?string $outputTimezone = null): array
     {
-        $edge = new PivotEdge($parent, $related, $stored);
+        $edge = $this->edge($parent, $related, $stored);
         $values = [];
         foreach ($this->pivotFields as $field) {
             if (!self::readsPivotFieldThroughHook($field)) {
@@ -147,7 +148,7 @@ trait ReadsPivotFields
         $hooked = $this->hookedPivotValues($parent, $member->target, $stored, $request, $outputTimezone);
 
         $values = [];
-        foreach ($this->readablePivotFieldsFor($request, $member->target) as $field) {
+        foreach ($this->readablePivotFieldsBetween($request, $parent, $member->target) as $field) {
             $name = $field->name();
             if (\array_key_exists($name, $hooked)) {
                 $values[$name] = $hooked[$name];
@@ -213,7 +214,7 @@ trait ReadsPivotFields
      * pivot schema promises. Declaration order is preserved.
      *
      * This is the request-independent superset the OpenAPI projection documents. A
-     * host rendering a member calls {@see readablePivotFieldsFor()} instead.
+     * host rendering a member calls {@see readablePivotFieldsBetween()} instead.
      *
      * @return list<FieldInterface>
      */
@@ -233,15 +234,73 @@ trait ReadsPivotFields
      * linkage or resource object carries the `meta.pivot`, never the join row. Call it
      * once per rendered member. Declaration order is preserved.
      *
+     * An inverse relation's predicates take the resource being rendered, which this isn't
+     * given, so it refuses one that has any; {@see readablePivotFieldsBetween()} serves both.
+     *
      * @return list<FieldInterface>
+     *
+     * @throws \LogicException when the relation is an inverse with a `hidden(when:)` pivot field
      */
     public function readablePivotFieldsFor(JsonApiRequestInterface $request, mixed $relatedMember): array
+    {
+        if ($this->rendersInversePivot()) {
+            foreach ($this->pivotFields as $field) {
+                if (!$field instanceof ConditionalFieldInterface || $field->hasHiddenPredicate()) {
+                    throw new \LogicException(\sprintf(
+                        'Relation "%s" is an inverse whose pivot field "%s" decides whether it is hidden from the resource being rendered. Call readablePivotFieldsBetween() with both ends of the link.',
+                        $this->name(),
+                        $field->name(),
+                    ));
+                }
+            }
+        }
+
+        return $this->pivotFieldsReadableTo($request, $relatedMember);
+    }
+
+    /**
+     * The pivot fields the link from `$parent` to `$related` carries under `meta.pivot` for
+     * this request, as {@see readablePivotFieldsFor()} decides them, with each
+     * `hidden(when:)` predicate given the member of the relation that declares the field:
+     * `$related`, or `$parent` on an inverse relation.
+     *
+     * @return list<FieldInterface>
+     */
+    public function readablePivotFieldsBetween(JsonApiRequestInterface $request, mixed $parent, mixed $related): array
+    {
+        return $this->pivotFieldsReadableTo($request, $this->edge($parent, $related)->related);
+    }
+
+    /**
+     * @return list<FieldInterface>
+     */
+    private function pivotFieldsReadableTo(JsonApiRequestInterface $request, mixed $member): array
     {
         return \array_values(\array_filter(
             $this->pivotFields,
             static fn(FieldInterface $field): bool => !$field->isWriteOnlyFor($request)
-                && !$field->isHiddenFor($request, $relatedMember),
+                && !$field->isHiddenFor($request, $member),
         ));
+    }
+
+    /**
+     * The link between `$parent` and `$related` in the direction its fields were declared,
+     * owner to member. An inverse relation renders from the member's side, so its two ends
+     * swap.
+     *
+     * @param array<string, mixed> $stored
+     */
+    private function edge(mixed $parent, mixed $related, array $stored = []): PivotEdge
+    {
+        return $this->rendersInversePivot() ? new PivotEdge($related, $parent, $stored) : new PivotEdge($parent, $related, $stored);
+    }
+
+    /**
+     * Whether this relation renders its link rows from the member's side.
+     */
+    protected function rendersInversePivot(): bool
+    {
+        return false;
     }
 
     /**

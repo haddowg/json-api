@@ -36,6 +36,7 @@ use haddowg\JsonApi\Resource\Filter\WhereSetMatch;
 use haddowg\JsonApi\Resource\Filter\WhereThrough;
 use haddowg\JsonApi\Resource\Filter\WhereThroughIn;
 use haddowg\JsonApi\Resource\Through\FiltersThrough;
+use haddowg\JsonApi\Resource\Through\RelationPath;
 
 /**
  * Reference {@see FilterHandlerInterface} operating on a
@@ -126,7 +127,9 @@ final class ArrayFilterHandler implements FilterHandlerInterface
      * the model, so a relation declared with a foreign key, whose members the parent model
      * doesn't hold, is walked as its data layer reads it. `$read` receives the row, the
      * dotted storage path walked so far and the relation the hop walks when the filter
-     * names it, and returns the related rows, or `null` to read the model's value.
+     * names it, and returns the related rows, or `null` to read the model's value. An
+     * inverse relation needs one, since no row holds its members:
+     * {@see \haddowg\JsonApi\Collection\LinkRows\InMemoryInverseLinkRows::relationReader()}.
      *
      * @param \Closure(mixed, string, ?RelationInterface): (iterable<mixed>|null) $read
      */
@@ -224,10 +227,10 @@ final class ArrayFilterHandler implements FilterHandlerInterface
         // An existence leaf asks whether the reached row's relation holds a row its type's
         // scope admits.
         $relation = $path->leafRelation();
-        if ($admit !== null && $relation !== null && ($leafFilter instanceof WhereHas || $leafFilter instanceof WhereDoesntHave)) {
+        if ($relation !== null && ($leafFilter instanceof WhereHas || $leafFilter instanceof WhereDoesntHave)) {
             $storage = $relation->column() ?? $relation->name();
             $walked = \implode('.', [...$path->storageSegments(), $storage]);
-            $holds = fn(mixed $reached): bool => ($members = $this->related($reached, $storage, $walked, $relation)) !== [] && $admit($walked, $members, $relation) !== [];
+            $holds = fn(mixed $reached): bool => ($members = $this->related($reached, $storage, $walked, $relation)) !== [] && ($admit === null || $admit($walked, $members, $relation) !== []);
             $leaf = $leafFilter instanceof WhereHas ? $holds : static fn(mixed $reached): bool => !$holds($reached);
         }
 
@@ -653,7 +656,12 @@ final class ArrayFilterHandler implements FilterHandlerInterface
     {
         $read = $this->read !== null ? ($this->read)($row, $path, $relation) : null;
 
-        return $read !== null ? $this->fanOut($read) : $this->fanOut(Accessor::get($row, $segment));
+        if ($read !== null) {
+            return $this->fanOut($read);
+        }
+        RelationPath::assertHeldByRow($relation);
+
+        return $this->fanOut(Accessor::get($row, $segment));
     }
 
     /**
