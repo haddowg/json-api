@@ -207,8 +207,8 @@ final class InMemoryKeyset
 
     /**
      * Compares two NON-null values under the wire form they round-trip as: a
-     * row's {@see \DateTimeInterface} / {@see \Stringable} is coerced to the SAME
-     * RFC3339-with-microseconds / string the boundary already carries (via
+     * row's {@see \DateTimeInterface} / {@see \DateInterval} / {@see \Stringable} is coerced to the SAME
+     * RFC3339-with-microseconds / interval text / string the boundary already carries (via
      * {@see CursorTokenMinter::coerce()}), so the witness compares like-for-like
      * with what it mints (a date row vs an ISO-8601 boundary string). Numerics
      * compare numerically so a wire string "10" does not sort lexically before

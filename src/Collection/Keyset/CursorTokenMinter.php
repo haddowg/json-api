@@ -22,6 +22,11 @@ use haddowg\JsonApi\Pagination\CursorWindow;
  */
 final class CursorTokenMinter
 {
+    /**
+     * The fixed-width text an interval orders by, the one Doctrine's `dateinterval` type stores.
+     */
+    private const string INTERVAL_FORMAT = '%RP%YY%MM%DDT%HH%IM%SS';
+
     public function __construct(private readonly CursorCodec $codec) {}
 
     /**
@@ -99,13 +104,19 @@ final class CursorTokenMinter
     /**
      * Coerces a keyset value to a JSON-safe scalar the codec accepts (and that
      * round-trips exactly back to the comparison): a {@see \DateTimeInterface} →
-     * an RFC3339 string with microseconds, a {@see \Stringable} id (Uuid/Ulid) →
-     * its string form, a backed enum → its value, a scalar passes through, null
-     * stays null.
+     * an RFC3339 string with microseconds, a {@see \DateInterval} → its fixed-width
+     * text (`+P00Y00M00DT00H03M30S`), a {@see \Stringable} id (Uuid/Ulid) → its string
+     * form, a backed enum → its value, a scalar passes through, null stays null.
+     *
+     * Intervals order by that text, as a database orders the column holding it: `+`
+     * comes before `-`, a negative interval orders by its size, and fractions of a
+     * second don't count.
      *
      * Shared with {@see InMemoryKeyset}, which coerces a ROW's value the same way
      * before comparing it to a boundary (which is already this wire form), so the
-     * witness compares like-for-like with what it mints.
+     * witness compares like-for-like with what it mints, and with
+     * {@see \haddowg\JsonApi\Resource\Sort\InMemory\ArraySortHandler}, so a plain
+     * in-memory sort orders intervals as a cursor page does.
      */
     public static function coerce(mixed $value): string|int|float|bool|null
     {
@@ -115,6 +126,10 @@ final class CursorTokenMinter
 
         if ($value instanceof \DateTimeInterface) {
             return $value->format('Y-m-d\TH:i:s.uP');
+        }
+
+        if ($value instanceof \DateInterval) {
+            return $value->format(self::INTERVAL_FORMAT);
         }
 
         if ($value instanceof \Stringable) {
