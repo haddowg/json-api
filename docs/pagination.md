@@ -440,7 +440,7 @@ every adapter so the SQL push-down and any in-memory execution cannot drift:
   forced `ORDER BY`/keyset `WHERE` must match byte-for-byte.
 - [`CursorTokenMinter`](../src/Collection/Keyset/CursorTokenMinter.php) — mints
   the opaque boundary tokens off the sliced page rows (JSON-safe value coercion
-  via `coerce()`, the forward/backward `hasMore`/`hasPrevious` rules) and
+  via `coerce()`, which gives a `DateInterval` the fixed-width text it orders by, the forward/backward `hasMore`/`hasPrevious` rules) and
   assembles the [`CursorCollectionResult`](../src/Collection/CursorCollectionResult.php).
 
 The composition recipe — resolve columns, check staleness, fetch strictly-after

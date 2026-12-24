@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace haddowg\JsonApi\Resource\Sort\InMemory;
 
+use haddowg\JsonApi\Collection\Keyset\CursorTokenMinter;
 use haddowg\JsonApi\Resource\Field\Accessor;
 use haddowg\JsonApi\Resource\Sort\QueryKeysetSortInterface;
 use haddowg\JsonApi\Resource\Sort\SortByField;
@@ -120,7 +121,8 @@ final class ArraySortHandler implements SortHandlerInterface
     /**
      * Two sort keys in ascending order, with null as the largest value, so an ascending
      * sort puts nulls last and a descending one, which flips the order, puts them first.
-     * Two non-nulls compare with `<=>`.
+     * Two non-nulls compare with `<=>`, an interval by the text a cursor page orders it by,
+     * since PHP can't compare two intervals.
      */
     private static function compare(mixed $a, mixed $b): int
     {
@@ -128,7 +130,7 @@ final class ArraySortHandler implements SortHandlerInterface
             return ($a === null) <=> ($b === null);
         }
 
-        return $a <=> $b;
+        return ($a instanceof \DateInterval ? CursorTokenMinter::coerce($a) : $a) <=> ($b instanceof \DateInterval ? CursorTokenMinter::coerce($b) : $b);
     }
 
     /**
