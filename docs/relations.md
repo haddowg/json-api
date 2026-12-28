@@ -33,7 +33,7 @@ allowed related type); the last two are polymorphic (several).
 | `BelongsTo` | to-one | FK on the owning model | `make('artist', 'artists')` |
 | `HasOne` | to-one | FK on the related model | `make('featuredAlbum', 'albums')`, or `make('featuredAlbum', 'albums', 'artist')` with a [foreign key](#reading-through-a-foreign-key) |
 | `HasMany` | to-many | collection of related models | `make('tracks', 'tracks')`, or `make('tracks', 'tracks', 'album')` with a [foreign key](#reading-through-a-foreign-key) |
-| `BelongsToMany` | to-many | pivot (join) table | `make('playlists', 'playlists')` |
+| `BelongsToMany` | to-many | pivot (join) table | `make('playlists', 'playlists')`, or `make('playlists', 'playlists')->inverseOf('items')` to [list the owners of link rows](#listing-the-owners-of-link-rows-with-inverseof) |
 | `MorphTo` | to-one | polymorphic FK | `make('item', ['tracks', 'albums', 'artists'])` |
 | `MorphToMany` | to-many | polymorphic collection | `make('items', ['tracks', 'albums', 'artists'])` |
 
@@ -268,7 +268,7 @@ public function pivotFields(): array              // list<FieldInterface>
 public function pivotField(string $name): ?FieldInterface
 public function writablePivotFields(bool $creating): array  // list<FieldInterface>
 public function readablePivotFields(): array      // list<FieldInterface>
-public function readablePivotFieldsFor(JsonApiRequestInterface $request, mixed $relatedMember): array
+public function readablePivotFieldsBetween(JsonApiRequestInterface $request, mixed $parent, mixed $related): array
 ```
 
 One declaration drives every pivot concern:
@@ -316,7 +316,7 @@ whose visibility doesn't depend on the request.
 `readablePivotFields()` is the request-independent list the OpenAPI schema documents.
 It drops only the unconditionally hidden and write-only fields, so a field declared
 with `hidden(when:)` or `writeOnly(when:)` stays in it. When rendering a member, a host
-calls `readablePivotFieldsFor($request, $member)` once per member and renders exactly
+calls `readablePivotFieldsBetween($request, $parent, $member)` once per member and renders exactly
 the fields it returns. It applies `writeOnly(when:)` against the request and
 `hidden(when:)` against the member.
 
@@ -1097,6 +1097,77 @@ by default. `$storeRows` receives the parent and the rows as a list and returns 
 parent, so a host keeps its own collection type, such as a Doctrine `Collection`; by
 default the list is written to the relation's field.
 
+### Listing the owners of link rows with `inverseOf()`
+
+A `MorphToMany` declared with [`identifiedByRows()`](#identifying-the-members-without-loading-them)
+leads from an owner to its members. `inverseOf()` on a `BelongsToMany` leads back, from a
+member to the owners whose rows point at it:
+
+```php
+// PlaylistResource
+MorphToMany::make('items', ['tracks', 'episodes'])
+    ->through(PlaylistItem::class)
+    ->identifiedByRows(owner: 'playlist', type: 'itemType', id: 'itemId')
+    ->fields(Integer::make('position'), DateTime::make('addedAt')->readOnly())
+    ->positionedBy('position'),
+
+// TrackResource
+BelongsToMany::make('playlists', 'playlists')->inverseOf('items'),
+```
+
+`/tracks/7/playlists` then lists the playlists holding track 7, and the relation can be
+included, counted, paged and filtered like any other to-many. The argument names the
+relation on the related type, `items` on `playlists` here.
+
+**Which playlists it lists.** Those with a row whose type field holds any stored value of
+`tracks` and whose id field holds the track's key, the alternate key when `items` declares
+`storesAlternateKeys()`. The playlists type's own scope applies. A row whose playlist no
+longer exists adds nothing. Several rows linking one playlist to one track list the playlist
+once, with the pivot values of the row with the lowest id, and pivot filters and sorts read
+only that row.
+
+**What it takes from `items`.** The row class and fields, the `typeMap`, the pivot fields and
+the `pivot.` filters, so each identifier carries the same `meta.pivot` and
+`?sort=-addedAt` works. The endpoint takes the playlists type's own filters and sorts too. A
+filter the inverse declares replaces an inherited one with the same key, and an inherited
+filter keeps its default. A `PivotEdge` holds the playlist as `parent` and the track as
+`related` on both sides, and a pivot field's `hidden(when:)` receives the track on both.
+
+**Its order.** The position and default order of `items` order one playlist's members, so
+they don't apply to a list of playlists. The inverse uses its own `defaultSort()`, which may
+name an inherited pivot field, then the playlists type's.
+
+**It is read-only.** Clients add a track to a playlist through `items`, where the playlist's
+authorization, validation and positions apply. A write to the inverse is refused as for any
+read-only relation.
+
+The build fails when an inverse also declares:
+
+- what it reads from the forward relation: `through()`, `fields()`, `positionedBy()`,
+  `storedAs()`, `computed()`, `computedUsing()` or `extractUsing()`;
+- a write option: `fillUsing()`, `readOnly()` and its variants, `writeOnly()`, the
+  `cannotReplace()` family, `minItems()`, `maxItems()` or any other constraint,
+  `security(mutate:)` or `describedAsOnWrite()`.
+
+`RelationInverseValidator` checks the rest at warm-up, on each server that serves the type:
+
+| Refused | Fix |
+| --- | --- |
+| the related type isn't registered on the server | register it, or give that server a resource without the inverse |
+| it declares no relation of that name, or one that isn't a `MorphToMany` with `identifiedByRows()` | name one that is |
+| that relation doesn't list this type as a member | add the type to it |
+| that relation has an enforced read permission and the inverse declares no `security(read:)` | declare one, `true` or `false` included |
+| that relation is `hidden()` or `writeOnly()`, by a predicate or not, and the inverse declares no `security(read:)`, `hidden()` or `hidden(when:)` | declare one of them |
+
+The read permission isn't inherited because it is checked against a playlist, and the
+inverse's against a track. A `security(read:)` on the inverse also replaces the check on
+listing playlists, so repeat that rule in the expression if it still applies. To hide only
+some playlists, use the playlists type's scope.
+
+Filters cross the inverse too, see [crossing an inverse relation](filters.md#crossing-an-inverse-relation).
+A data layer reads what to match from `inverseLinkRows()`, see
+[inverse link rows](adapters.md#inverse-link-rows).
+
 ## Laravel's polymorphic relations
 
 Each of Eloquent's polymorphic relations has a counterpart here, apart from one:
@@ -1106,18 +1177,17 @@ Each of Eloquent's polymorphic relations has a counterpart here, apart from one:
 | `morphTo` | `MorphTo`, declared with `identifiedByColumns()` to read its type and id columns |
 | `morphMany`, `morphOne` | `MorphMany`, `MorphOne`, naming the related type's `MorphTo` |
 | `morphedByMany` | `MorphToMany` with `identifiedByRows()`, the link table's owner field naming one owning type |
-| `morphToMany` | not yet: the owner side of its link table is polymorphic, and link rows have no owner type |
+| `morphToMany` | `BelongsToMany` with [`inverseOf()`](#listing-the-owners-of-link-rows-with-inverseof), read-only, naming the `MorphToMany` on the other side |
 
 ## Backing and advisory metadata
 
-A relation shares the field backing surface and adds one advisory flag for
-adapters:
+A relation shares the field backing surface:
 
 | Method | Effect |
 | --- | --- |
 | `storedAs(string $column)` | Read/write the related value from a differently-named domain member than the relationship name. |
 | `computed()` | No backing column; pair with `extractUsing()` to supply the related value. |
-| `inverseType(string $name)` | Records the inverse relationship name on the related type. **Advisory** — metadata for adapters / OpenAPI generation. |
+| `inverseType(string $name)` | **Deprecated**, removed in the next major. Records a name nothing reads. To list the owners of another type's link rows, use [`inverseOf()`](#listing-the-owners-of-link-rows-with-inverseof). |
 
 ## Describing a relation
 

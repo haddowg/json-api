@@ -8,6 +8,7 @@ use haddowg\JsonApi\Exception\NoResourceRegistered;
 use haddowg\JsonApi\Hydrator\HydratorInterface;
 use haddowg\JsonApi\Hydrator\HydratorResolverInterface;
 use haddowg\JsonApi\Resource\AbstractResource;
+use haddowg\JsonApi\Resource\Field\Internal\InverseBinding;
 use haddowg\JsonApi\Resource\ProvidesOutputTimezoneInterface;
 use haddowg\JsonApi\Resource\SerializerResolverAwareInterface;
 use haddowg\JsonApi\Resource\SerializerResolverInterface;
@@ -35,7 +36,7 @@ use haddowg\JsonApi\Serializer\SerializerInterface;
  *           and resolve a type via {@see Server::resourceFor()},
  *           {@see Server::serializerFor()} and {@see Server::hydratorFor()}
  */
-final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresFetchOneTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface
+final class ResourceRegistry implements SerializerResolverInterface, HydratorResolverInterface, ProvidesOutputTimezoneInterface, \haddowg\JsonApi\Resource\ProvidesRelationAuthorizerInterface, \haddowg\JsonApi\Resource\ProvidesStorageCastInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyAttributesInterface, \haddowg\JsonApi\Resource\RejectsReadOnlyRelationshipsInterface, \haddowg\JsonApi\Resource\DeclaresRelatedOnlyTypesInterface, \haddowg\JsonApi\Resource\DeclaresFetchOneTypesInterface, \haddowg\JsonApi\Resource\DeclaresSingletonTypesInterface, \haddowg\JsonApi\Resource\ProvidesResourcesInterface, \haddowg\JsonApi\Resource\BindsInverseRelationsInterface
 {
     /**
      * @var array<string, Entry>
@@ -156,6 +157,26 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     private array $typesWithoutFetchOne = [];
 
     /**
+     * Reads the relations a host declares for a type outside a Resource, or null for none.
+     * Threaded down from the {@see Server} like the relation authorizer.
+     *
+     * @var (\Closure(string): (iterable<\haddowg\JsonApi\Resource\Field\RelationInterface>|null))|null
+     */
+    private ?\Closure $standaloneRelations = null;
+
+    /**
+     * Each standalone inverse relation's bound copies, keyed by the type it was bound for.
+     *
+     * @var \WeakMap<\haddowg\JsonApi\Resource\Field\RelationInterface, array<string, \haddowg\JsonApi\Resource\Field\RelationInterface>>|null
+     */
+    private ?\WeakMap $boundRelations = null;
+
+    public function __clone()
+    {
+        $this->boundRelations = null;
+    }
+
+    /**
      * Sets (or clears) the lazy instantiation factory. Resolved instances are
      * cached, so changing the resolver after a type has been looked up does not
      * re-resolve that type.
@@ -185,6 +206,41 @@ final class ResourceRegistry implements SerializerResolverInterface, HydratorRes
     public function relationAuthorizer(): ?\haddowg\JsonApi\Resource\RelationAuthorizerInterface
     {
         return $this->relationAuthorizer;
+    }
+
+    /**
+     * @param (\Closure(string): (iterable<\haddowg\JsonApi\Resource\Field\RelationInterface>|null))|null $relations
+     */
+    public function setStandaloneRelations(?\Closure $relations): void
+    {
+        $this->standaloneRelations = $relations;
+        $this->boundRelations = null;
+    }
+
+    public function standaloneRelations(string $type): array
+    {
+        $relations = $this->standaloneRelations !== null ? ($this->standaloneRelations)($type) : null;
+
+        return $relations === null ? [] : \iterator_to_array($relations, false);
+    }
+
+    public function bindRelations(string $type, iterable $relations): array
+    {
+        $bound = [];
+        foreach ($relations as $relation) {
+            if ($relation instanceof \haddowg\JsonApi\Resource\Field\BelongsToMany && InverseBinding::needed($relation)) {
+                $this->boundRelations ??= new \WeakMap();
+                $copies = $this->boundRelations[$relation] ?? [];
+                $copy = $copies[$type] ?? InverseBinding::bind($relation, $type, $this, InverseBinding::encoderIn(InverseBinding::resource($type, $this)?->unboundFields() ?? []));
+                if ($copy !== $relation) {
+                    $this->boundRelations[$relation] = [...$copies, $type => $copy];
+                }
+                $relation = $copy;
+            }
+            $bound[] = $relation;
+        }
+
+        return $bound;
     }
 
     public function setStorageCast(?\haddowg\JsonApi\Resource\StorageCastInterface $storageCast): void

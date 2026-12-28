@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Resource\Field\Internal;
 
 use haddowg\JsonApi\Request\JsonApiRequestInterface;
+use haddowg\JsonApi\Resource\Field\BelongsToMany;
 use haddowg\JsonApi\Resource\Field\RelationInterface;
 
 /**
@@ -30,6 +31,11 @@ final class RelatedObjects
      */
     public function all(): array
     {
+        // An inverse's owners are on no parent, so there is nothing to look among.
+        if ($this->relation instanceof BelongsToMany && $this->relation->isInverse()) {
+            return [];
+        }
+
         if ($this->read === null) {
             $value = $this->relation->readValue($this->model, $this->request);
             $objects = [];

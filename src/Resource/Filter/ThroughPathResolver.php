@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace haddowg\JsonApi\Resource\Filter;
 
 use haddowg\JsonApi\Resource\AbstractResource;
+use haddowg\JsonApi\Resource\Field\BelongsToMany;
 use haddowg\JsonApi\Resource\Field\FieldInterface;
 use haddowg\JsonApi\Resource\Field\Id;
 use haddowg\JsonApi\Resource\Field\PivotRelationInterface;
@@ -38,6 +39,10 @@ use haddowg\JsonApi\Resource\Through\RelationPath;
  * resource's id. When the walk reaches a segment that is not a relation, or an
  * intermediate polymorphic relation it cannot follow, the path ends on a field and the
  * filter behaves exactly as an unresolved one.
+ *
+ * A `->through()` path and an existence filter cross an inverse relation
+ * ({@see \haddowg\JsonApi\Resource\Field\BelongsToManyBuilder::inverseOf()}) as one to-many
+ * hop. A {@see TraversesPath} filter can't, and neither can a `pivot` segment after one.
  *
  * A data layer resolves the filters it is about to apply, after matching requested keys,
  * and may resolve the declared ones at warm-up to fail fast. Resolving is idempotent.
@@ -313,6 +318,15 @@ final class ThroughPathResolver
                 if ($relation === null) {
                     throw new \LogicException(\sprintf('"%s" reaches through "%s", which starts at `pivot`, the pivot row of the relation it runs under, but it runs under none; declare it among the filters or sorts of a relation with pivot rows.', $key, $path));
                 }
+                if ($previous !== null && $relation instanceof BelongsToMany && $relation->isInverse()) {
+                    throw new \LogicException(\sprintf(
+                        '"%s" reaches through "%s", but `pivot` follows "%s", the inverse of the relation "%s"; a path reads an inverse relation\'s pivot row only at its start, on a filter or sort declared among that relation\'s own.',
+                        $key,
+                        $path,
+                        $relation->name(),
+                        $relation->inverseOf(),
+                    ));
+                }
                 if (!RelationPath::hasPivotRow($relation)) {
                     throw new \LogicException(\sprintf(
                         '"%s" reaches through "%s", but `pivot` follows the relation "%s", which has no pivot rows; a `pivot` segment follows a BelongsToMany over an association class or with stored pivot fields, or a MorphToMany with stored pivot fields.',
@@ -437,6 +451,15 @@ final class ThroughPathResolver
             $relation = self::relationStoredAs($fields, $segment);
             if ($relation === null) {
                 return ThroughPath::toField($path);
+            }
+            if ($relation instanceof BelongsToMany && $relation->isInverse()) {
+                throw new \LogicException(\sprintf(
+                    'Filter "%s" walks its path "%s" through "%s", the inverse of the relation "%s", which WhereThrough and WhereThroughIn can\'t cross. Declare the filter on the related type\'s field with ->through() instead.',
+                    $key,
+                    $path,
+                    $relation->name(),
+                    $relation->inverseOf(),
+                ));
             }
 
             $polymorphic = $relation instanceof PolymorphicRelationInterface || \count($relation->relatedTypes()) !== 1;

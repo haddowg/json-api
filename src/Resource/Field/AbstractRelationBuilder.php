@@ -10,7 +10,7 @@ use haddowg\JsonApi\Request\JsonApiRequestInterface;
  * The mutable base for a **relation builder**: the relationship-shaping fluent
  * surface an author chains on top of the inherited {@see AbstractFieldBuilder}
  * (read-only / hidden / `fillUsing` / `extractUsing` / the constraint machinery)
- * — `inverseType()`, the URI helpers, the link / linkage policy, the
+ * — the URI helpers, the link / linkage policy, the
  * replace / add / remove / include gates, security, pagination, and the
  * relation-scoped filters / sorts. The fluent methods mutate and return `$this`,
  * so a relation is declared in one expression
@@ -261,8 +261,10 @@ abstract class AbstractRelationBuilder extends AbstractFieldBuilder
     }
 
     /**
-     * Records the inverse relationship name on the related type (advisory
-     * metadata for adapters / OpenAPI generation).
+     * Records the inverse relationship name on the related type. Nothing reads it.
+     *
+     * @deprecated to be removed in the next major. A relation that lists the owners of
+     *             another type's link rows declares {@see BelongsToManyBuilder::inverseOf()}.
      *
      * @return static
      */
