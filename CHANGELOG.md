@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.38.1](https://github.com/haddowg/json-api/compare/v2.38.0...v2.38.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* walk in-memory cursor pages sorted by an interval ([#536](https://github.com/haddowg/json-api/issues/536)) ([cc445d2](https://github.com/haddowg/json-api/commit/cc445d2f9f6ce1c6d4ef573e1d236f7b9586f437))
+
 ## [2.38.0](https://github.com/haddowg/json-api/compare/v2.37.0...v2.38.0) (2026-12-23)
 
 
